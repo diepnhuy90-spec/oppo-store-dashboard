@@ -1,0 +1,1766 @@
+/**
+ * Store KPI, Sales & Inventory Analytics Dashboard — Giao diện và điều phối nghiệp vụ chính.
+ */
+(function () {
+  const charts = {};
+
+  const fmtNumber = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(Number(n) || 0);
+  const fmtCurrency = (n) =>
+    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(n) || 0);
+  const fmtPercent = (n) => `${((Number(n) || 0) * 100).toFixed(1)}%`;
+  const esc = (v) =>
+    String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Thống nhất quy tắc doanh thu: ưu tiên doanh thu bán lẻ cho Center SO, giá bán lẻ cho GCSM SO
+  const getCenterRevenue = (r) => Number(r?.retail_revenue || r?.receivable) || 0;
+  const getGcsmRevenue = (r) => Number(r?.retail_price) || 0;
+
+  function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    const bg =
+      type === 'success'
+        ? 'bg-emerald-700 text-white'
+        : type === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-slate-800 text-white';
+    toast.className = `${bg} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 animate-fade-in max-w-sm`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity 0.3s ease';
+      setTimeout(() => toast.remove(), 300);
+    }, 3800);
+  }
+  window.showToast = showToast;
+
+  function resolveStaff(v) {
+    const raw = String(v || '').trim();
+    if (!raw) return 'Chưa xác định';
+    return raw.replace(/（[^）]*）|\([^)]*\)/g, '').trim() || 'Chưa xác định';
+  }
+
+  function filterRecords(src, includeStaff = true) {
+    const data = window.AppStore.state.data;
+    if (!data) return [];
+    const rows = src === 'CENTER' ? data.centerRecords || [] : data.gcsmRecords || [];
+    const from = document.getElementById('dashFrom')?.value || '';
+    const to = document.getElementById('dashTo')?.value || '';
+    const staff = includeStaff ? document.getElementById('dashStaff')?.value || 'ALL' : 'ALL';
+
+    return rows.filter((r) => {
+      const eligible =
+        src === 'CENTER' ? window.RuleEngine.isCenterSales(r) : window.RuleEngine.isEligibleGcsm(r);
+      if (!eligible) return false;
+      const d = String(r.date || r.time || '').slice(0, 10);
+      if ((from || to) && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+      if (staff !== 'ALL') {
+        const name = src === 'CENTER' ? resolveStaff(r.kpi_staff || r.creator) : resolveStaff(r.creator);
+        if (window.RuleEngine.normStaff(name) !== window.RuleEngine.normStaff(staff)) return false;
+      }
+      return true;
+    });
+  }
+
+  function recalculateActuals() {
+    const data = window.AppStore.state.data;
+    if (!data || !Array.isArray(data.categories)) return;
+    // KPI cửa hàng tính trên tất cả nhân viên (có lọc theo khoảng ngày đang chọn)
+    const rows = [...filterRecords('CENTER', false), ...filterRecords('GCSM', false)];
+    const totals = {};
+    rows.forEach((r) => {
+      const k = window.RuleEngine.normKey(r.type || r.category || '');
+      if (k) totals[k] = (totals[k] || 0) + (Number(r.points) || 0);
+    });
+    data.categories.forEach((c) => {
+      const k = window.RuleEngine.normKey(c.key || c.name || '');
+      c.actual =
+        k === 'total'
+          ? rows.reduce((s, r) => s + (Number(r.points) || 0), 0)
+          : totals[k] || 0;
+    });
+  }
+
+  function updateHeaderAndBadges() {
+    const data = window.AppStore.state.data;
+    const cfg = window.AppStore.getConfig();
+    const titleEl = document.getElementById('shopTitle');
+    const subEl = document.getElementById('shopSubtitle');
+    const brandEl = document.getElementById('brandBadgeText');
+    const fileEl = document.getElementById('currentFileName');
+    const updatedEl = document.getElementById('lastUpdatedText');
+    const countEl = document.getElementById('recordCountSummary');
+    const badgeEl = document.getElementById('storageBadge');
+
+    if (titleEl) titleEl.textContent = cfg.shopName || data.meta?.shopName || 'Store Dashboard';
+    if (subEl) subEl.textContent = cfg.subtitle || 'Sales, KPI & Inventory Management Dashboard';
+    if (brandEl) brandEl.textContent = (cfg.brandCode || 'VN001002').slice(0, 12).toUpperCase();
+    if (fileEl) fileEl.textContent = data.meta?.fileName || 'Chưa có dữ liệu upload';
+    if (updatedEl) updatedEl.textContent = data.meta?.uploadedAt || '';
+
+    const centerValid = (data.centerRecords || []).filter(window.RuleEngine.isCenterSales).length;
+    const gcsmValid = (data.gcsmRecords || []).filter(window.RuleEngine.isEligibleGcsm).length;
+    if (countEl) {
+      countEl.textContent = `${gcsmValid} giao dịch GCSM SO hoàn tất • ${centerValid} đơn Center SO hiệu lực`;
+    }
+
+    const src = window.AppStore.state.storageSource;
+    if (badgeEl) {
+      if (src === 'supabase') {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badgeEl.innerHTML = '<i data-lucide="cloud" class="w-3.5 h-3.5"></i> Đồng bộ Supabase';
+      } else if (src === 'local') {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badgeEl.innerHTML = '<i data-lucide="hard-drive" class="w-3.5 h-3.5"></i> Đã lưu trên trình duyệt';
+      } else if (src === 'demo') {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        badgeEl.innerHTML = '<i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Dữ liệu Demo kiểm thử';
+      } else {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-blue-50 text-blue-700 border border-blue-200';
+        badgeEl.innerHTML = '<i data-lucide="database" class="w-3.5 h-3.5"></i> Khởi tạo trống (sẵn sàng nạp file)';
+      }
+    }
+
+    const cStatus = document.getElementById('mgCenterStatus');
+    const gStatus = document.getElementById('mgGcsmStatus');
+    if (cStatus) cStatus.textContent = data.meta?.centerFileName || `${(data.centerRecords || []).length} dòng`;
+    if (gStatus) gStatus.textContent = data.meta?.gcsmFileName || `${(data.gcsmRecords || []).length} dòng`;
+  }
+
+  function populateStaffSelect() {
+    const data = window.AppStore.state.data;
+    const select = document.getElementById('dashStaff');
+    if (!select || !data) return;
+    const current = select.value;
+    const map = new Map();
+    [
+      ...(data.centerRecords || []).map((r) => resolveStaff(r.kpi_staff || r.creator)),
+      ...(data.gcsmRecords || []).map((r) => resolveStaff(r.creator))
+    ]
+      .filter((n) => n && n !== 'Chưa xác định')
+      .forEach((n) => map.set(window.RuleEngine.normStaff(n), n));
+
+    select.innerHTML =
+      '<option value="ALL">Tất cả nhân viên</option>' +
+      Array.from(map.values())
+        .sort((a, b) => a.localeCompare(b, 'vi'))
+        .map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)
+        .join('');
+    if (Array.from(select.options).some((o) => o.value === current)) {
+      select.value = current;
+    }
+  }
+
+  function renderHeroCards() {
+    const data = window.AppStore.state.data;
+    const totalCat = data.categories.find((c) => c.key === 'TOTAL') || { target: 0, actual: 0 };
+    const phoneCat = data.categories.find((c) => c.key === 'PHONE') || { target: 0, actual: 0 };
+    const totalPct = totalCat.target > 0 ? totalCat.actual / totalCat.target : 0;
+    const phonePct = phoneCat.target > 0 ? phoneCat.actual / phoneCat.target : 0;
+
+    // Lọc theo ngày giống Category Grid (không lọc nhân viên để giữ KPI cửa hàng)
+    const centerRows = filterRecords('CENTER', false);
+    const gcsmRows = filterRecords('GCSM', false);
+    const centerRev = centerRows.reduce((s, r) => s + getCenterRevenue(r), 0);
+    const gcsmRev = gcsmRows.reduce((s, r) => s + getGcsmRevenue(r), 0);
+    const totalRev = centerRev + gcsmRev;
+
+    const a7Count = centerRows.filter((r) => /a7\s*pro/i.test(r.model || r.product || '')).reduce((s, r) => s + (Number(r.qty) || 0), 0);
+
+    const cards = [
+      {
+        title: 'TỔNG ĐIỂM HOÀN THÀNH',
+        value: `${fmtNumber(totalCat.actual)} / ${fmtNumber(totalCat.target)}`,
+        sub: `Đạt ${fmtPercent(totalPct)} chỉ tiêu tháng`,
+        badge: totalPct >= 1 ? 'Vượt Target' : 'Đang chạy',
+        badgeColor: totalPct >= 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800',
+        icon: 'award',
+        iconBg: 'bg-emerald-50 text-emerald-600'
+      },
+      {
+        title: 'ĐIỂM BÁN PHONE',
+        value: `${fmtNumber(phoneCat.actual)} / ${fmtNumber(phoneCat.target)}`,
+        sub: `Hoàn thành ${fmtPercent(phonePct)} • A7 Pro: ${fmtNumber(a7Count)} máy`,
+        badge: phonePct >= 1 ? 'Hoàn thành' : 'Cần tăng tốc',
+        badgeColor: phonePct >= 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800',
+        icon: 'smartphone',
+        iconBg: 'bg-blue-50 text-blue-600'
+      },
+      {
+        title: 'DOANH THU BÁN LẺ GHI NHẬN',
+        value: fmtCurrency(totalRev),
+        sub: `Center SO: ${fmtCurrency(centerRev)} • GCSM: ${fmtCurrency(gcsmRev)}`,
+        badge: 'Theo bộ lọc ngày',
+        badgeColor: 'bg-indigo-100 text-indigo-800',
+        icon: 'banknote',
+        iconBg: 'bg-indigo-50 text-indigo-600'
+      }
+    ];
+
+    document.getElementById('heroKpiCards').innerHTML = cards
+      .map(
+        (c) => `
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition">
+        <div class="flex items-start justify-between">
+          <div class="p-2.5 rounded-xl ${c.iconBg}">
+            <i data-lucide="${c.icon}" class="w-5 h-5"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${c.badgeColor}">${c.badge}</span>
+        </div>
+        <div class="mt-4">
+          <p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">${c.title}</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">${c.value}</p>
+          <p class="text-xs text-slate-500 mt-1">${c.sub}</p>
+        </div>
+      </div>`
+      )
+      .join('');
+  }
+
+  function renderCategoryGrid() {
+    const subCats = window.AppStore.state.data.categories.filter((c) => c.key !== 'TOTAL');
+    document.getElementById('categoryProgressGrid').innerHTML = subCats
+      .map((cat) => {
+        const pct = cat.target > 0 ? cat.actual / cat.target : cat.actual > 0 ? 1 : 0;
+        const pctDisplay = cat.target > 0 ? `${(pct * 100).toFixed(1)}%` : cat.actual > 0 ? '100%' : '0%';
+        const barWidth = Math.min(pct * 100, 100);
+
+        let barColor = 'bg-emerald-500';
+        let textColor = 'text-emerald-700';
+        let bgBadge = 'bg-emerald-50';
+        if (cat.target > 0 && pct < 0.8) {
+          barColor = 'bg-rose-500';
+          textColor = 'text-rose-700';
+          bgBadge = 'bg-rose-50';
+        } else if (cat.target > 0 && pct < 1) {
+          barColor = 'bg-amber-500';
+          textColor = 'text-amber-700';
+          bgBadge = 'bg-amber-50';
+        }
+
+        return `
+        <div class="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-800">${esc(cat.name)}</span>
+            <span class="text-xs font-bold px-2 py-0.5 rounded-md ${bgBadge} ${textColor}">${pctDisplay}</span>
+          </div>
+          <div class="flex items-baseline justify-between text-xs mb-2">
+            <span class="text-slate-500">Thực đạt: <strong class="text-slate-900 text-sm">${fmtNumber(cat.actual)}</strong></span>
+            <span class="text-slate-500">Target: <strong class="text-slate-700">${fmtNumber(cat.target)}</strong></span>
+          </div>
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full ${barColor} progress-bar-fill rounded-full" style="width: ${barWidth}%"></div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function destroyChart(id) {
+    if (charts[id]) {
+      charts[id].destroy();
+      delete charts[id];
+    }
+  }
+
+  function renderCharts() {
+    const subCats = window.AppStore.state.data.categories.filter((c) => c.key !== 'TOTAL');
+
+    destroyChart('categoryBarChart');
+    charts['categoryBarChart'] = new Chart(document.getElementById('categoryBarChart'), {
+      type: 'bar',
+      data: {
+        labels: subCats.map((c) => c.name),
+        datasets: [
+          { label: 'Target Tháng', data: subCats.map((c) => c.target), backgroundColor: '#cbd5e1', borderRadius: 6, barPercentage: 0.7 },
+          { label: 'Thực Đạt', data: subCats.map((c) => c.actual), backgroundColor: '#059669', borderRadius: 6, barPercentage: 0.7 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', labels: { usePointStyle: true, font: { size: 12 } } } },
+        scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+      }
+    });
+
+    destroyChart('categoryDoughnutChart');
+    const nonZeroCats = subCats.filter((c) => c.actual > 0);
+    charts['categoryDoughnutChart'] = new Chart(document.getElementById('categoryDoughnutChart'), {
+      type: 'doughnut',
+      data: {
+        labels: nonZeroCats.length ? nonZeroCats.map((c) => c.name) : ['Chưa có điểm'],
+        datasets: [
+          {
+            data: nonZeroCats.length ? nonZeroCats.map((c) => c.actual) : [1],
+            backgroundColor: nonZeroCats.length
+              ? ['#059669', '#0284c7', '#7c3aed', '#d97706', '#e11d48', '#0d9488', '#4f46e5', '#64748b']
+              : ['#e2e8f0'],
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '64%',
+        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14, font: { size: 11 } } } }
+      }
+    });
+
+    destroyChart('dailyTrendChart');
+    const dailyMap = {};
+    filterRecords('CENTER', true).forEach((r) => {
+      if (!r.date) return;
+      if (!dailyMap[r.date]) dailyMap[r.date] = { points: 0, rev: 0 };
+      dailyMap[r.date].points += Number(r.points) || 0;
+      dailyMap[r.date].rev += getCenterRevenue(r) / 1000000;
+    });
+    filterRecords('GCSM', true).forEach((r) => {
+      if (!r.date) return;
+      if (!dailyMap[r.date]) dailyMap[r.date] = { points: 0, rev: 0 };
+      dailyMap[r.date].points += Number(r.points) || 0;
+      dailyMap[r.date].rev += getGcsmRevenue(r) / 1000000;
+    });
+
+    const sortedDates = Object.keys(dailyMap).sort();
+    charts['dailyTrendChart'] = new Chart(document.getElementById('dailyTrendChart'), {
+      type: 'line',
+      data: {
+        labels: sortedDates.map((d) => d.slice(5)),
+        datasets: [
+          {
+            label: 'Điểm đạt được',
+            data: sortedDates.map((d) => dailyMap[d].points),
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            fill: true,
+            tension: 0.35,
+            yAxisID: 'y'
+          },
+          {
+            label: 'Doanh thu (Triệu VNĐ)',
+            data: sortedDates.map((d) => Number(dailyMap[d].rev.toFixed(2))),
+            borderColor: '#2563eb',
+            backgroundColor: 'transparent',
+            borderDash: [5, 5],
+            tension: 0.35,
+            yAxisID: 'y1'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          y: { type: 'linear', position: 'left', beginAtZero: true, title: { display: true, text: 'Điểm' } },
+          y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Triệu VNĐ' } }
+        }
+      }
+    });
+  }
+
+  function renderAlertsAndInsights() {
+    const data = window.AppStore.state.data;
+    const alerts = [];
+    data.categories
+      .filter((c) => c.key !== 'TOTAL' && c.target > 0 && c.actual < c.target)
+      .forEach((c) => alerts.push([`${c.name} còn thiếu ${fmtNumber(c.target - c.actual)}`, `Hoàn thành ${fmtPercent(c.actual / c.target)}`, c.actual / c.target < 0.8]));
+    if (!(data.centerRecords || []).length) alerts.push(['Chưa có dữ liệu Center SO', 'Upload file Excel Center SO để theo dõi bán hàng.', true]);
+    if (!(data.gcsmRecords || []).length) alerts.push(['Chưa có dữ liệu GCSM SO', 'Upload file Excel GCSM SO để theo dõi dịch vụ.', true]);
+    if (!alerts.length) alerts.push(['Các nhóm KPI đang đạt kế hoạch', 'Tiếp tục duy trì tiến độ hiện tại.', false]);
+
+    document.getElementById('mgAlerts').innerHTML = alerts
+      .map(
+        (x) =>
+          `<div class="rounded-xl border p-3 ${x[2] ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}">` +
+          `<div class="font-semibold text-sm">${esc(x[0])}</div><div class="text-xs mt-1">${esc(x[1])}</div></div>`
+      )
+      .join('');
+
+    const insightsRoot = document.getElementById('mgOverviewInsights');
+    if (!insightsRoot) return;
+    const items = [];
+    const month = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
+    const [yy, mm] = month.split('-').map(Number);
+    const daysInMonth = new Date(yy, mm, 0).getDate();
+    const now = new Date();
+    const isCurrent = now.getFullYear() === yy && now.getMonth() + 1 === mm;
+    const elapsed = isCurrent ? Math.min(now.getDate(), daysInMonth) : new Date(yy, mm, 0) < new Date(now.getFullYear(), now.getMonth(), 1) ? daysInMonth : 0;
+    const remaining = Math.max(0, daysInMonth - elapsed);
+
+    const total = data.categories.find((c) => c.key === 'TOTAL');
+    if (total && Number(total.target) > 0) {
+      const gap = Math.max(0, Number(total.target) - Number(total.actual));
+      const rate = Number(total.actual) / Number(total.target);
+      const needed = remaining > 0 ? gap / remaining : gap;
+      const pace = elapsed > 0 ? Number(total.actual) / elapsed : 0;
+      items.push({
+        level: rate >= 1 ? 'good' : rate < 0.8 ? 'high' : 'warn',
+        title: rate >= 1 ? 'Đã hoàn thành Target tổng điểm' : `Tiến độ tổng điểm đạt ${fmtPercent(rate)}`,
+        body:
+          rate >= 1
+            ? 'Tiếp tục duy trì nhịp bán và giữ chất lượng doanh thu.'
+            : `Còn thiếu ${fmtNumber(gap)} điểm. ${remaining > 0 ? `Cần đạt trung bình ${fmtNumber(needed)} điểm/ngày trong ${remaining} ngày còn lại.` : 'Đã kết thúc tháng; cần rà soát kế hoạch.'}`,
+        action:
+          rate >= 1
+            ? 'Ưu tiên nhóm hàng có biên độ đóng góp tốt và bán kèm phụ kiện.'
+            : pace >= needed && elapsed > 0
+            ? 'Tốc độ hiện tại đang đáp ứng nhịp cần thiết; duy trì kiểm tra cuối ngày.'
+            : 'Giao chỉ tiêu điểm còn thiếu theo ca/ngày và đẩy mạnh tư vấn nhóm hàng đang chậm.'
+      });
+    }
+
+    const behind = data.categories
+      .filter((c) => c.key !== 'TOTAL' && Number(c.target) > 0 && Number(c.actual) < Number(c.target))
+      .sort((a, b) => Number(a.actual) / Number(a.target) - Number(b.actual) / Number(b.target));
+    if (behind.length) {
+      const c = behind[0];
+      const gap = Number(c.target) - Number(c.actual);
+      const pct = Number(c.actual) / Number(c.target);
+      items.push({
+        level: pct < 0.8 ? 'high' : 'warn',
+        title: `Ưu tiên kéo nhóm ${c.name}`,
+        body: `Đạt ${fmtPercent(pct)}, còn thiếu ${fmtNumber(gap)} điểm.`,
+        action: `Tập trung tư vấn đúng nhu cầu ở nhóm ${c.name} và rà soát đơn chưa ghi nhận điểm.`
+      });
+    } else {
+      items.push({
+        level: 'good',
+        title: 'Các nhóm hàng đều đạt Target',
+        body: 'Không ghi nhận nhóm hàng nào dưới chỉ tiêu.',
+        action: 'Tiếp tục duy trì độ phủ sản phẩm và bán kèm phụ kiện / OPPO Care.'
+      });
+    }
+
+    const center = filterRecords('CENTER', false);
+    const gcsm = filterRecords('GCSM', false);
+    const staffMap = new Map();
+    const addStaff = (raw, pts) => {
+      const name = resolveStaff(raw);
+      const k = window.RuleEngine.normStaff(name);
+      if (!k) return;
+      const cur = staffMap.get(k) || { name, points: 0 };
+      cur.points += Number(pts) || 0;
+      staffMap.set(k, cur);
+    };
+    center.forEach((r) => addStaff(r.kpi_staff || r.creator, r.points));
+    gcsm.forEach((r) => addStaff(r.creator, r.points));
+    const staffList = Array.from(staffMap.values()).sort((a, b) => b.points - a.points);
+    if (staffList.length) {
+      const totalPts = staffList.reduce((s, x) => s + x.points, 0);
+      const top = staffList[0];
+      items.push({
+        level: 'info',
+        title: 'Đóng góp nhân sự',
+        body: `${top.name} đang dẫn đầu với ${fmtNumber(top.points)} điểm (${fmtPercent(totalPts ? top.points / totalPts : 0)}) trong tổng ${staffList.length} nhân sự phát sinh đơn.`,
+        action: 'Chia sẻ kịch bản tư vấn chốt đơn hiệu quả và cân bằng cơ hội bán hàng giữa các ca.'
+      });
+    }
+
+    const styles = {
+      high: 'border-rose-200 bg-rose-50',
+      warn: 'border-amber-200 bg-amber-50',
+      good: 'border-emerald-200 bg-emerald-50',
+      info: 'border-sky-200 bg-sky-50'
+    };
+    const labels = { high: 'Cần ưu tiên', warn: 'Theo dõi', good: 'Tích cực', info: 'Gợi ý quản lý' };
+    insightsRoot.innerHTML = items
+      .map(
+        (x) =>
+          `<article class="rounded-xl border p-4 ${styles[x.level]}">` +
+          `<div class="flex items-center justify-between gap-2"><h4 class="font-bold text-sm text-slate-900">${esc(x.title)}</h4>` +
+          `<span class="shrink-0 text-[10px] font-bold uppercase">${labels[x.level]}</span></div>` +
+          `<p class="text-xs text-slate-700 mt-2">${esc(x.body)}</p>` +
+          `<p class="text-xs font-semibold text-slate-800 mt-2">Đề xuất: ${esc(x.action)}</p></article>`
+      )
+      .join('');
+  }
+
+  function renderStaffAndProducts() {
+    const center = filterRecords('CENTER', true);
+    const gcsm = filterRecords('GCSM', true);
+
+    // 1. Staff Table
+    const staffMap = new Map();
+    const addS = (raw, srcKey, pts, rev) => {
+      const n = resolveStaff(raw);
+      const k = window.RuleEngine.normStaff(n);
+      const cur = staffMap.get(k) || { name: n, c: 0, g: 0, p: 0, v: 0 };
+      cur[srcKey] += Number(pts) || 0;
+      cur.p += Number(pts) || 0;
+      cur.v += Number(rev) || 0;
+      staffMap.set(k, cur);
+    };
+    center.forEach((r) => addS(r.kpi_staff || r.creator, 'c', r.points, getCenterRevenue(r)));
+    gcsm.forEach((r) => addS(r.creator, 'g', r.points, getGcsmRevenue(r)));
+
+    const staffArr = Array.from(staffMap.values()).sort((a, b) => b.p - a.p || b.v - a.v);
+    const totalStaffPts = staffArr.reduce((s, x) => s + x.p, 0);
+    document.getElementById('mgStaffBody').innerHTML =
+      staffArr
+        .map(
+          (x) =>
+            `<tr><td class="p-2 font-semibold">${esc(x.name)}</td><td class="p-2 text-right">${fmtNumber(x.c)}</td>` +
+            `<td class="p-2 text-right">${fmtNumber(x.g)}</td><td class="p-2 text-right font-bold text-emerald-700">${fmtNumber(x.p)}</td>` +
+            `<td class="p-2 text-right">${fmtCurrency(x.v)}</td><td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.p / totalStaffPts : 0)}</td></tr>`
+        )
+        .join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">Chưa có dữ liệu giao dịch phù hợp</td></tr>';
+
+    // 2. Product Table & Top 10
+    const prodMap = new Map();
+    const addP = (r, src) => {
+      const name = src === 'CENTER' ? r.model || r.product : r.product || r.model;
+      if (!name) return;
+      const cur = prodMap.get(name) || { name, type: r.type || r.category || 'Khác', qty: 0, rev: 0, points: 0 };
+      cur.qty += Number(r.qty) || 0;
+      cur.rev += src === 'CENTER' ? getCenterRevenue(r) : getGcsmRevenue(r);
+      cur.points += Number(r.points) || 0;
+      prodMap.set(name, cur);
+    };
+    center.forEach((r) => addP(r, 'CENTER'));
+    gcsm.forEach((r) => addP(r, 'GCSM'));
+
+    const prodArr = Array.from(prodMap.values()).sort((a, b) => b.points - a.points || b.rev - a.rev);
+    document.getElementById('mgProductBody').innerHTML =
+      prodArr
+        .map(
+          (x) =>
+            `<tr><td class="p-2 font-semibold">${esc(x.name)}</td><td class="p-2">${esc(x.type)}</td>` +
+            `<td class="p-2 text-right">${fmtNumber(x.qty)}</td><td class="p-2 text-right">${fmtCurrency(x.rev)}</td>` +
+            `<td class="p-2 text-right font-bold text-emerald-700">${fmtNumber(x.points)}</td></tr>`
+        )
+        .join('') || '<tr><td colspan="5" class="p-4 text-center text-slate-400">Chưa có dữ liệu sản phẩm</td></tr>';
+
+    document.getElementById('topProductsTableBody').innerHTML =
+      prodArr
+        .slice(0, 10)
+        .map(
+          (p, idx) =>
+            `<tr class="hover:bg-slate-50"><td class="py-2.5 pr-2 font-bold text-slate-400">${idx + 1}</td>` +
+            `<td class="py-2.5 px-2 font-semibold text-slate-800">${esc(p.name)}</td>` +
+            `<td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${esc(p.type || '-')}</span></td>` +
+            `<td class="py-2.5 px-2 text-right font-medium">${fmtNumber(p.qty)}</td>` +
+            `<td class="py-2.5 px-2 text-right text-slate-600">${fmtCurrency(p.rev)}</td>` +
+            `<td class="py-2.5 pl-2 text-right font-bold text-emerald-700">${fmtNumber(p.points)}</td></tr>`
+        )
+        .join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">Chưa có dữ liệu</td></tr>';
+
+    renderStaffAssessment();
+  }
+
+  function renderStaffAssessment() {
+    const root = document.getElementById('mgStaffAssessment');
+    if (!root) return;
+    const selectedStaff = document.getElementById('dashStaff')?.value || 'ALL';
+    const centerAll = filterRecords('CENTER', false);
+    const gcsmAll = filterRecords('GCSM', false);
+
+    const rows = [];
+    centerAll.forEach((r) =>
+      rows.push({
+        name: resolveStaff(r.kpi_staff || r.creator),
+        source: 'CENTER',
+        points: Number(r.points) || 0,
+        revenue: getCenterRevenue(r),
+        qty: Number(r.qty) || 0,
+        product: r.model || r.product || 'Chưa rõ',
+        category: r.type || r.category || 'Khác'
+      })
+    );
+    gcsmAll.forEach((r) =>
+      rows.push({
+        name: resolveStaff(r.creator),
+        source: 'GCSM',
+        points: Number(r.points) || 0,
+        revenue: getGcsmRevenue(r),
+        qty: Number(r.qty) || 0,
+        product: r.product || r.model || 'Chưa rõ',
+        category: r.type || r.category || 'Khác'
+      })
+    );
+
+    const map = new Map();
+    rows.forEach((r) => {
+      const k = window.RuleEngine.normStaff(r.name);
+      if (!k) return;
+      const cur = map.get(k) || {
+        name: r.name,
+        centerPoints: 0,
+        gcsmPoints: 0,
+        points: 0,
+        revenue: 0,
+        orders: 0,
+        qty: 0,
+        categories: new Map(),
+        products: new Map()
+      };
+      if (r.source === 'CENTER') cur.centerPoints += r.points;
+      else cur.gcsmPoints += r.points;
+      cur.points += r.points;
+      cur.revenue += r.revenue;
+      cur.orders++;
+      cur.qty += r.qty;
+      const c = cur.categories.get(r.category) || { points: 0, qty: 0 };
+      c.points += r.points;
+      c.qty += r.qty;
+      cur.categories.set(r.category, c);
+      const p = cur.products.get(r.product) || { points: 0, qty: 0 };
+      p.points += r.points;
+      p.qty += r.qty;
+      cur.products.set(r.product, p);
+      map.set(k, cur);
+    });
+
+    const allStaff = Array.from(map.values()).sort((a, b) => b.points - a.points || b.revenue - a.revenue);
+    const list =
+      selectedStaff === 'ALL'
+        ? allStaff
+        : allStaff.filter((x) => window.RuleEngine.normStaff(x.name) === window.RuleEngine.normStaff(selectedStaff));
+
+    const teamPoints = allStaff.reduce((s, x) => s + x.points, 0);
+    const teamRevenue = allStaff.reduce((s, x) => s + x.revenue, 0);
+
+    if (!list.length) {
+      root.innerHTML =
+        '<div class="rounded-xl border border-dashed border-slate-200 p-5 text-sm text-slate-500 text-center">Chưa có giao dịch phù hợp để đánh giá nhân sự.</div>';
+      return;
+    }
+
+    const cats = window.AppStore.state.data.categories;
+    const cards = list
+      .map((x) => {
+        const idx = allStaff.indexOf(x);
+        const share = teamPoints ? x.points / teamPoints : 0;
+        const revShare = teamRevenue ? x.revenue / teamRevenue : 0;
+        const topCat = Array.from(x.categories.entries()).sort((a, b) => b[1].points - a[1].points)[0];
+        const strongest = topCat ? topCat[0] : 'Chưa xác định';
+        const weakCats = cats
+          .filter((c) => c.key !== 'TOTAL' && Number(c.target) > 0)
+          .map((c) => {
+            const found = Array.from(x.categories.entries()).find(
+              ([name]) => window.RuleEngine.normKey(name) === window.RuleEngine.normKey(c.name) || window.RuleEngine.normKey(name) === window.RuleEngine.normKey(c.key)
+            );
+            return { name: c.name, points: found ? found[1].points : 0 };
+          })
+          .sort((a, b) => a.points - b.points);
+        const weakest = weakCats.find((c) => c.points === 0) || weakCats[0];
+        const rank = idx === 0 ? 'Dẫn đầu' : idx < Math.max(2, Math.ceil(allStaff.length / 3)) ? 'Nhóm khá' : 'Cần cải thiện';
+
+        let verdict = 'Đang có đóng góp tốt';
+        let plan = [
+          'Duy trì hiệu suất hiện tại và nâng tỷ lệ chuyển đổi từ khách tư vấn.',
+          `Phát triển thêm nhóm ${weakest ? weakest.name : strongest} để đa dạng điểm.`,
+          'Kết hợp tư vấn phụ kiện / OPPO Care khi chốt máy.'
+        ];
+        if (idx === 0 && share >= 0.25) {
+          verdict = 'Nhân sự dẫn đầu';
+          plan = [
+            'Duy trì nhịp bán và chia sẻ kinh nghiệm chốt đơn cho đội nhóm.',
+            `Tiếp tục khai thác nhóm ${strongest} đồng thời mở rộng thêm nhóm hàng khác.`,
+            'Theo dõi chất lượng đơn và chăm sóc khách hàng sau bán.'
+          ];
+        } else if (x.points === 0) {
+          verdict = 'Chưa phát sinh điểm';
+          plan = [
+            'Rà soát các giao dịch chưa có điểm hoặc thông tin người lên đơn.',
+            'Chủ động tiếp cận khách hàng có nhu cầu Phone, IoT và phụ kiện.',
+            'Theo dõi kết quả theo từng ca làm việc.'
+          ];
+        } else if (share < 0.1 || idx >= Math.ceil(allStaff.length * 0.67)) {
+          verdict = 'Cần tăng tốc';
+          plan = [
+            'Tăng lượt tiếp cận và đặt mục tiêu giao dịch tối thiểu mỗi ca.',
+            `Ưu tiên cải thiện nhóm ${weakest ? weakest.name : 'đang có điểm thấp'}.`,
+            'Rà soát cuối ngày các tình huống khách chưa chốt.'
+          ];
+        }
+
+        const topProds = Array.from(x.products.entries())
+          .sort((a, b) => b[1].qty - a[1].qty)
+          .slice(0, 2)
+          .map(([n]) => esc(n))
+          .join(' • ');
+
+        return (
+          `<article class="rounded-xl border border-slate-200 overflow-hidden">` +
+          `<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 bg-slate-50 px-4 py-3 border-b border-slate-100">` +
+          `<div><div class="font-bold text-sm text-slate-900">${idx + 1}. ${esc(x.name)}</div>` +
+          `<div class="text-[11px] text-slate-500 mt-0.5">Xếp hạng ${idx + 1}/${allStaff.length} • ${esc(rank)} • ${esc(verdict)}</div></div>` +
+          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.points)} điểm <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div>` +
+          `<div class="grid grid-cols-2 lg:grid-cols-5 gap-2 p-3">` +
+          [
+            ['Center SO', `${fmtNumber(x.centerPoints)} điểm`],
+            ['GCSM SO', `${fmtNumber(x.gcsmPoints)} điểm`],
+            ['Doanh thu', fmtCurrency(x.revenue)],
+            ['Giao dịch', fmtNumber(x.orders)],
+            ['Số lượng', `${fmtNumber(x.qty)} SP`]
+          ]
+            .map((z) => `<div class="rounded-lg bg-white border border-slate-100 p-2"><div class="text-[10px] text-slate-500">${z[0]}</div><div class="text-xs font-bold text-slate-800 mt-1">${z[1]}</div></div>`)
+            .join('') +
+          `</div><div class="grid grid-cols-1 lg:grid-cols-2 gap-3 px-4 pb-4">` +
+          `<div class="rounded-lg border border-slate-100 p-3"><div class="text-xs font-bold text-slate-700 mb-2">Nhận xét kết quả</div>` +
+          `<p class="text-xs text-slate-600">Đóng góp ${fmtPercent(share)} điểm và ${fmtPercent(revShare)} doanh thu nhóm. Thế mạnh: <b>${esc(strongest)}</b>.</p>` +
+          `<p class="text-[11px] text-slate-500 mt-2">Sản phẩm nổi bật: ${topProds || 'Chưa có'}</p></div>` +
+          `<div class="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3"><div class="text-xs font-bold text-slate-700 mb-2">Kế hoạch hành động</div>` +
+          `<ol class="list-decimal pl-4 space-y-1 text-xs text-slate-600">${plan.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div></div></article>`
+        );
+      })
+      .join('');
+
+    root.innerHTML =
+      `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">` +
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Nhân viên có đơn</div><div class="text-xl font-extrabold mt-1">${list.length}</div></div>` +
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng điểm đội nhóm</div><div class="text-xl font-extrabold mt-1">${fmtNumber(teamPoints)}</div></div>` +
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng doanh thu</div><div class="text-lg font-extrabold mt-1">${fmtCurrency(teamRevenue)}</div></div>` +
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng giao dịch</div><div class="text-xl font-extrabold mt-1">${fmtNumber(rows.length)}</div></div></div>${cards}`;
+  }
+
+  function populateTransactionFilters() {
+    const data = window.AppStore.state.data;
+    const types = new Set();
+    (data.centerRecords || []).forEach((r) => {
+      if (r.type) types.add(String(r.type).toUpperCase());
+    });
+    (data.gcsmRecords || []).forEach((r) => {
+      if (r.type) types.add(String(r.type).toUpperCase());
+    });
+    const select = document.getElementById('txTypeFilter');
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML =
+      '<option value="ALL">Tất cả nhóm hàng</option>' +
+      Array.from(types)
+        .sort()
+        .map((t) => `<option value="${esc(t)}">${esc(t)}</option>`)
+        .join('');
+    if (types.has(current)) select.value = current;
+  }
+
+  function renderTransactionsTable() {
+    const sourceFilter = document.getElementById('txSourceFilter')?.value || 'ALL';
+    const typeFilter = document.getElementById('txTypeFilter')?.value || 'ALL';
+    const search = (document.getElementById('txSearchInput')?.value || '').toLowerCase().trim();
+
+    const unified = [];
+    if (sourceFilter === 'ALL' || sourceFilter === 'CENTER') {
+      filterRecords('CENTER', true).forEach((r) => {
+        unified.push({
+          source: 'Center SO',
+          time: r.time,
+          order_no: r.order_no,
+          product: r.product || r.model,
+          type: String(r.type || r.category || '').toUpperCase(),
+          staff: resolveStaff(r.kpi_staff || r.creator),
+          qty: r.qty,
+          revenue: getCenterRevenue(r),
+          points: r.points
+        });
+      });
+    }
+    if (sourceFilter === 'ALL' || sourceFilter === 'GCSM') {
+      filterRecords('GCSM', true).forEach((r) => {
+        unified.push({
+          source: 'GCSM SO',
+          time: r.time,
+          order_no: r.order_no,
+          product: r.product,
+          type: String(r.type || '').toUpperCase(),
+          staff: resolveStaff(r.creator),
+          qty: r.qty,
+          revenue: getGcsmRevenue(r),
+          points: r.points
+        });
+      });
+    }
+
+    const filtered = unified
+      .filter((item) => {
+        if (typeFilter !== 'ALL' && item.type !== typeFilter) return false;
+        if (search) {
+          const hay = `${item.order_no} ${item.product} ${item.staff} ${item.type}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+
+    const displayList = filtered.slice(0, 200);
+    document.getElementById('txTableBody').innerHTML =
+      displayList
+        .map(
+          (item) => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-2 px-3">
+          <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${item.source === 'Center SO' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}">${item.source}</span>
+        </td>
+        <td class="py-2 px-3 text-slate-500 whitespace-nowrap">${esc(item.time)}</td>
+        <td class="py-2 px-3 font-mono text-[11px] text-slate-600">${esc(item.order_no)}</td>
+        <td class="py-2 px-3 font-medium text-slate-800">${esc(item.product)}</td>
+        <td class="py-2 px-3 text-slate-500">${esc(item.type || '-')}</td>
+        <td class="py-2 px-3 text-slate-700">${esc(item.staff)}</td>
+        <td class="py-2 px-3 text-right">${fmtNumber(item.qty)}</td>
+        <td class="py-2 px-3 text-right text-slate-600">${fmtCurrency(item.revenue)}</td>
+        <td class="py-2 px-3 text-right font-bold ${item.points > 0 ? 'text-emerald-700' : 'text-slate-400'}">${fmtNumber(item.points)}</td>
+      </tr>`
+        )
+        .join('') || '<tr><td colspan="9" class="py-6 text-center text-slate-400">Không có giao dịch nào phù hợp bộ lọc.</td></tr>';
+
+    document.getElementById('txPaginationInfo').textContent = `Hiển thị ${displayList.length} / ${filtered.length} giao dịch phù hợp`;
+  }
+
+  function renderInventoryPanel() {
+    const root = document.getElementById('mgInventoryPanel');
+    if (!root) return;
+    const inv = window.AppStore.state.inventory;
+    if (!inv || !Array.isArray(inv.stock) || !inv.stock.length) {
+      root.innerHTML = `
+        <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <strong>Chưa có dữ liệu tồn kho.</strong>
+            <p class="text-xs text-slate-500 mt-1">Vào tab <b>Quản Lý Dữ Liệu</b> để upload file <i>Tồn kho Center (.csv/.xlsx)</i> và <i>Tồn kho trên 60 ngày (.csv/.xlsx)</i> (hoặc cấu hình URL GitHub của riêng bạn).</p>
+          </div>
+          <button type="button" onclick="document.querySelector('[data-tab=management]')?.click()" class="shrink-0 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs font-semibold">Đi tới Quản Lý Dữ Liệu</button>
+        </div>`;
+      return;
+    }
+
+    const toNum = window.RuleEngine.toNum;
+    const stock = inv.stock || [];
+    const aged = inv.aged || [];
+    const active = stock.filter((r) => toNum(r['Tồn hiện tại']) > 0);
+    const sumCol = (rows) => rows.reduce((s, r) => s + toNum(r['Tồn hiện tại']), 0);
+
+    const total = sumCol(active);
+    const retail = sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'retailer'));
+    const demo = sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'demo'));
+    const phone = sumCol(active.filter((r) => /phone/i.test(r['Hạng mục'] || '')));
+    const iot = sumCol(active.filter((r) => /iot/i.test(r['Hạng mục'] || '')));
+    const access = sumCol(active.filter((r) => /accessor/i.test(r['Hạng mục'] || '')));
+
+    const days = aged.map((r) => toNum(r['Số ngày lưu kho']));
+    const buckets = [
+      { name: '61–90 ngày', n: days.filter((x) => x >= 61 && x <= 90).length },
+      { name: '91–180 ngày', n: days.filter((x) => x >= 91 && x <= 180).length },
+      { name: '181–365 ngày', n: days.filter((x) => x >= 181 && x <= 365).length },
+      { name: 'Trên 365 ngày', n: days.filter((x) => x > 365).length }
+    ];
+
+    const ageBy = {};
+    aged.forEach((r) => {
+      const name = String(r['Product Details'] || r['Tên sản phẩm'] || 'Chưa rõ').trim();
+      const o = ageBy[name] || (ageBy[name] = { name, qty: 0, max: 0 });
+      o.qty++;
+      o.max = Math.max(o.max, toNum(r['Số ngày lưu kho']));
+    });
+
+    const soldMap = {};
+    [...filterRecords('CENTER', false), ...filterRecords('GCSM', false)].forEach((r) => {
+      const k = window.RuleEngine.normKey(r.model || r.product);
+      if (k) soldMap[k] = (soldMap[k] || 0) + toNum(r.qty);
+    });
+
+    const products = Object.values(ageBy)
+      .map((p) => {
+        const k = window.RuleEngine.normKey(p.name);
+        const matched = Object.prototype.hasOwnProperty.call(soldMap, k);
+        return { ...p, sold: matched ? soldMap[k] : null };
+      })
+      .sort((a, b) => b.max - a.max || b.qty - a.qty);
+
+    const matchedImeis = aged.filter((r) => active.some((s) => String(s.Imei || '') === String(r.Imei || ''))).length;
+    const pct = retail ? (aged.length / retail) * 100 : 0;
+    const card = (label, val, sub) =>
+      `<div class="rounded-xl border border-slate-200 bg-white p-3"><div class="text-[11px] text-slate-500">${label}</div><div class="text-2xl font-extrabold text-slate-900 mt-1">${val}</div><div class="text-[11px] text-slate-500 mt-1">${sub}</div></div>`;
+
+    root.innerHTML =
+      `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3">` +
+      card('Tổng tồn hiện tại', fmtNumber(total), `Retailer ${fmtNumber(retail)} • Demo ${fmtNumber(demo)}`) +
+      card('Điện thoại', fmtNumber(phone), 'Đơn vị đang tồn') +
+      card('IoT', fmtNumber(iot), 'Đơn vị đang tồn') +
+      card('Phụ kiện', fmtNumber(access), 'Đơn vị đang tồn') +
+      `</div>` +
+      `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">` +
+      `<div class="rounded-xl border border-slate-200 p-4"><div class="font-semibold text-sm mb-3">Tuổi tồn trên 60 ngày</div>` +
+      `<div class="flex items-end gap-2 mb-3"><span class="text-3xl font-extrabold text-rose-600">${aged.length}</span><span class="text-xs text-slate-500 mb-1">IMEI / thiết bị • ${pct.toFixed(1)}% tồn Retailer</span></div>` +
+      buckets
+        .map(
+          (b) =>
+            `<div class="mb-2"><div class="flex justify-between text-xs mb-1"><span>${b.name}</span><b>${b.n}</b></div>` +
+            `<div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-amber-500 rounded-full" style="width:${aged.length ? (b.n / aged.length) * 100 : 0}%"></div></div></div>`
+        )
+        .join('') +
+      `<div class="text-[11px] text-slate-500 mt-3">Đối chiếu tồn lâu với tồn hiện tại: ${matchedImeis}/${aged.length} thiết bị còn tồn.</div></div>` +
+      `<div class="rounded-xl border border-slate-200 p-4"><div class="font-semibold text-sm mb-3">Cơ cấu tồn kho hiện tại</div>` +
+      [['Phone', phone], ['IoT', iot], ['Accessories', access], ['Demo', demo]]
+        .map((x) => `<div class="flex justify-between py-2 border-b border-slate-100 text-xs"><span>${x[0]}</span><b>${fmtNumber(x[1])}</b></div>`)
+        .join('') +
+      `<p class="text-[11px] text-slate-500 mt-3">Cập nhật lúc: ${esc(inv.loadedAt ? new Date(inv.loadedAt).toLocaleString('vi-VN') : 'Vừa nạp')}</p></div></div>` +
+      (products.length
+        ? `<div class="mt-4 rounded-xl border border-slate-200 overflow-hidden"><div class="p-4 border-b border-slate-100"><div class="font-semibold text-sm">Danh sách ưu tiên xử lý (&gt;60 ngày)</div></div>` +
+          `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-2">Sản phẩm</th><th class="p-2 text-right">SL tồn &gt;60N</th><th class="p-2 text-right">Ngày tồn cao nhất</th><th class="p-2 text-right">SL bán theo bộ lọc</th><th class="p-2">Đề xuất</th></tr></thead><tbody>` +
+          products
+            .slice(0, 15)
+            .map(
+              (p) =>
+                `<tr class="border-t border-slate-100"><td class="p-2 font-medium">${esc(p.name)}</td><td class="p-2 text-right">${p.qty}</td>` +
+                `<td class="p-2 text-right font-semibold ${p.max >= 180 ? 'text-rose-600' : 'text-amber-600'}">${p.max}</td>` +
+                `<td class="p-2 text-right">${p.sold === null ? '<span class="text-slate-400">Chưa khớp tên</span>' : fmtNumber(p.sold)}</td>` +
+                `<td class="p-2">${p.max >= 180 ? 'Ưu tiên tư vấn / kích cầu' : p.qty >= 3 ? 'Đẩy bán kèm / giao chỉ tiêu' : 'Theo dõi chủ động'}</td></tr>`
+            )
+            .join('') +
+          `</tbody></table></div></div>`
+        : '');
+  }
+
+  function renderManagementEditors() {
+    const data = window.AppStore.state.data;
+    const targetRoot = document.getElementById('mgTargetEditor');
+    if (targetRoot && data) {
+      targetRoot.innerHTML = data.categories
+        .map(
+          (c) =>
+            `<label class="flex items-center justify-between gap-3 text-sm"><span>${esc(c.name)}</span>` +
+            `<input type="number" min="0" step="0.1" data-mg-target="${esc(c.key)}" value="${Number(c.target || 0)}" class="w-32 border rounded-lg px-2 py-1.5 text-right"></label>`
+        )
+        .join('');
+    }
+    renderRuleTable();
+    populateSettingsForm();
+  }
+
+  function renderRuleTable() {
+    const tbody = document.getElementById('ruleTableBody');
+    if (!tbody) return;
+    const search = (document.getElementById('ruleSearchInput')?.value || '').toLowerCase().trim();
+    const rules = window.RuleEngine.getAllRules().filter((r) => {
+      if (!search) return true;
+      return `${r.model} ${r.type}`.toLowerCase().includes(search);
+    });
+    const countEl = document.getElementById('ruleCountText');
+    if (countEl) countEl.textContent = `${window.RuleEngine.getAllRules().length} quy tắc`;
+
+    tbody.innerHTML =
+      rules
+        .map(
+          (r) => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-1.5 px-2 font-medium text-slate-800">${esc(r.model)}</td>
+        <td class="py-1.5 px-2 text-right font-bold text-emerald-700">${r.points}</td>
+        <td class="py-1.5 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${esc(r.type || '-')}</span></td>
+        <td class="py-1.5 px-2 text-right">
+          <button type="button" data-delete-rule="${esc(r.model)}" class="text-rose-600 hover:underline text-xs">Xóa</button>
+        </td>
+      </tr>`
+        )
+        .join('') || '<tr><td colspan="4" class="py-4 text-center text-slate-400">Không tìm thấy quy tắc phù hợp.</td></tr>';
+  }
+
+  function ensureAdminAccess(actionLabel) {
+    if (window.SupabaseAuth) {
+      return window.SupabaseAuth.requireAdminAction(actionLabel);
+    }
+    if (window.AdminLock) {
+      return window.AdminLock.ensureUnlocked(actionLabel);
+    }
+    return true;
+  }
+
+  function getDashboardContextSnapshot() {
+    const data = window.AppStore.state.data;
+    if (!data) return null;
+    const center = filterRecords('CENTER', true);
+    const gcsm = filterRecords('GCSM', true);
+    const centerRev = center.reduce((s, r) => s + getCenterRevenue(r), 0);
+    const gcsmRev = gcsm.reduce((s, r) => s + getGcsmRevenue(r), 0);
+
+    const categories = (data.categories || []).map((c) => {
+      const pct = c.target > 0 ? c.actual / c.target : c.actual > 0 ? 1 : 0;
+      return {
+        key: c.key,
+        name: c.name,
+        actual: Number(c.actual) || 0,
+        target: Number(c.target) || 0,
+        pctText: c.target > 0 ? fmtPercent(pct) : c.actual > 0 ? '100%' : '0%'
+      };
+    });
+
+    const staffMap = new Map();
+    const prodMap = new Map();
+    const pushRow = (name, source, points, rev, qty, prod, type) => {
+      const sk = window.RuleEngine.normStaff(name);
+      if (sk) {
+        const cur = staffMap.get(sk) || { name, centerPoints: 0, gcsmPoints: 0, points: 0, revenue: 0 };
+        if (source === 'CENTER') cur.centerPoints += points;
+        else cur.gcsmPoints += points;
+        cur.points += points;
+        cur.revenue += rev;
+        staffMap.set(sk, cur);
+      }
+      const pk = window.RuleEngine.normKey(prod) || 'khac';
+      const pcur = prodMap.get(pk) || { name: prod || 'Chưa rõ', type: type || 'Khác', qty: 0, points: 0, revenue: 0 };
+      pcur.qty += qty;
+      pcur.points += points;
+      pcur.revenue += rev;
+      prodMap.set(pk, pcur);
+    };
+
+    center.forEach((r) =>
+      pushRow(
+        resolveStaff(r.kpi_staff || r.creator),
+        'CENTER',
+        Number(r.points) || 0,
+        getCenterRevenue(r),
+        Number(r.qty) || 0,
+        r.model || r.product,
+        r.type || r.category
+      )
+    );
+    gcsm.forEach((r) =>
+      pushRow(
+        resolveStaff(r.creator),
+        'GCSM',
+        Number(r.points) || 0,
+        getGcsmRevenue(r),
+        Number(r.qty) || 0,
+        r.product || r.model,
+        r.type || r.category
+      )
+    );
+
+    const staff = Array.from(staffMap.values())
+      .sort((a, b) => b.points - a.points || b.revenue - a.revenue)
+      .map((x) => ({
+        ...x,
+        points: Number(x.points.toFixed(1)),
+        centerPoints: Number(x.centerPoints.toFixed(1)),
+        gcsmPoints: Number(x.gcsmPoints.toFixed(1)),
+        revenueFormatted: fmtCurrency(x.revenue)
+      }));
+
+    const topProducts = Array.from(prodMap.values())
+      .sort((a, b) => b.points - a.points || b.qty - a.qty)
+      .slice(0, 12)
+      .map((p) => ({
+        ...p,
+        points: Number(p.points.toFixed(1)),
+        revenueFormatted: fmtCurrency(p.revenue)
+      }));
+
+    let inventory = null;
+    const inv = window.AppStore.state.inventory;
+    if (inv && Array.isArray(inv.stock) && inv.stock.length) {
+      const toNum = window.RuleEngine.toNum;
+      const active = inv.stock.filter((r) => toNum(r['Tồn hiện tại']) > 0);
+      const sumCol = (rows) => rows.reduce((s, r) => s + toNum(r['Tồn hiện tại']), 0);
+      const aged = inv.aged || [];
+      const ageBy = {};
+      aged.forEach((r) => {
+        const name = String(r['Product Details'] || r['Tên sản phẩm'] || 'Chưa rõ').trim();
+        const o = ageBy[name] || (ageBy[name] = { name, qty: 0, maxDays: 0 });
+        o.qty++;
+        o.maxDays = Math.max(o.maxDays, toNum(r['Số ngày lưu kho']));
+      });
+      inventory = {
+        total: sumCol(active),
+        retail: sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'retailer')),
+        demo: sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'demo')),
+        agedCount: aged.length,
+        topAged: Object.values(ageBy)
+          .sort((a, b) => b.maxDays - a.maxDays || b.qty - a.qty)
+          .slice(0, 10)
+      };
+    }
+
+    const promoHighlights = [];
+    if (window.OPPO_PROMOTION_DATA && Array.isArray(window.OPPO_PROMOTION_DATA.records)) {
+      window.OPPO_PROMOTION_DATA.records.slice(0, 8).forEach((rec) => {
+        if (rec.model) {
+          promoHighlights.push(
+            `[IoT ${rec.group || ''}] ${rec.model}: giá KM ${rec.promoRaw || rec.retailRaw || '—'}${rec.bundle ? ' | ' + rec.bundle : ''}`
+          );
+        }
+      });
+    }
+    if (typeof window.OPPO_PHONE_PROMOTION_CSV === 'string') {
+      const lines = window.OPPO_PHONE_PROMOTION_CSV.split(/\r?\n/).slice(2, 12);
+      lines.forEach((line) => {
+        const cols = line.split(',');
+        if (cols[0] && cols[3]) {
+          promoHighlights.push(`[Phone] ${cols[0].trim()}: RRP ${cols[1]?.trim() || '—'} -> Thực thu ${cols[3]?.trim() || '—'}`);
+        }
+      });
+    }
+
+    return {
+      storageSource: window.AppStore.state.storageSource,
+      filters: {
+        from: document.getElementById('dashFrom')?.value || '',
+        to: document.getElementById('dashTo')?.value || '',
+        staff: document.getElementById('dashStaff')?.value || 'ALL'
+      },
+      counts: { center: center.length, gcsm: gcsm.length },
+      revenue: {
+        center: centerRev,
+        gcsm: gcsmRev,
+        total: centerRev + gcsmRev,
+        centerFormatted: fmtCurrency(centerRev),
+        gcsmFormatted: fmtCurrency(gcsmRev),
+        totalFormatted: fmtCurrency(centerRev + gcsmRev)
+      },
+      categories,
+      staff,
+      topProducts,
+      inventory,
+      promoHighlights
+    };
+  }
+  window.getDashboardContextSnapshot = getDashboardContextSnapshot;
+
+  function populateSettingsForm() {
+    const cfg = window.AppStore.getConfig();
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val || '';
+    };
+    setVal('cfgShopName', cfg.shopName);
+    setVal('cfgSubtitle', cfg.subtitle);
+    setVal('cfgBrandCode', cfg.brandCode);
+    setVal('cfgSupabaseUrl', cfg.supabaseUrl);
+    setVal('cfgSupabaseKey', window.AppStore.getSupabaseKey(cfg));
+    setVal('cfgRemoteRuleUrl', cfg.remoteRuleCsvUrl);
+    setVal('cfgRemoteInvUrl', cfg.remoteInventoryUrl);
+    setVal('cfgRemoteAgeUrl', cfg.remoteAgedInventoryUrl);
+    setVal('cfgAdminPin', cfg.adminPin || cfg.defaultAdminPin || '1234');
+    const chk = document.getElementById('cfgRequirePin');
+    if (chk) chk.checked = Boolean(cfg.requirePinForAdmin);
+    const authAllChk = document.getElementById('cfgRequireAuthAll');
+    if (authAllChk) authAllChk.checked = cfg.requireAuthForAllRoutes !== false;
+    setVal('cfgGeminiApiKey', window.AppStore.getGeminiApiKey());
+    setVal('cfgGeminiModel', cfg.geminiModel || 'gemini-4-hydrogen');
+    setVal('cfgGeminiProxyUrl', cfg.geminiProxyUrl || '');
+  }
+
+  function renderDashboard() {
+    if (!window.AppStore.state.data) return;
+    const month = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
+    window.AppStore.applyTargets(month);
+    recalculateActuals();
+    updateHeaderAndBadges();
+    populateStaffSelect();
+    renderHeroCards();
+    renderCategoryGrid();
+    renderCharts();
+    renderAlertsAndInsights();
+    renderStaffAndProducts();
+    renderInventoryPanel();
+    populateTransactionFilters();
+    renderTransactionsTable();
+    renderManagementEditors();
+    if (window.AdminLock) window.AdminLock.updateBadgeUI();
+    if (window.SupabaseAuth) window.SupabaseAuth.updateAuthUI();
+    if (window.GeminiCopilot) window.GeminiCopilot.updateContextBadge();
+    if (window.lucide) window.lucide.createIcons();
+  }
+  window.renderDashboard = renderDashboard;
+
+  function handleSalesUpload(file, src) {
+    if (!file) return;
+    if (!ensureAdminAccess(`Upload file ${src === 'CENTER' ? 'Center SO' : 'GCSM SO'}`)) {
+      return;
+    }
+    const statusEl = document.getElementById(src === 'CENTER' ? 'mgCenterStatus' : 'mgGcsmStatus');
+    if (statusEl) statusEl.textContent = `Đang đọc ${file.name}…`;
+
+    const rd = new FileReader();
+    rd.onerror = () => showToast('Không đọc được file Excel. Hãy kiểm tra định dạng .xlsx.', 'error');
+    rd.onload = (e) => {
+      try {
+        const { sheetName, records } = window.RuleEngine.parseSalesWorkbook(e.target.result, src);
+        const data = window.AppStore.state.data;
+        const key = src === 'CENTER' ? 'centerRecords' : 'gcsmRecords';
+        const metaKey = src === 'CENTER' ? 'centerFileName' : 'gcsmFileName';
+        const oldRecords = data[key];
+        const oldMeta = { ...data.meta };
+
+        data[key] = records;
+        data.meta[metaKey] = file.name;
+        data.meta.fileName = [data.meta.centerFileName, data.meta.gcsmFileName].filter(Boolean).join(' + ') || file.name;
+        data.meta.uploadedAt = `Cập nhật ${new Date().toLocaleString('vi-VN')}`;
+
+        if (!window.AppStore.persistData({ source: 'local' })) {
+          data[key] = oldRecords;
+          data.meta = oldMeta;
+          throw new Error('Bộ nhớ trình duyệt không đủ dung lượng để lưu file này.');
+        }
+
+        if (statusEl) statusEl.textContent = `${records.length} dòng (${sheetName})`;
+        const latest = [...(data.centerRecords || []), ...(data.gcsmRecords || [])]
+          .map((r) => String(r.date || r.time || '').slice(0, 10))
+          .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))
+          .sort();
+        const dailyInput = document.getElementById('mgDailyDate');
+        if (latest.length && dailyInput) dailyInput.value = latest[latest.length - 1];
+
+        renderDashboard();
+        showToast(`Đã cập nhật ${src === 'CENTER' ? 'Center SO' : 'GCSM SO'}: ${records.length} dòng từ "${sheetName}".`);
+      } catch (err) {
+        console.error(err);
+        if (statusEl) statusEl.textContent = 'Lỗi đọc file';
+        showToast(err.message || 'Lỗi đọc file Excel.', 'error');
+      }
+    };
+    rd.readAsArrayBuffer(file);
+  }
+
+  function exportZaloReport() {
+    const data = window.AppStore.state.data;
+    const cats = data.categories || [];
+    const total = cats.find((c) => c.key === 'TOTAL') || { actual: 0, target: 0 };
+    const center = filterRecords('CENTER', true);
+    const gcsm = filterRecords('GCSM', true);
+    const centerRev = center.reduce((s, r) => s + getCenterRevenue(r), 0);
+    const gcsmRev = gcsm.reduce((s, r) => s + getGcsmRevenue(r), 0);
+
+    const tracked = cats.filter((x) => x.key !== 'TOTAL' && Number(x.target) > 0);
+    const good = tracked.filter((x) => x.actual >= x.target).sort((a, b) => b.actual / b.target - a.actual / a.target);
+    const improve = tracked.filter((x) => x.actual < x.target).sort((a, b) => a.actual / a.target - b.actual / b.target);
+    const fmtLines = (arr) =>
+      arr.length ? arr.map((x) => `• ${x.name}: ${fmtNumber(x.actual)} / ${fmtNumber(x.target)} điểm (${fmtPercent(x.actual / x.target)})`) : ['• Không có hạng mục nào'];
+
+    const cfg = window.AppStore.getConfig();
+    const report = [
+      `📊 BÁO CÁO KPI — ${cfg.shopName || 'STORE DASHBOARD'}`,
+      `🎯 1. TỔNG QUAN ĐIỂM & TARGET`,
+      `• Tổng điểm: ${fmtNumber(total.actual)} / ${fmtNumber(total.target)} điểm` + (total.target > 0 ? ` (đạt ${fmtPercent(total.actual / total.target)})` : ''),
+      '',
+      `💰 2. DOANH THU & GIAO DỊCH`,
+      `• Doanh thu bán lẻ: ${fmtCurrency(centerRev + gcsmRev)}`,
+      `• Tổng giao dịch: ${center.length + gcsm.length} (Center SO: ${center.length} | GCSM SO: ${gcsm.length})`,
+      '',
+      `🌟 3. HẠNG MỤC ĐẠT TARGET`,
+      ...fmtLines(good),
+      '',
+      `🛠️ 4. HẠNG MỤC CẦN ĐẨY MẠNH`,
+      ...fmtLines(improve)
+    ].join('\n');
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(report)
+        .then(() => showToast('Đã sao chép báo cáo Zalo vào Clipboard!'))
+        .catch(() => window.prompt('Nhấn Ctrl+C để sao chép báo cáo:', report));
+    } else {
+      window.prompt('Nhấn Ctrl+C để sao chép báo cáo:', report);
+    }
+  }
+
+  function exportDailyExcel() {
+    const date = document.getElementById('mgDailyDate')?.value;
+    if (!date) {
+      showToast('Vui lòng chọn ngày cần xuất báo cáo.', 'error');
+      return;
+    }
+    const center = filterRecords('CENTER', true).filter((r) => String(r.date || r.time || '').slice(0, 10) === date);
+    const gcsm = filterRecords('GCSM', true).filter((r) => String(r.date || r.time || '').slice(0, 10) === date);
+    if (!center.length && !gcsm.length) {
+      showToast(`Không có giao dịch hợp lệ trong ngày ${date}.`, 'error');
+      return;
+    }
+
+    const centerRows = center.map((r) => ({
+      Nguon: 'Center SO',
+      Ngay: r.date,
+      Thoi_gian: r.time,
+      Ma_don: r.order_no,
+      San_pham: r.product || r.model,
+      Nhom_hang: r.type || r.category,
+      Nhan_vien: resolveStaff(r.kpi_staff || r.creator),
+      So_luong: Number(r.qty) || 0,
+      Doanh_thu: getCenterRevenue(r),
+      Diem: Number(r.points) || 0,
+      Trang_thai: r.status
+    }));
+    const gcsmRows = gcsm.map((r) => ({
+      Nguon: 'GCSM SO',
+      Ngay: r.date,
+      Thoi_gian: r.time,
+      Ma_don: r.order_no,
+      San_pham: r.product || r.model,
+      Nhom_hang: r.type,
+      Nhan_vien: resolveStaff(r.creator),
+      So_luong: Number(r.qty) || 0,
+      Doanh_thu: getGcsmRevenue(r),
+      Diem: Number(r.points) || 0,
+      Trang_thai: r.status
+    }));
+
+    const staffMap = new Map();
+    [...centerRows, ...gcsmRows].forEach((r) => {
+      const k = window.RuleEngine.normStaff(r.Nhan_vien);
+      const x = staffMap.get(k) || {
+        Nhan_vien: r.Nhan_vien,
+        Center_SO_Diem: 0,
+        GCSM_SO_Diem: 0,
+        Tong_diem: 0,
+        Tong_doanh_thu: 0,
+        So_luong: 0,
+        So_giao_dich: 0
+      };
+      if (r.Nguon === 'Center SO') x.Center_SO_Diem += r.Diem;
+      else x.GCSM_SO_Diem += r.Diem;
+      x.Tong_diem += r.Diem;
+      x.Tong_doanh_thu += r.Doanh_thu;
+      x.So_luong += r.So_luong;
+      x.So_giao_dich++;
+      staffMap.set(k, x);
+    });
+
+    const sum = (rows, key) => rows.reduce((s, r) => s + (Number(r[key]) || 0), 0);
+    const summary = [
+      { Ngay: date, Nguon: 'Center SO', So_giao_dich: centerRows.length, So_luong: sum(centerRows, 'So_luong'), Doanh_thu: sum(centerRows, 'Doanh_thu'), Tong_diem: sum(centerRows, 'Diem') },
+      { Ngay: date, Nguon: 'GCSM SO', So_giao_dich: gcsmRows.length, So_luong: sum(gcsmRows, 'So_luong'), Doanh_thu: sum(gcsmRows, 'Doanh_thu'), Tong_diem: sum(gcsmRows, 'Diem') },
+      {
+        Ngay: date,
+        Nguon: 'TỔNG CỘNG',
+        So_giao_dich: centerRows.length + gcsmRows.length,
+        So_luong: sum(centerRows, 'So_luong') + sum(gcsmRows, 'So_luong'),
+        Doanh_thu: sum(centerRows, 'Doanh_thu') + sum(gcsmRows, 'Doanh_thu'),
+        Tong_diem: sum(centerRows, 'Diem') + sum(gcsmRows, 'Diem')
+      }
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Tong quan');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(centerRows), 'Center SO');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gcsmRows), 'GCSM SO');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Array.from(staffMap.values()).sort((a, b) => b.Tong_diem - a.Tong_diem)), 'Nhan vien');
+    XLSX.writeFile(wb, `Bao_Cao_Ngay_${date}.xlsx`);
+    showToast(`Đã xuất file Excel báo cáo ngày ${date}.`);
+  }
+
+  function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function setupEvents() {
+    // Tabs (điều hướng qua SupabaseAuth Protected Route Guard)
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tabId = btn.getAttribute('data-tab');
+        if (window.SupabaseAuth) {
+          window.SupabaseAuth.navigateTo(tabId);
+        } else {
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            b.classList.remove('active', 'border-emerald-600', 'text-emerald-700', 'font-semibold');
+            b.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+          });
+          btn.classList.add('active', 'border-emerald-600', 'text-emerald-700', 'font-semibold');
+          btn.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+          document.querySelectorAll('.tab-content').forEach((sec) => sec.classList.add('hidden'));
+          document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
+        }
+      });
+    });
+
+    // Global date & staff filters
+    ['dashFrom', 'dashTo', 'dashStaff'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', renderDashboard);
+    });
+    document.getElementById('dashClearFilters')?.addEventListener('click', () => {
+      ['dashFrom', 'dashTo'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const st = document.getElementById('dashStaff');
+      if (st) st.value = 'ALL';
+      renderDashboard();
+    });
+
+    // Transaction filters
+    document.getElementById('txSourceFilter')?.addEventListener('change', renderTransactionsTable);
+    document.getElementById('txTypeFilter')?.addEventListener('change', renderTransactionsTable);
+    document.getElementById('txSearchInput')?.addEventListener('input', renderTransactionsTable);
+
+    // Upload Center SO & GCSM SO
+    document.getElementById('mgCenterFile')?.addEventListener('change', (e) => {
+      if (e.target.files[0]) handleSalesUpload(e.target.files[0], 'CENTER');
+      e.target.value = '';
+    });
+    document.getElementById('mgGcsmFile')?.addEventListener('change', (e) => {
+      if (e.target.files[0]) handleSalesUpload(e.target.files[0], 'GCSM');
+      e.target.value = '';
+    });
+
+    // Load Demo Data button
+    document.getElementById('loadDemoBtn')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Nạp dữ liệu Demo kiểm thử')) return;
+      if (!window.confirm('Nạp dữ liệu Demo mẫu để kiểm thử giao diện? (Thao tác này không tự đẩy lên Supabase trừ khi bạn bấm lưu sau).')) return;
+      window.AppStore.loadDemoData(false);
+      renderDashboard();
+      showToast('Đã nạp dữ liệu Demo kiểm thử.');
+    });
+
+    // Reset button (with confirmation + Auth/PIN check)
+    document.getElementById('resetStorageBtn')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Xóa dữ liệu về mặc định')) return;
+      if (!window.confirm('Bạn có chắc chắn muốn xóa dữ liệu giao dịch đang lưu và khôi phục về trạng thái khởi tạo trống?')) return;
+      window.AppStore.resetToDefault(true);
+      renderDashboard();
+      showToast('Đã đặt lại dữ liệu về trạng thái khởi tạo.');
+    });
+
+    // PIN Lock button (chế độ cục bộ)
+    document.getElementById('adminLockToggleBtn')?.addEventListener('click', () => {
+      if (!window.AdminLock) return;
+      if (!window.AdminLock.isPinRequired()) {
+        if (window.SupabaseAuth) window.SupabaseAuth.navigateTo('management');
+        else document.querySelector('[data-tab="management"]')?.click();
+        showToast('Hãy bật "Bảo vệ bằng mã PIN" trong tab Quản Lý Dữ Liệu.', 'info');
+        return;
+      }
+      if (window.AdminLock.isUnlocked()) {
+        window.AdminLock.lockNow();
+        showToast('Đã khóa quyền quản trị.');
+      } else {
+        window.AdminLock.ensureUnlocked('Mở khóa quản trị');
+      }
+    });
+
+    // Targets
+    document.getElementById('mgTargetMonth')?.addEventListener('change', renderDashboard);
+    document.getElementById('mgSaveTargets')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Lưu Target tháng')) return;
+      const m = document.getElementById('mgTargetMonth').value || new Date().toISOString().slice(0, 7);
+      const values = {};
+      document.querySelectorAll('[data-mg-target]').forEach((input) => {
+        values[input.dataset.mgTarget] = Math.max(0, Number(input.value) || 0);
+      });
+      if (window.AppStore.saveMonthTargets(m, values)) {
+        renderDashboard();
+        showToast(`Đã lưu Target tháng ${m}.`);
+      } else {
+        showToast('Không thể lưu Target vào trình duyệt.', 'error');
+      }
+    });
+    document.getElementById('mgResetTargets')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Khôi phục Target gốc')) return;
+      const m = document.getElementById('mgTargetMonth').value || new Date().toISOString().slice(0, 7);
+      window.AppStore.resetMonthTargets(m);
+      renderDashboard();
+      showToast(`Đã khôi phục Target gốc cho tháng ${m}.`);
+    });
+
+    // Reports & AI quick triggers
+    document.getElementById('mgExportExcel')?.addEventListener('click', exportZaloReport);
+    document.getElementById('mgExportDaily')?.addEventListener('click', exportDailyExcel);
+    document.getElementById('aiOverviewAnalyzeBtn')?.addEventListener('click', () => {
+      window.GeminiCopilot?.openDrawer(
+        'Dựa trên dữ liệu thực tế đang lọc, hãy phân tích ngắn gọn tiến độ KPI, 3 điểm nghẽn lớn nhất và đề xuất hành động cụ thể cho hôm nay.'
+      );
+    });
+    document.getElementById('aiZaloReportBtn')?.addEventListener('click', () => {
+      window.GeminiCopilot?.openDrawer(
+        'Soạn 1 tin nhắn báo cáo cuối ngày thật gọn gàng, chuyên nghiệp và tạo động lực bằng tiếng Việt để gửi trực tiếp lên nhóm Zalo cửa hàng.'
+      );
+    });
+
+    // Rule Editor & CSV Upload/Export
+    document.getElementById('ruleSearchInput')?.addEventListener('input', renderRuleTable);
+    document.getElementById('addRuleForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!ensureAdminAccess('Thêm/cập nhật quy tắc điểm')) return;
+      const model = document.getElementById('newRuleModel').value.trim();
+      const points = Number(document.getElementById('newRulePoints').value) || 0;
+      const type = document.getElementById('newRuleType').value.trim().toUpperCase();
+      if (!model) return;
+      const list = window.RuleEngine.getAllRules().filter(
+        (r) => window.RuleEngine.normKey(r.model) !== window.RuleEngine.normKey(model)
+      );
+      list.unshift({ model, points, type });
+      window.RuleEngine.setRules(list);
+      window.RuleEngine.applyRulesToData(window.AppStore.state.data, true);
+      document.getElementById('newRuleModel').value = '';
+      renderDashboard();
+      showToast(`Đã lưu quy tắc cho "${model}" (${points} điểm) và tính lại đơn hàng.`);
+    });
+
+    document.getElementById('ruleTableBody')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-delete-rule]');
+      if (!btn) return;
+      if (!ensureAdminAccess('Xóa quy tắc điểm')) return;
+      const model = btn.getAttribute('data-delete-rule');
+      const next = window.RuleEngine.getAllRules().filter((r) => r.model !== model);
+      window.RuleEngine.setRules(next);
+      renderRuleTable();
+      showToast(`Đã xóa quy tắc "${model}".`);
+    });
+
+    document.getElementById('ruleCsvUpload')?.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!ensureAdminAccess('Upload file Rule.csv')) return;
+      const rd = new FileReader();
+      rd.onload = (ev) => {
+        try {
+          const list = window.RuleEngine.parseRuleCsvText(ev.target.result);
+          window.RuleEngine.applyRulesToData(window.AppStore.state.data, true);
+          renderDashboard();
+          showToast(`Đã nạp ${list.length} quy tắc từ ${file.name} và cập nhật lại điểm.`);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+      rd.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('ruleCsvDownload')?.addEventListener('click', () => {
+      downloadTextFile('Rule.csv', window.RuleEngine.toCsvRuleText(), 'text/csv;charset=utf-8');
+    });
+
+    document.getElementById('ruleResetDefaultBtn')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Khôi phục Rule.csv gốc')) return;
+      const list = window.RuleEngine.resetRulesToDefault();
+      window.RuleEngine.applyRulesToData(window.AppStore.state.data, true);
+      renderDashboard();
+      showToast(`Đã khôi phục ${list.length} quy tắc mặc định.`);
+    });
+
+    // Local Inventory Upload (Center Stock & >60 Days Stock)
+    let pendingStock = null;
+    let pendingAged = null;
+    document.getElementById('invStockUpload')?.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!ensureAdminAccess('Upload tồn kho Center')) return;
+      try {
+        const rows = await window.RuleEngine.parseTabularFile(file);
+        if (!rows.length || !('Tồn hiện tại' in rows[0])) {
+          throw new Error('File tồn kho cần có cột "Tồn hiện tại".');
+        }
+        pendingStock = rows;
+        const cur = window.AppStore.state.inventory || { stock: [], aged: [] };
+        window.AppStore.saveInventory({ stock: pendingStock, aged: pendingAged || cur.aged || [], loadedAt: new Date().toISOString() });
+        renderInventoryPanel();
+        showToast(`Đã nạp ${rows.length} dòng tồn kho Center.`);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('invAgedUpload')?.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!ensureAdminAccess('Upload tồn kho >60 ngày')) return;
+      try {
+        const rows = await window.RuleEngine.parseTabularFile(file);
+        if (!rows.length || !('Số ngày lưu kho' in rows[0])) {
+          throw new Error('File tồn lâu cần có cột "Số ngày lưu kho".');
+        }
+        pendingAged = rows;
+        const cur = window.AppStore.state.inventory || { stock: [], aged: [] };
+        window.AppStore.saveInventory({ stock: pendingStock || cur.stock || [], aged: pendingAged, loadedAt: new Date().toISOString() });
+        renderInventoryPanel();
+        showToast(`Đã nạp ${rows.length} thiết bị tồn trên 60 ngày.`);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    // Fetch Remote Inventory/Rule on user demand (never silently)
+    document.getElementById('fetchRemoteBtn')?.addEventListener('click', async () => {
+      if (!ensureAdminAccess('Tải dữ liệu từ GitHub Raw URL')) return;
+      const cfg = window.AppStore.getConfig();
+      let updated = 0;
+      try {
+        if (cfg.remoteRuleCsvUrl) {
+          const r = await fetch(cfg.remoteRuleCsvUrl, { cache: 'no-store' });
+          if (r.ok) {
+            window.RuleEngine.parseRuleCsvText(await r.text());
+            window.RuleEngine.applyRulesToData(window.AppStore.state.data, false);
+            updated++;
+          }
+        }
+        if (cfg.remoteInventoryUrl && cfg.remoteAgedInventoryUrl) {
+          const [r1, r2] = await Promise.all([
+            fetch(cfg.remoteInventoryUrl, { cache: 'no-store' }),
+            fetch(cfg.remoteAgedInventoryUrl, { cache: 'no-store' })
+          ]);
+          if (r1.ok && r2.ok) {
+            const stock = window.RuleEngine.parseCsvRows(await r1.text());
+            const aged = window.RuleEngine.parseCsvRows(await r2.text());
+            window.AppStore.saveInventory({ stock, aged, loadedAt: new Date().toISOString() });
+            updated++;
+          }
+        }
+        if (!updated) {
+          showToast('Chưa cấu hình URL GitHub nào hoặc không tải được dữ liệu.', 'info');
+          return;
+        }
+        renderDashboard();
+        showToast('Đã đồng bộ dữ liệu từ GitHub URL của bạn.');
+      } catch (err) {
+        showToast('Lỗi khi tải từ URL GitHub: ' + err.message, 'error');
+      }
+    });
+
+    // Supabase Cloud Controls (Test / Push / Pull / Copy SQL)
+    document.getElementById('sbCopySqlBtn')?.addEventListener('click', () => {
+      const sql = window.StoreSync?.getSetupSql ? window.StoreSync.getSetupSql() : '';
+      if (!sql) return;
+      navigator.clipboard?.writeText(sql)
+        .then(() => showToast('Đã sao chép SQL thiết lập Supabase (Auth + RLS + Realtime)!'))
+        .catch(() => window.prompt('Nhấn Ctrl+C để sao chép SQL:', sql));
+    });
+
+    document.getElementById('sbTestBtn')?.addEventListener('click', async () => {
+      const out = document.getElementById('supabaseTestOutput');
+      if (out) {
+        out.textContent = 'Đang kiểm tra kết nối Supabase & quyền RLS…';
+        out.className = 'rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-700';
+        out.classList.remove('hidden');
+      }
+      const res = await window.StoreSync?.testConnection();
+      if (out && res) {
+        out.textContent = res.summary;
+        out.className =
+          'rounded-xl px-3 py-2 text-xs font-medium ' +
+          (res.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-900 border border-amber-200');
+      }
+    });
+
+    document.getElementById('sbPullBtn')?.addEventListener('click', async () => {
+      await window.StoreSync?.pullNow();
+    });
+
+    document.getElementById('sbPushBtn')?.addEventListener('click', async () => {
+      await window.StoreSync?.pushNow();
+    });
+
+    // Save Store & Supabase & PIN Configuration
+    document.getElementById('saveSettingsBtn')?.addEventListener('click', async () => {
+      if (!ensureAdminAccess('Lưu cài đặt hệ thống')) return;
+      const sbKey = document.getElementById('cfgSupabaseKey').value.trim();
+      if (sbKey && window.SupabaseAuth?.isSecretKey(sbKey)) {
+        showToast(
+          'Từ chối lưu: Tuyệt đối KHÔNG dán Secret Key (sb_secret_... / service_role) trên trình duyệt! Hãy dùng Publishable Key (sb_publishable_...).',
+          'error'
+        );
+        return;
+      }
+
+      const next = window.AppStore.saveConfig({
+        shopName: document.getElementById('cfgShopName').value.trim() || 'OPPO Experience & Service Store Bạc Liêu',
+        subtitle: document.getElementById('cfgSubtitle').value.trim() || 'Sales, KPI & Inventory Management Dashboard',
+        brandCode: document.getElementById('cfgBrandCode').value.trim() || 'VN001002',
+        supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
+        supabasePublishableKey: sbKey,
+        supabaseAnonKey: sbKey,
+        requireAuthForAllRoutes: document.getElementById('cfgRequireAuthAll')?.checked !== false,
+        remoteRuleCsvUrl: document.getElementById('cfgRemoteRuleUrl').value.trim(),
+        remoteInventoryUrl: document.getElementById('cfgRemoteInvUrl').value.trim(),
+        remoteAgedInventoryUrl: document.getElementById('cfgRemoteAgeUrl').value.trim(),
+        adminPin: document.getElementById('cfgAdminPin').value.trim() || '1234',
+        requirePinForAdmin: document.getElementById('cfgRequirePin').checked
+      });
+      if (window.AppStore.state.data?.meta) {
+        window.AppStore.state.data.meta.shopName = next.shopName;
+      }
+      if (window.SupabaseAuth) await window.SupabaseAuth.reconnect();
+      if (window.StoreSync) await window.StoreSync.reconnect();
+      renderDashboard();
+      showToast('Đã lưu cài đặt cửa hàng, Supabase Auth & đồng bộ.');
+    });
+
+    // Gemini API Settings (cục bộ trình duyệt)
+    document.getElementById('saveGeminiSettingsBtn')?.addEventListener('click', () => {
+      const apiKey = document.getElementById('cfgGeminiApiKey')?.value.trim() || '';
+      const model = document.getElementById('cfgGeminiModel')?.value || 'gemini-4-hydrogen';
+      const proxyUrl = document.getElementById('cfgGeminiProxyUrl')?.value.trim() || '';
+      window.AppStore.saveGeminiApiKey(apiKey, true);
+      window.AppStore.saveConfig({ geminiModel: model, geminiProxyUrl: proxyUrl });
+      window.GeminiCopilot?.syncQuickKeyBar();
+      window.GeminiCopilot?.updateContextBadge();
+      showToast('Đã lưu cấu hình Trợ lý AI Gemini (Key chỉ lưu cục bộ trình duyệt).');
+    });
+
+    document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
+      window.AppStore.saveGeminiApiKey('', true);
+      const input = document.getElementById('cfgGeminiApiKey');
+      if (input) input.value = '';
+      window.GeminiCopilot?.syncQuickKeyBar();
+      showToast('Đã xóa Gemini API Key khỏi trình duyệt này.', 'info');
+    });
+
+    document.getElementById('openAiFromSettingsBtn')?.addEventListener('click', () => {
+      window.GeminiCopilot?.openDrawer();
+    });
+
+    // JSON Backup Export / Import
+    document.getElementById('exportBackupBtn')?.addEventListener('click', () => {
+      const json = window.AppStore.exportBackupJson();
+      const day = new Date().toISOString().slice(0, 10);
+      downloadTextFile(`store-dashboard-backup-${day}.json`, json, 'application/json;charset=utf-8');
+      showToast('Đã tải xuống file sao lưu JSON.');
+    });
+
+    document.getElementById('importBackupFile')?.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!ensureAdminAccess('Khôi phục dữ liệu từ file JSON')) return;
+      const rd = new FileReader();
+      rd.onload = (ev) => {
+        try {
+          window.AppStore.importBackupJson(ev.target.result);
+          renderDashboard();
+          showToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu.');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+      rd.readAsText(file, 'utf-8');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    window.AppStore.initData();
+    const targetMonthEl = document.getElementById('mgTargetMonth');
+    if (targetMonthEl) targetMonthEl.value = new Date().toISOString().slice(0, 7);
+
+    const dailyDateEl = document.getElementById('mgDailyDate');
+    if (dailyDateEl) dailyDateEl.value = new Date().toISOString().slice(0, 10);
+
+    setupEvents();
+    if (window.GeminiCopilot) {
+      window.GeminiCopilot.mountUI();
+    }
+    if (window.SupabaseAuth) {
+      window.SupabaseAuth.initRouter();
+    }
+    renderDashboard();
+    if (window.SupabaseAuth) {
+      await window.SupabaseAuth.reconnect();
+    }
+    if (window.StoreSync) {
+      await window.StoreSync.reconnect();
+    }
+  });
+})();
