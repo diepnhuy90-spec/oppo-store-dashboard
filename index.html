@@ -221,6 +221,120 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="categoryProgressGrid"></div>
       </div>
 
+      <!-- MoM Same-Period Comparison (Số lượng & Doanh thu so với cùng thời điểm tháng trước) -->
+      <section id="momComparisonSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                <i data-lucide="git-compare-arrows" class="w-4 h-4 text-emerald-600"></i>
+                <span>So Sánh Cùng Thời Điểm Tháng Trước (Số Lượng &amp; Doanh Thu)</span>
+              </h2>
+              <span id="momPeriodPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Chưa nạp dữ liệu tháng trước</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Tự động cắt dữ liệu tháng trước theo đúng mốc ngày tương ứng của tháng này (MTD) để đánh giá tăng trưởng số lượng &amp; doanh thu chính xác.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="momCompareMode" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-white text-slate-700">
+              <option value="samePeriod">Cùng thời điểm tháng trước (MTD)</option>
+              <option value="fullMonth">So với toàn bộ tháng trước</option>
+            </select>
+            <label for="mgPrevCenterFile" class="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 px-3 py-1.5 text-xs font-bold transition">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+              <span>Center T-1</span>
+              <input id="mgPrevCenterFile" type="file" accept=".xlsx,.xls" class="hidden" />
+            </label>
+            <label for="mgPrevGcsmFile" class="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 px-3 py-1.5 text-xs font-bold transition">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+              <span>GCSM T-1</span>
+              <input id="mgPrevGcsmFile" type="file" accept=".xlsx,.xls" class="hidden" />
+            </label>
+            <button id="clearPrevMonthBtn" type="button" class="hidden rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 text-xs font-semibold transition">Xóa T-1</button>
+          </div>
+        </div>
+
+        <div id="momPrevFileMeta" class="text-[11px] text-slate-500 hidden"></div>
+
+        <!-- Empty state when no T-1 data uploaded -->
+        <div id="momEmptyState" class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <b>Chưa có dữ liệu tháng trước (T-1).</b>
+            <p class="text-slate-500 mt-0.5">Bấm nút <b>Center T-1</b> và/hoặc <b>GCSM T-1</b> ngay phía trên để nạp file Excel tháng trước (dữ liệu tự lưu đồng bộ lên Cloud theo từng không gian tài khoản), hoặc bấm <b>Demo</b> ở góc trên để xem mẫu.</p>
+          </div>
+        </div>
+
+        <!-- Populated MoM Body -->
+        <div id="momContentWrap" class="hidden space-y-5">
+          <div id="momSummaryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-5 rounded-xl border border-slate-200 p-4 flex flex-col">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Biểu Đồ Đối Chiếu Nhóm Hàng</h3>
+                  <p class="text-[11px] text-slate-500">Tháng này vs Tháng trước</p>
+                </div>
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <button type="button" data-mom-metric="revenue" class="mom-metric-btn px-2.5 py-1 rounded-md bg-white text-emerald-700 shadow-sm">Doanh thu</button>
+                  <button type="button" data-mom-metric="qty" class="mom-metric-btn px-2.5 py-1 rounded-md text-slate-600">Số lượng</button>
+                </div>
+              </div>
+              <div class="relative flex-1 min-h-[260px]">
+                <canvas id="momComparisonChart"></canvas>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+              <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-slate-900">Chi Tiết Tăng Trưởng Theo Nhóm Hàng</h3>
+                <span class="text-[11px] text-slate-500">Số lượng (SL) &amp; Doanh thu bán lẻ</span>
+              </div>
+              <div class="overflow-x-auto flex-1">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50/70 text-[11px] text-slate-600 border-b">
+                    <tr>
+                      <th class="py-2 px-3">Nhóm hàng</th>
+                      <th class="py-2 px-2 text-right">SL Tháng này</th>
+                      <th class="py-2 px-2 text-right">SL T-1</th>
+                      <th class="py-2 px-2 text-right">+/- SL</th>
+                      <th class="py-2 px-2 text-right">DT Tháng này</th>
+                      <th class="py-2 px-2 text-right">DT T-1</th>
+                      <th class="py-2 px-3 text-right">+/- Doanh thu</th>
+                    </tr>
+                  </thead>
+                  <tbody id="momCategoryTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Top Sản Phẩm / Model Biến Động Mạnh Nhất So Với Tháng Trước</h3>
+              <span class="text-[11px] text-slate-500">Sắp xếp theo mức chênh lệch doanh thu</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50/70 text-[11px] text-slate-600 border-b">
+                  <tr>
+                    <th class="py-2 px-3">Sản phẩm / Model</th>
+                    <th class="py-2 px-2">Nhóm</th>
+                    <th class="py-2 px-2 text-right">SL Tháng này</th>
+                    <th class="py-2 px-2 text-right">SL T-1</th>
+                    <th class="py-2 px-2 text-right">+/- SL</th>
+                    <th class="py-2 px-2 text-right">DT Tháng này</th>
+                    <th class="py-2 px-2 text-right">DT T-1</th>
+                    <th class="py-2 px-3 text-right">+/- Doanh thu</th>
+                  </tr>
+                </thead>
+                <tbody id="momProductTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
           <h3 class="text-base font-bold text-slate-900 mb-1">Biểu Đồ So Sánh Target & Thực Đạt</h3>
@@ -456,6 +570,17 @@
             <div class="flex flex-wrap gap-2">
               <input id="mgDailyDate" type="date" class="border rounded-lg px-3 py-2 text-sm">
               <button id="mgExportDaily" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold">Xuất Excel ngày</button>
+            </div>
+          </div>
+          <div class="border-t pt-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold">Dữ liệu Tháng trước (T-1) để so sánh cùng thời điểm</div>
+              <span id="mgPrevMgmtStatus" class="text-[11px] text-slate-500">Chưa có dữ liệu T-1</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <label for="mgPrevCenterFile" class="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 text-blue-700 px-3 py-1.5 text-xs font-semibold hover:bg-blue-100">Upload Center SO T-1</label>
+              <label for="mgPrevGcsmFile" class="cursor-pointer rounded-lg border border-violet-200 bg-violet-50 text-violet-700 px-3 py-1.5 text-xs font-semibold hover:bg-violet-100">Upload GCSM SO T-1</label>
+              <button id="mgClearPrevMonthBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Xóa dữ liệu T-1</button>
             </div>
           </div>
           <div class="border-t pt-3 space-y-2">
