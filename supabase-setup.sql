@@ -1,33 +1,176 @@
 -- ============================================================================
--- OPPO Store Dashboard — Supabase Auth, RLS & Full Cloud Sync Setup
+-- OPPO Store Dashboard v2 — Phân Quyền Đa Tài Khoản, Chống Ghi Đè & Target Riêng
 -- Chạy toàn bộ script này trong Supabase Dashboard -> SQL Editor -> New query
 -- ============================================================================
 
--- 1. Bảng phân quyền nhân sự cửa hàng (Authorization tách biệt, không dùng user_metadata)
+-- 1. Schema nội bộ (không expose qua Data API) chứa hàm kiểm tra quyền RLS an toàn
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+-- 2. Bảng thành viên & phân quyền theo từng tài khoản
+--    - admin  : Quản trị toàn cửa hàng, duyệt/đổi quyền nhân sự, ghi dữ liệu chung & sửa Target mọi tài khoản
+--    - staff  : Người dùng có không gian dữ liệu riêng & Target riêng (không ghi đè người khác), xem chỉ-đọc dữ liệu chung
+--    - viewer : Chỉ xem dữ liệu chung cửa hàng & xem Target cá nhân của mình (không được ghi)
+--    - pending: Tài khoản mới đăng ký, chờ Admin duyệt quyền (chưa xem được dữ liệu cửa hàng)
 CREATE TABLE IF NOT EXISTS public.store_members (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email text NOT NULL,
-  role text NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin', 'viewer')),
+  display_name text NOT NULL DEFAULT '',
+  role text NOT NULL DEFAULT 'pending' CHECK (role IN ('admin', 'staff', 'viewer', 'pending')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.store_members
+  ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
+
+-- Nâng cấp constraint role an toàn nếu bảng đã tồn tại từ bản v1
+DO $$
+DECLARE
+  con_name text;
+BEGIN
+  FOR con_name IN
+    SELECT c.conname
+    FROM pg_constraint c
+    JOIN pg_class t ON c.conrelid = t.oid
+    JOIN pg_namespace n ON t.relnamespace = n.oid
+    WHERE n.nspname = 'public'
+      AND t.relname = 'store_members'
+      AND c.contype = 'c'
+      AND pg_get_constraintdef(c.oid) ILIKE '%role%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.store_members DROP CONSTRAINT %I', con_name);
+  END LOOP;
+  ALTER TABLE public.store_members
+    ADD CONSTRAINT store_members_role_check CHECK (role IN ('admin', 'staff', 'viewer', 'pending'));
+END
+$$;
+
 CREATE INDEX IF NOT EXISTS store_members_role_idx ON public.store_members (role);
 
+-- Hàm helper trong private schema (tránh đệ quy RLS trên store_members, khóa search_path = '')
+CREATE OR REPLACE FUNCTION private.is_store_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.store_members
+    WHERE user_id = (SELECT auth.uid())
+      AND role = 'admin'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION private.is_active_member()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.store_members
+    WHERE user_id = (SELECT auth.uid())
+      AND role IN ('admin', 'staff', 'viewer')
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION private.can_write_personal()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.store_members
+    WHERE user_id = (SELECT auth.uid())
+      AND role IN ('admin', 'staff')
+  );
+$$;
+
+REVOKE ALL ON FUNCTION private.is_store_admin() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION private.is_active_member() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION private.can_write_personal() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_store_admin() TO authenticated;
+GRANT EXECUTE ON FUNCTION private.is_active_member() TO authenticated;
+GRANT EXECUTE ON FUNCTION private.can_write_personal() TO authenticated;
+
+-- Trigger tự động thêm tài khoản mới đăng ký vào store_members với trạng thái 'pending' (chờ Admin duyệt)
+CREATE OR REPLACE FUNCTION private.handle_new_auth_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO public.store_members (user_id, email, display_name, role)
+  VALUES (
+    NEW.id,
+    COALESCE(NEW.email, ''),
+    COALESCE(NULLIF(split_part(COALESCE(NEW.email, ''), '@', 1), ''), 'Thành viên'),
+    'pending'
+  )
+  ON CONFLICT (user_id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.handle_new_auth_user() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_store_member ON auth.users;
+CREATE TRIGGER on_auth_user_created_store_member
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION private.handle_new_auth_user();
+
+-- Đồng bộ ngược những tài khoản auth.users hiện có nhưng chưa nằm trong store_members
+INSERT INTO public.store_members (user_id, email, display_name, role)
+SELECT
+  u.id,
+  COALESCE(u.email, ''),
+  COALESCE(NULLIF(split_part(COALESCE(u.email, ''), '@', 1), ''), 'Thành viên'),
+  'pending'
+FROM auth.users u
+LEFT JOIN public.store_members m ON m.user_id = u.id
+WHERE m.user_id IS NULL;
+
+-- RLS cho public.store_members
 ALTER TABLE public.store_members ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.store_members FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON TABLE public.store_members TO authenticated;
+GRANT SELECT, UPDATE ON TABLE public.store_members TO authenticated;
 
 DROP POLICY IF EXISTS "store_members_read_own" ON public.store_members;
-CREATE POLICY "store_members_read_own"
+DROP POLICY IF EXISTS "store_members_select_own_or_admin" ON public.store_members;
+CREATE POLICY "store_members_select_own_or_admin"
   ON public.store_members
   FOR SELECT
   TO authenticated
-  USING ((SELECT auth.uid()) = user_id);
+  USING (
+    (SELECT auth.uid()) = user_id
+    OR (SELECT private.is_store_admin())
+  );
 
--- 2. Bảng lưu trạng thái Dashboard online (đơn hàng, Target, Tồn kho, Rule.csv)
+DROP POLICY IF EXISTS "store_members_admin_update" ON public.store_members;
+CREATE POLICY "store_members_admin_update"
+  ON public.store_members
+  FOR UPDATE
+  TO authenticated
+  USING ((SELECT private.is_store_admin()))
+  WITH CHECK ((SELECT private.is_store_admin()));
+
+-- 3. Bảng dữ liệu Dashboard tách theo từng không gian (shared vs personal) + chống ghi đè bằng version
 CREATE TABLE IF NOT EXISTS public.dashboard_state (
   id text PRIMARY KEY,
+  scope text NOT NULL DEFAULT 'shared' CHECK (scope IN ('shared', 'personal')),
+  owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+  version bigint NOT NULL DEFAULT 1,
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   targets jsonb NOT NULL DEFAULT '{}'::jsonb,
   inventory jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -37,105 +180,165 @@ CREATE TABLE IF NOT EXISTS public.dashboard_state (
   client_id text
 );
 
--- Nâng cấp an toàn nếu bảng dashboard_state đã tồn tại từ phiên bản trước
+ALTER TABLE public.dashboard_state
+  ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'shared';
+ALTER TABLE public.dashboard_state
+  ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE public.dashboard_state
+  ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
 ALTER TABLE public.dashboard_state
   ADD COLUMN IF NOT EXISTS inventory jsonb NOT NULL DEFAULT '{}'::jsonb;
-
 ALTER TABLE public.dashboard_state
   ADD COLUMN IF NOT EXISTS rules jsonb NOT NULL DEFAULT '[]'::jsonb;
 
-ALTER TABLE public.dashboard_state ENABLE ROW LEVEL SECURITY;
-
--- Xóa các policy mở công khai cũ (nếu có) trước khi áp dụng RLS bảo vệ theo Auth
-DROP POLICY IF EXISTS "dashboard_state_public_read" ON public.dashboard_state;
-DROP POLICY IF EXISTS "dashboard_state_public_insert" ON public.dashboard_state;
-DROP POLICY IF EXISTS "dashboard_state_public_update" ON public.dashboard_state;
-
--- Nguyên tắc quyền tối thiểu: chỉ cấp SELECT/INSERT/UPDATE cho authenticated (không cấp DELETE)
-REVOKE ALL ON TABLE public.dashboard_state FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.dashboard_state TO authenticated;
-
--- Chính sách đọc: mọi nhân sự đã đăng nhập và có trong store_members (admin hoặc viewer)
-DROP POLICY IF EXISTS "dashboard_state_member_select" ON public.dashboard_state;
-CREATE POLICY "dashboard_state_member_select"
-  ON public.dashboard_state
-  FOR SELECT
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public.store_members m
-      WHERE m.user_id = (SELECT auth.uid())
-        AND m.role IN ('admin', 'viewer')
-    )
-  );
-
--- Chính sách tạo mới: chỉ admin cửa hàng
-DROP POLICY IF EXISTS "dashboard_state_admin_insert" ON public.dashboard_state;
-CREATE POLICY "dashboard_state_admin_insert"
-  ON public.dashboard_state
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    EXISTS (
-      SELECT 1
-      FROM public.store_members m
-      WHERE m.user_id = (SELECT auth.uid())
-        AND m.role = 'admin'
-    )
-  );
-
--- Chính sách cập nhật: chỉ admin cửa hàng (có đủ cả USING và WITH CHECK)
-DROP POLICY IF EXISTS "dashboard_state_admin_update" ON public.dashboard_state;
-CREATE POLICY "dashboard_state_admin_update"
-  ON public.dashboard_state
-  FOR UPDATE
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public.store_members m
-      WHERE m.user_id = (SELECT auth.uid())
-        AND m.role = 'admin'
-    )
-  )
-  WITH CHECK (
-    EXISTS (
-      SELECT 1
-      FROM public.store_members m
-      WHERE m.user_id = (SELECT auth.uid())
-        AND m.role = 'admin'
-    )
-  );
-
--- 3. Bật Supabase Realtime cho bảng dashboard_state (idempotent)
+-- Ràng buộc tính nhất quán: personal bắt buộc có owner_id và id = 'user:' || owner_id; shared có owner_id IS NULL
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1
-    FROM pg_publication_tables
-    WHERE pubname = 'supabase_realtime'
-      AND schemaname = 'public'
-      AND tablename = 'dashboard_state'
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'dashboard_state_scope_owner_check'
   ) THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE public.dashboard_state;
+    ALTER TABLE public.dashboard_state
+      ADD CONSTRAINT dashboard_state_scope_owner_check CHECK (
+        (scope = 'shared' AND owner_id IS NULL)
+        OR (scope = 'personal' AND owner_id IS NOT NULL AND id = ('user:' || owner_id::text))
+      );
   END IF;
 END
 $$;
 
--- ============================================================================
--- 4. CẤP QUYỀN ADMIN ĐẦU TIÊN (Chạy sau khi tạo tài khoản trong Authentication -> Users)
--- Thay 'diepnhuy90@gmail.com' bằng email bạn đã đăng ký trong Supabase Auth:
--- ============================================================================
--- INSERT INTO public.store_members (user_id, email, role)
--- SELECT id, email, 'admin'
--- FROM auth.users
--- WHERE lower(email) = lower('diepnhuy90@gmail.com')
--- ON CONFLICT (user_id) DO UPDATE SET role = 'admin', email = EXCLUDED.email;
+CREATE INDEX IF NOT EXISTS dashboard_state_owner_id_idx ON public.dashboard_state (owner_id);
+CREATE INDEX IF NOT EXISTS dashboard_state_scope_idx ON public.dashboard_state (scope);
 
--- Để thêm nhân viên chỉ được XEM báo cáo (không được Upload/Sửa/Reset):
--- INSERT INTO public.store_members (user_id, email, role)
--- SELECT id, email, 'viewer'
--- FROM auth.users
--- WHERE lower(email) = lower('nhanvien@example.com')
--- ON CONFLICT (user_id) DO UPDATE SET role = 'viewer', email = EXCLUDED.email;
+ALTER TABLE public.dashboard_state ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "dashboard_state_public_read" ON public.dashboard_state;
+DROP POLICY IF EXISTS "dashboard_state_public_insert" ON public.dashboard_state;
+DROP POLICY IF EXISTS "dashboard_state_public_update" ON public.dashboard_state;
+DROP POLICY IF EXISTS "dashboard_state_member_select" ON public.dashboard_state;
+DROP POLICY IF EXISTS "dashboard_state_admin_insert" ON public.dashboard_state;
+DROP POLICY IF EXISTS "dashboard_state_admin_update" ON public.dashboard_state;
+
+REVOKE ALL ON TABLE public.dashboard_state FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.dashboard_state TO authenticated;
+
+-- Đọc:
+--   * Dữ liệu chung (scope = 'shared'): mọi thành viên đã duyệt (admin/staff/viewer)
+--   * Dữ liệu cá nhân (scope = 'personal'): chính chủ sở hữu HOẶC admin giám sát
+CREATE POLICY "dashboard_state_select_scoped"
+  ON public.dashboard_state
+  FOR SELECT
+  TO authenticated
+  USING (
+    (scope = 'shared' AND (SELECT private.is_active_member()))
+    OR (scope = 'personal' AND owner_id = (SELECT auth.uid()) AND (SELECT private.is_active_member()))
+    OR (SELECT private.is_store_admin())
+  );
+
+-- Tạo mới:
+--   * Dữ liệu chung: chỉ admin
+--   * Dữ liệu cá nhân: chỉ chính chủ (admin/staff) — KHÔNG thể tạo thay người khác
+CREATE POLICY "dashboard_state_insert_scoped"
+  ON public.dashboard_state
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    (scope = 'shared' AND owner_id IS NULL AND (SELECT private.is_store_admin()))
+    OR (scope = 'personal' AND owner_id = (SELECT auth.uid()) AND id = ('user:' || (SELECT auth.uid())::text) AND (SELECT private.can_write_personal()))
+  );
+
+-- Cập nhật (có đủ USING & WITH CHECK):
+--   * Dữ liệu chung: chỉ admin
+--   * Dữ liệu cá nhân: chỉ chính chủ (admin/staff) — tuyệt đối không ghi đè dữ liệu tài khoản khác
+CREATE POLICY "dashboard_state_update_scoped"
+  ON public.dashboard_state
+  FOR UPDATE
+  TO authenticated
+  USING (
+    (scope = 'shared' AND owner_id IS NULL AND (SELECT private.is_store_admin()))
+    OR (scope = 'personal' AND owner_id = (SELECT auth.uid()) AND (SELECT private.can_write_personal()))
+  )
+  WITH CHECK (
+    (scope = 'shared' AND owner_id IS NULL AND (SELECT private.is_store_admin()))
+    OR (scope = 'personal' AND owner_id = (SELECT auth.uid()) AND id = ('user:' || (SELECT auth.uid())::text) AND (SELECT private.can_write_personal()))
+  );
+
+-- 4. Bảng Target tháng riêng cho từng tài khoản (mỗi nhân sự có 1 Target riêng theo tháng YYYY-MM)
+CREATE TABLE IF NOT EXISTS public.user_targets (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  month_key text NOT NULL CHECK (month_key ~ '^\d{4}-\d{2}$'),
+  targets jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text,
+  PRIMARY KEY (user_id, month_key)
+);
+
+CREATE INDEX IF NOT EXISTS user_targets_month_key_idx ON public.user_targets (month_key);
+
+ALTER TABLE public.user_targets ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.user_targets FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_targets TO authenticated;
+
+DROP POLICY IF EXISTS "user_targets_select" ON public.user_targets;
+CREATE POLICY "user_targets_select"
+  ON public.user_targets
+  FOR SELECT
+  TO authenticated
+  USING (
+    ((SELECT auth.uid()) = user_id AND (SELECT private.is_active_member()))
+    OR (SELECT private.is_store_admin())
+  );
+
+DROP POLICY IF EXISTS "user_targets_insert" ON public.user_targets;
+CREATE POLICY "user_targets_insert"
+  ON public.user_targets
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    ((SELECT auth.uid()) = user_id AND (SELECT private.can_write_personal()))
+    OR (SELECT private.is_store_admin())
+  );
+
+DROP POLICY IF EXISTS "user_targets_update" ON public.user_targets;
+CREATE POLICY "user_targets_update"
+  ON public.user_targets
+  FOR UPDATE
+  TO authenticated
+  USING (
+    ((SELECT auth.uid()) = user_id AND (SELECT private.can_write_personal()))
+    OR (SELECT private.is_store_admin())
+  )
+  WITH CHECK (
+    ((SELECT auth.uid()) = user_id AND (SELECT private.can_write_personal()))
+    OR (SELECT private.is_store_admin())
+  );
+
+DROP POLICY IF EXISTS "user_targets_delete" ON public.user_targets;
+CREATE POLICY "user_targets_delete"
+  ON public.user_targets
+  FOR DELETE
+  TO authenticated
+  USING (
+    ((SELECT auth.uid()) = user_id AND (SELECT private.can_write_personal()))
+    OR (SELECT private.is_store_admin())
+  );
+
+-- 5. Bật Supabase Realtime cho dashboard_state, user_targets và store_members (idempotent)
+DO $$
+DECLARE
+  tbl text;
+BEGIN
+  FOREACH tbl IN ARRAY ARRAY['dashboard_state', 'user_targets', 'store_members'] LOOP
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime'
+        AND schemaname = 'public'
+        AND tablename = tbl
+    ) THEN
+      EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', tbl);
+    END IF;
+  END LOOP;
+END
+$$;
