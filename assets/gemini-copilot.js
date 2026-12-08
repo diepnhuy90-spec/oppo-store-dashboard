@@ -159,6 +159,21 @@
       lines.push('\nTồn kho: Chưa nạp file tồn kho.');
     }
 
+    if (snapshot.mom) {
+      lines.push(`\nSo sánh cùng thời điểm tháng trước (${snapshot.mom.periodLabel}):`);
+      lines.push(
+        `- Số lượng: Tháng này ${snapshot.mom.curQty} SP vs T-1 ${snapshot.mom.prevQty} SP (Chênh lệch ${snapshot.mom.diffQty}, ${snapshot.mom.pctQtyText})`
+      );
+      lines.push(
+        `- Doanh thu: Tháng này ${snapshot.mom.curRevFormatted} vs T-1 ${snapshot.mom.prevRevFormatted} (Chênh lệch ${snapshot.mom.diffRevFormatted}, ${snapshot.mom.pctRevText})`
+      );
+      if (snapshot.mom.byCategory?.length) {
+        snapshot.mom.byCategory.forEach((c) => {
+          lines.push(`  * ${c.name}: SL ${c.curQty} vs ${c.prevQty} | DT ${c.curRevFormatted} vs ${c.prevRevFormatted}`);
+        });
+      }
+    }
+
     if (snapshot.promoHighlights.length) {
       lines.push('\nMột số khuyến mãi điện thoại / IoT nổi bật đang nạp:');
       snapshot.promoHighlights.forEach((line) => lines.push(`- ${line}`));

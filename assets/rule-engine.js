@@ -215,25 +215,33 @@
 
   function applyRulesToData(data, persist = false) {
     if (!data) return;
-    (data.centerRecords || []).forEach((r) => {
-      const model = centerRuleModel(r.product);
-      const rule = ruleFor(model);
-      if (rule) {
-        r.model = rule.model;
-        r.type = rule.type || r.type;
-        r.points = Number(rule.points) || 0;
-      }
-    });
-    (data.gcsmRecords || []).forEach((r) => {
-      const ruleType = gcsmRuleType(r);
-      r.ruleType = ruleType;
-      const rule = ruleFor(ruleType);
-      r.points = rule ? Number(rule.points) || 0 : 0;
-      if (rule) {
-        r.model = rule.model;
-        r.type = gcsmDashboardGroup(ruleType) || rule.type || r.type;
-      }
-    });
+    const applyCenterList = (rows) => {
+      (rows || []).forEach((r) => {
+        const model = centerRuleModel(r.product);
+        const rule = ruleFor(model);
+        if (rule) {
+          r.model = rule.model;
+          r.type = rule.type || r.type;
+          r.points = Number(rule.points) || 0;
+        }
+      });
+    };
+    const applyGcsmList = (rows) => {
+      (rows || []).forEach((r) => {
+        const ruleType = gcsmRuleType(r);
+        r.ruleType = ruleType;
+        const rule = ruleFor(ruleType);
+        r.points = rule ? Number(rule.points) || 0 : 0;
+        if (rule) {
+          r.model = rule.model;
+          r.type = gcsmDashboardGroup(ruleType) || rule.type || r.type;
+        }
+      });
+    };
+    applyCenterList(data.centerRecords);
+    applyGcsmList(data.gcsmRecords);
+    applyCenterList(data.prevCenterRecords);
+    applyGcsmList(data.prevGcsmRecords);
     if (persist && window.AppStore) {
       window.AppStore.persistData();
     }

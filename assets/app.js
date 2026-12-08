@@ -1320,6 +1320,8 @@
       });
     }
 
+    const mom = computeMomComparison();
+
     return {
       storageSource: window.AppStore.state.storageSource,
       filters: {
@@ -1340,10 +1342,567 @@
       staff,
       topProducts,
       inventory,
-      promoHighlights
+      promoHighlights,
+      mom: mom.hasPrev
+        ? {
+            periodLabel: mom.periodLabel,
+            mode: mom.mode,
+            curQty: mom.totals.curQty,
+            prevQty: mom.totals.prevQty,
+            diffQty: mom.totals.diffQty,
+            pctQtyText: mom.totals.pctQty === null ? 'Mới' : fmtPercent(mom.totals.pctQty),
+            curRevFormatted: fmtCurrency(mom.totals.curRev),
+            prevRevFormatted: fmtCurrency(mom.totals.prevRev),
+            diffRevFormatted: fmtCurrency(mom.totals.diffRev),
+            pctRevText: mom.totals.pctRev === null ? 'Mới' : fmtPercent(mom.totals.pctRev),
+            byCategory: mom.byCategory.slice(0, 10).map((c) => ({
+              name: c.name,
+              curQty: c.curQty,
+              prevQty: c.prevQty,
+              curRevFormatted: fmtCurrency(c.curRev),
+              prevRevFormatted: fmtCurrency(c.prevRev)
+            }))
+          }
+        : null
     };
   }
   window.getDashboardContextSnapshot = getDashboardContextSnapshot;
+
+  let momMetricMode = 'revenue'; // 'revenue' | 'qty'
+
+  function fmtDateVN(isoDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || ''))) return isoDate || '—';
+    const [y, m, d] = isoDate.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  function shiftMonthIso(ym, deltaMonths) {
+    if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) return '';
+    const [y, m] = ym.split('-').map(Number);
+    const dt = new Date(y, m - 1 + deltaMonths, 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function daysInMonthIso(ym) {
+    const [y, m] = String(ym || '2026-12').split('-').map(Number);
+    return new Date(y, m, 0).getDate();
+  }
+
+  function computeMomComparison() {
+    const data = window.AppStore.state.data;
+    const mode = document.getElementById('momCompareMode')?.value || 'samePeriod';
+    const staffFilter = document.getElementById('dashStaff')?.value || 'ALL';
+    const dashFrom = document.getElementById('dashFrom')?.value || '';
+    const dashTo = document.getElementById('dashTo')?.value || '';
+
+    const rawPrevCenter = Array.isArray(data?.prevCenterRecords) ? data.prevCenterRecords : [];
+    const rawPrevGcsm = Array.isArray(data?.prevGcsmRecords) ? data.prevGcsmRecords : [];
+    const hasPrev = rawPrevCenter.length > 0 || rawPrevGcsm.length > 0;
+
+    const curCenter = filterRecords('CENTER', true);
+    const curGcsm = filterRecords('GCSM', true);
+
+    if (!hasPrev) {
+      return { hasPrev: false, mode, periodLabel: 'Chưa nạp dữ liệu tháng trước', totalPrevRaw: 0 };
+    }
+
+    const matchStaff = (r, src) => {
+      if (staffFilter === 'ALL') return true;
+      const name = src === 'CENTER' ? resolveStaff(r.kpi_staff || r.creator) : resolveStaff(r.creator);
+      return window.RuleEngine.normStaff(name) === window.RuleEngine.normStaff(staffFilter);
+    };
+
+    const eligiblePrevCenter = rawPrevCenter.filter((r) => window.RuleEngine.isCenterSales(r) && matchStaff(r, 'CENTER'));
+    const eligiblePrevGcsm = rawPrevGcsm.filter((r) => window.RuleEngine.isEligibleGcsm(r) && matchStaff(r, 'GCSM'));
+
+    const curDates = [...curCenter, ...curGcsm]
+      .map((r) => String(r.date || r.time || '').slice(0, 10))
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort();
+
+    const prevDatesAll = [...eligiblePrevCenter, ...eligiblePrevGcsm]
+      .map((r) => String(r.date || r.time || '').slice(0, 10))
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort();
+
+    const activeCurYM =
+      (dashTo && dashTo.slice(0, 7)) ||
+      (curDates.length ? curDates[curDates.length - 1].slice(0, 7) : '') ||
+      document.getElementById('mgTargetMonth')?.value ||
+      new Date().toISOString().slice(0, 7);
+
+    const detectedPrevYM =
+      (prevDatesAll.length ? prevDatesAll[prevDatesAll.length - 1].slice(0, 7) : '') ||
+      shiftMonthIso(activeCurYM, -1);
+
+    const pad2 = (n) => String(n).padStart(2, '0');
+    let curFromDate = dashFrom || (curDates.length ? `${activeCurYM}-01` : `${activeCurYM}-01`);
+    let curToDate = dashTo || (curDates.length ? curDates[curDates.length - 1] : `${activeCurYM}-${pad2(new Date().getDate())}`);
+
+    let prevFromDate = `${detectedPrevYM}-01`;
+    let prevToDate = `${detectedPrevYM}-${pad2(daysInMonthIso(detectedPrevYM))}`;
+
+    let prevCenter = eligiblePrevCenter;
+    let prevGcsm = eligiblePrevGcsm;
+
+    if (mode === 'samePeriod') {
+      const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(curFromDate) ? Number(curFromDate.slice(8, 10)) : 1;
+      const toDay = /^\d{4}-\d{2}-\d{2}$/.test(curToDate) ? Number(curToDate.slice(8, 10)) : daysInMonthIso(activeCurYM);
+      const maxPrevDay = daysInMonthIso(detectedPrevYM);
+      prevFromDate = `${detectedPrevYM}-${pad2(Math.min(fromDay, maxPrevDay))}`;
+      prevToDate = `${detectedPrevYM}-${pad2(Math.min(toDay, maxPrevDay))}`;
+
+      const inPrevWindow = (r) => {
+        const d = String(r.date || r.time || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+        return d >= prevFromDate && d <= prevToDate;
+      };
+      prevCenter = eligiblePrevCenter.filter(inPrevWindow);
+      prevGcsm = eligiblePrevGcsm.filter(inPrevWindow);
+    }
+
+    const periodLabel =
+      mode === 'samePeriod'
+        ? `${fmtDateVN(curFromDate)} – ${fmtDateVN(curToDate)}  vs  ${fmtDateVN(prevFromDate)} – ${fmtDateVN(prevToDate)}`
+        : `${fmtDateVN(curFromDate)} – ${fmtDateVN(curToDate)}  vs  Cả tháng ${detectedPrevYM.slice(5, 7)}/${detectedPrevYM.slice(0, 4)}`;
+
+    const catNameMap = new Map();
+    const catOrder = [];
+    (data.categories || [])
+      .filter((c) => c.key !== 'TOTAL')
+      .forEach((c) => {
+        const k = window.RuleEngine.normKey(c.key || c.name);
+        catNameMap.set(k, c.name);
+        catOrder.push(k);
+      });
+
+    const catMap = new Map();
+    const prodMap = new Map();
+
+    const ensureCat = (rawType) => {
+      const k = window.RuleEngine.normKey(rawType || '') || 'khac';
+      if (!catMap.has(k)) {
+        catMap.set(k, {
+          key: k,
+          name: catNameMap.get(k) || String(rawType || 'Khác').toUpperCase(),
+          curQty: 0,
+          prevQty: 0,
+          curRev: 0,
+          prevRev: 0,
+          curPoints: 0,
+          prevPoints: 0
+        });
+      }
+      return catMap.get(k);
+    };
+
+    const ensureProd = (rawName, rawType) => {
+      const label = String(rawName || 'Chưa rõ').trim() || 'Chưa rõ';
+      const k = window.RuleEngine.normKey(label) || 'khac';
+      if (!prodMap.has(k)) {
+        prodMap.set(k, {
+          key: k,
+          name: label,
+          type: String(rawType || 'Khác').toUpperCase(),
+          curQty: 0,
+          prevQty: 0,
+          curRev: 0,
+          prevRev: 0
+        });
+      }
+      return prodMap.get(k);
+    };
+
+    const totals = {
+      curQty: 0,
+      prevQty: 0,
+      curRev: 0,
+      prevRev: 0,
+      curPoints: 0,
+      prevPoints: 0,
+      curOrders: curCenter.length + curGcsm.length,
+      prevOrders: prevCenter.length + prevGcsm.length,
+      curCenterOrders: curCenter.length,
+      curGcsmOrders: curGcsm.length,
+      prevCenterOrders: prevCenter.length,
+      prevGcsmOrders: prevGcsm.length
+    };
+
+    const accumulate = (rows, src, isCurrent) => {
+      rows.forEach((r) => {
+        const qty = Number(r.qty) || 0;
+        const rev = src === 'CENTER' ? getCenterRevenue(r) : getGcsmRevenue(r);
+        const pts = Number(r.points) || 0;
+        const type = r.type || r.category || 'Khác';
+        const prodName = src === 'CENTER' ? r.model || r.product : r.product || r.model;
+
+        const c = ensureCat(type);
+        const p = ensureProd(prodName, type);
+        if (isCurrent) {
+          totals.curQty += qty;
+          totals.curRev += rev;
+          totals.curPoints += pts;
+          c.curQty += qty;
+          c.curRev += rev;
+          c.curPoints += pts;
+          p.curQty += qty;
+          p.curRev += rev;
+        } else {
+          totals.prevQty += qty;
+          totals.prevRev += rev;
+          totals.prevPoints += pts;
+          c.prevQty += qty;
+          c.prevRev += rev;
+          c.prevPoints += pts;
+          p.prevQty += qty;
+          p.prevRev += rev;
+        }
+      });
+    };
+
+    accumulate(curCenter, 'CENTER', true);
+    accumulate(curGcsm, 'GCSM', true);
+    accumulate(prevCenter, 'CENTER', false);
+    accumulate(prevGcsm, 'GCSM', false);
+
+    const calcPct = (cur, prev) => (prev > 0 ? (cur - prev) / prev : cur > 0 ? null : 0);
+
+    totals.diffQty = totals.curQty - totals.prevQty;
+    totals.pctQty = calcPct(totals.curQty, totals.prevQty);
+    totals.diffRev = totals.curRev - totals.prevRev;
+    totals.pctRev = calcPct(totals.curRev, totals.prevRev);
+    totals.diffPoints = totals.curPoints - totals.prevPoints;
+    totals.pctPoints = calcPct(totals.curPoints, totals.prevPoints);
+    totals.diffOrders = totals.curOrders - totals.prevOrders;
+    totals.pctOrders = calcPct(totals.curOrders, totals.prevOrders);
+
+    const byCategory = Array.from(catMap.values())
+      .filter((c) => c.curQty > 0 || c.prevQty > 0 || c.curRev > 0 || c.prevRev > 0)
+      .map((c) => ({
+        ...c,
+        diffQty: c.curQty - c.prevQty,
+        pctQty: calcPct(c.curQty, c.prevQty),
+        diffRev: c.curRev - c.prevRev,
+        pctRev: calcPct(c.curRev, c.prevRev)
+      }))
+      .sort((a, b) => {
+        const ia = catOrder.indexOf(a.key);
+        const ib = catOrder.indexOf(b.key);
+        if (ia >= 0 && ib >= 0) return ia - ib;
+        if (ia >= 0) return -1;
+        if (ib >= 0) return 1;
+        return b.curRev - a.curRev;
+      });
+
+    const topProducts = Array.from(prodMap.values())
+      .map((p) => ({
+        ...p,
+        diffQty: p.curQty - p.prevQty,
+        pctQty: calcPct(p.curQty, p.prevQty),
+        diffRev: p.curRev - p.prevRev,
+        pctRev: calcPct(p.curRev, p.prevRev)
+      }))
+      .sort((a, b) => Math.abs(b.diffRev) - Math.abs(a.diffRev) || Math.abs(b.diffQty) - Math.abs(a.diffQty))
+      .slice(0, 8);
+
+    return {
+      hasPrev: true,
+      mode,
+      periodLabel,
+      totalPrevRaw: eligiblePrevCenter.length + eligiblePrevGcsm.length,
+      totals,
+      byCategory,
+      topProducts
+    };
+  }
+
+  function renderDeltaPill(diff, pct) {
+    if (pct === null && diff > 0) {
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">▲ Mới</span>';
+    }
+    if (diff > 0) {
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">▲ +${(pct * 100).toFixed(1)}%</span>`;
+    }
+    if (diff < 0) {
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">▼ ${(pct * 100).toFixed(1)}%</span>`;
+    }
+    return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0.0%</span>';
+  }
+
+  function renderMomComparison() {
+    const pillEl = document.getElementById('momPeriodPill');
+    const emptyEl = document.getElementById('momEmptyState');
+    const contentEl = document.getElementById('momContentWrap');
+    const clearBtn = document.getElementById('clearPrevMonthBtn');
+    const fileMetaEl = document.getElementById('momPrevFileMeta');
+    const mgmtStatusEl = document.getElementById('mgPrevMgmtStatus');
+    if (!pillEl || !emptyEl || !contentEl) return;
+
+    const data = window.AppStore.state.data;
+    const mom = computeMomComparison();
+
+    const prevCenterCount = (data?.prevCenterRecords || []).length;
+    const prevGcsmCount = (data?.prevGcsmRecords || []).length;
+    const prevFiles = [data?.meta?.prevCenterFileName, data?.meta?.prevGcsmFileName].filter(Boolean).join(' + ');
+
+    if (mgmtStatusEl) {
+      mgmtStatusEl.textContent = mom.hasPrev
+        ? `Center T-1: ${prevCenterCount} dòng • GCSM T-1: ${prevGcsmCount} dòng`
+        : 'Chưa có dữ liệu T-1';
+    }
+
+    if (!mom.hasPrev) {
+      pillEl.textContent = 'Chưa nạp dữ liệu tháng trước';
+      pillEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600';
+      emptyEl.classList.remove('hidden');
+      contentEl.classList.add('hidden');
+      clearBtn?.classList.add('hidden');
+      fileMetaEl?.classList.add('hidden');
+      destroyChart('momComparisonChart');
+      return;
+    }
+
+    pillEl.textContent = mom.periodLabel;
+    pillEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200';
+    emptyEl.classList.add('hidden');
+    contentEl.classList.remove('hidden');
+    clearBtn?.classList.remove('hidden');
+
+    if (fileMetaEl) {
+      fileMetaEl.textContent = `Nguồn T-1: ${prevFiles || `Center (${prevCenterCount} dòng) • GCSM (${prevGcsmCount} dòng)`}${
+        mom.mode === 'samePeriod' ? ` • Tổng đơn hợp lệ cả file T-1: ${mom.totalPrevRaw} đơn` : ''
+      }`;
+      fileMetaEl.classList.remove('hidden');
+    }
+
+    const t = mom.totals;
+    const signNum = (n) => (n > 0 ? `+${fmtNumber(n)}` : fmtNumber(n));
+    const signCur = (n) => (n > 0 ? `+${fmtCurrency(n)}` : fmtCurrency(n));
+
+    const summaryCards = [
+      {
+        title: 'SỐ LƯỢNG BÁN RA (SL)',
+        cur: `${fmtNumber(t.curQty)} SP`,
+        prev: `T-1: ${fmtNumber(t.prevQty)} SP`,
+        diffText: `${signNum(t.diffQty)} SP`,
+        diff: t.diffQty,
+        pct: t.pctQty,
+        icon: 'package',
+        iconBg: 'bg-blue-50 text-blue-600'
+      },
+      {
+        title: 'DOANH THU BÁN LẺ',
+        cur: fmtCurrency(t.curRev),
+        prev: `T-1: ${fmtCurrency(t.prevRev)}`,
+        diffText: signCur(t.diffRev),
+        diff: t.diffRev,
+        pct: t.pctRev,
+        icon: 'banknote',
+        iconBg: 'bg-emerald-50 text-emerald-600'
+      },
+      {
+        title: 'TỔNG ĐIỂM KPI',
+        cur: `${fmtNumber(t.curPoints)} điểm`,
+        prev: `T-1: ${fmtNumber(t.prevPoints)} điểm`,
+        diffText: `${signNum(t.diffPoints)} điểm`,
+        diff: t.diffPoints,
+        pct: t.pctPoints,
+        icon: 'award',
+        iconBg: 'bg-amber-50 text-amber-600'
+      },
+      {
+        title: 'TỔNG SỐ ĐƠN HỢP LỆ',
+        cur: `${fmtNumber(t.curOrders)} đơn`,
+        prev: `T-1: ${fmtNumber(t.prevOrders)} đơn (C:${t.prevCenterOrders} | G:${t.prevGcsmOrders})`,
+        diffText: `${signNum(t.diffOrders)} đơn`,
+        diff: t.diffOrders,
+        pct: t.pctOrders,
+        icon: 'receipt',
+        iconBg: 'bg-indigo-50 text-indigo-600'
+      }
+    ];
+
+    document.getElementById('momSummaryCards').innerHTML = summaryCards
+      .map(
+        (c) => `
+      <div class="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 hover:bg-white transition">
+        <div class="flex items-center justify-between gap-2">
+          <span class="p-2 rounded-lg ${c.iconBg}"><i data-lucide="${c.icon}" class="w-4 h-4"></i></span>
+          ${renderDeltaPill(c.diff, c.pct)}
+        </div>
+        <div class="mt-2.5">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${c.title}</div>
+          <div class="text-lg font-extrabold text-slate-900 mt-0.5">${c.cur}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${c.prev}</div>
+          <div class="text-[11px] font-bold mt-1 ${c.diff > 0 ? 'text-emerald-700' : c.diff < 0 ? 'text-rose-600' : 'text-slate-500'}">Chênh lệch: ${c.diffText}</div>
+        </div>
+      </div>`
+      )
+      .join('');
+
+    // Dual-Bar Chart by Category
+    destroyChart('momComparisonChart');
+    const canvas = document.getElementById('momComparisonChart');
+    if (canvas && mom.byCategory.length) {
+      const isRev = momMetricMode === 'revenue';
+      charts['momComparisonChart'] = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: mom.byCategory.map((c) => c.name),
+          datasets: [
+            {
+              label: isRev ? 'DT Tháng trước (T-1)' : 'SL Tháng trước (T-1)',
+              data: mom.byCategory.map((c) => (isRev ? c.prevRev : c.prevQty)),
+              backgroundColor: '#cbd5e1',
+              borderRadius: 5,
+              barPercentage: 0.78
+            },
+            {
+              label: isRev ? 'DT Tháng này' : 'SL Tháng này',
+              data: mom.byCategory.map((c) => (isRev ? c.curRev : c.curQty)),
+              backgroundColor: '#059669',
+              borderRadius: 5,
+              barPercentage: 0.78
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { usePointStyle: true, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) =>
+                  `${ctx.dataset.label}: ${isRev ? fmtCurrency(ctx.parsed.y) : `${fmtNumber(ctx.parsed.y)} SP`}`
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                callback: (v) => (isRev ? `${fmtNumber(v / 1e6)}tr` : fmtNumber(v))
+              }
+            },
+            x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    // Category Table
+    const catBody = document.getElementById('momCategoryTableBody');
+    if (catBody) {
+      const rowsHtml = mom.byCategory
+        .map(
+          (c) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3 font-semibold text-slate-800">${esc(c.name)}</td>
+          <td class="py-2 px-2 text-right font-bold text-slate-900">${fmtNumber(c.curQty)}</td>
+          <td class="py-2 px-2 text-right text-slate-500">${fmtNumber(c.prevQty)}</td>
+          <td class="py-2 px-2 text-right">
+            <div class="font-semibold ${c.diffQty > 0 ? 'text-emerald-700' : c.diffQty < 0 ? 'text-rose-600' : 'text-slate-500'}">${signNum(c.diffQty)}</div>
+            <div class="mt-0.5">${renderDeltaPill(c.diffQty, c.pctQty)}</div>
+          </td>
+          <td class="py-2 px-2 text-right font-bold text-slate-900">${fmtCurrency(c.curRev)}</td>
+          <td class="py-2 px-2 text-right text-slate-500">${fmtCurrency(c.prevRev)}</td>
+          <td class="py-2 px-3 text-right">
+            <div class="font-semibold ${c.diffRev > 0 ? 'text-emerald-700' : c.diffRev < 0 ? 'text-rose-600' : 'text-slate-500'}">${signCur(c.diffRev)}</div>
+            <div class="mt-0.5">${renderDeltaPill(c.diffRev, c.pctRev)}</div>
+          </td>
+        </tr>`
+        )
+        .join('');
+
+      const footerRow = `
+        <tr class="bg-emerald-50/60 font-bold border-t-2 border-emerald-200">
+          <td class="py-2.5 px-3 text-emerald-950">TỔNG CỘNG</td>
+          <td class="py-2.5 px-2 text-right text-emerald-950">${fmtNumber(t.curQty)}</td>
+          <td class="py-2.5 px-2 text-right text-slate-600">${fmtNumber(t.prevQty)}</td>
+          <td class="py-2.5 px-2 text-right">${renderDeltaPill(t.diffQty, t.pctQty)}</td>
+          <td class="py-2.5 px-2 text-right text-emerald-950">${fmtCurrency(t.curRev)}</td>
+          <td class="py-2.5 px-2 text-right text-slate-600">${fmtCurrency(t.prevRev)}</td>
+          <td class="py-2.5 px-3 text-right">${renderDeltaPill(t.diffRev, t.pctRev)}</td>
+        </tr>`;
+
+      catBody.innerHTML = (rowsHtml || '<tr><td colspan="7" class="py-4 text-center text-slate-400">Không có giao dịch nào trong kỳ so sánh.</td></tr>') + (rowsHtml ? footerRow : '');
+    }
+
+    // Top Moving Products Table
+    const prodBody = document.getElementById('momProductTableBody');
+    if (prodBody) {
+      prodBody.innerHTML =
+        mom.topProducts
+          .map(
+            (p) => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 font-medium text-slate-800">${esc(p.name)}</td>
+            <td class="py-2 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(p.type)}</span></td>
+            <td class="py-2 px-2 text-right font-bold text-slate-900">${fmtNumber(p.curQty)}</td>
+            <td class="py-2 px-2 text-right text-slate-500">${fmtNumber(p.prevQty)}</td>
+            <td class="py-2 px-2 text-right font-semibold ${p.diffQty > 0 ? 'text-emerald-700' : p.diffQty < 0 ? 'text-rose-600' : 'text-slate-500'}">${signNum(p.diffQty)}</td>
+            <td class="py-2 px-2 text-right font-bold text-slate-900">${fmtCurrency(p.curRev)}</td>
+            <td class="py-2 px-2 text-right text-slate-500">${fmtCurrency(p.prevRev)}</td>
+            <td class="py-2 px-3 text-right font-bold ${p.diffRev > 0 ? 'text-emerald-700' : p.diffRev < 0 ? 'text-rose-600' : 'text-slate-500'}">${signCur(p.diffRev)}</td>
+          </tr>`
+          )
+          .join('') || '<tr><td colspan="8" class="py-4 text-center text-slate-400">Chưa có biến động sản phẩm.</td></tr>';
+    }
+  }
+
+  function handlePrevSalesUpload(file, src) {
+    if (!file) return;
+    if (!ensureAdminAccess(`Upload file ${src === 'CENTER' ? 'Center SO Tháng trước' : 'GCSM SO Tháng trước'}`)) {
+      return;
+    }
+    const rd = new FileReader();
+    rd.onerror = () => showToast('Không đọc được file Excel tháng trước. Hãy kiểm tra định dạng .xlsx.', 'error');
+    rd.onload = (e) => {
+      try {
+        const { sheetName, records } = window.RuleEngine.parseSalesWorkbook(e.target.result, src);
+        const data = window.AppStore.state.data;
+        const key = src === 'CENTER' ? 'prevCenterRecords' : 'prevGcsmRecords';
+        const metaKey = src === 'CENTER' ? 'prevCenterFileName' : 'prevGcsmFileName';
+        const oldRecords = data[key];
+        const oldMeta = { ...data.meta };
+
+        data[key] = records;
+        data.meta[metaKey] = file.name;
+        data.meta.prevUploadedAt = `Cập nhật T-1 lúc ${new Date().toLocaleString('vi-VN')}`;
+
+        if (!window.AppStore.persistData({ source: 'local' })) {
+          data[key] = oldRecords;
+          data.meta = oldMeta;
+          throw new Error('Bộ nhớ trình duyệt không đủ dung lượng để lưu file tháng trước.');
+        }
+        renderDashboard();
+        showToast(`Đã nạp ${src === 'CENTER' ? 'Center SO' : 'GCSM SO'} tháng trước: ${records.length} dòng từ "${sheetName}".`);
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Lỗi đọc file Excel tháng trước.', 'error');
+      }
+    };
+    rd.readAsArrayBuffer(file);
+  }
+
+  function clearPrevMonthData() {
+    if (!ensureAdminAccess('Xóa dữ liệu tháng trước (T-1)')) return;
+    if (!window.confirm('Xóa dữ liệu Center SO & GCSM SO tháng trước (T-1) khỏi không gian hiện tại?')) return;
+    const data = window.AppStore.state.data;
+    if (!data) return;
+    data.prevCenterRecords = [];
+    data.prevGcsmRecords = [];
+    if (data.meta) {
+      data.meta.prevCenterFileName = '';
+      data.meta.prevGcsmFileName = '';
+      data.meta.prevUploadedAt = '';
+    }
+    window.AppStore.persistData({ source: 'local' });
+    renderDashboard();
+    showToast('Đã xóa dữ liệu so sánh tháng trước (T-1).', 'info');
+  }
 
   function populateSettingsForm() {
     const cfg = window.AppStore.getConfig();
@@ -1378,6 +1937,7 @@
     populateStaffSelect();
     renderHeroCards();
     renderCategoryGrid();
+    renderMomComparison();
     renderCharts();
     renderAlertsAndInsights();
     renderStaffAndProducts();
@@ -1619,7 +2179,7 @@
     document.getElementById('txTypeFilter')?.addEventListener('change', renderTransactionsTable);
     document.getElementById('txSearchInput')?.addEventListener('input', renderTransactionsTable);
 
-    // Upload Center SO & GCSM SO
+    // Upload Center SO & GCSM SO (tháng hiện tại & tháng trước T-1)
     document.getElementById('mgCenterFile')?.addEventListener('change', (e) => {
       if (e.target.files[0]) handleSalesUpload(e.target.files[0], 'CENTER');
       e.target.value = '';
@@ -1627,6 +2187,29 @@
     document.getElementById('mgGcsmFile')?.addEventListener('change', (e) => {
       if (e.target.files[0]) handleSalesUpload(e.target.files[0], 'GCSM');
       e.target.value = '';
+    });
+    document.getElementById('mgPrevCenterFile')?.addEventListener('change', (e) => {
+      if (e.target.files[0]) handlePrevSalesUpload(e.target.files[0], 'CENTER');
+      e.target.value = '';
+    });
+    document.getElementById('mgPrevGcsmFile')?.addEventListener('change', (e) => {
+      if (e.target.files[0]) handlePrevSalesUpload(e.target.files[0], 'GCSM');
+      e.target.value = '';
+    });
+    document.getElementById('clearPrevMonthBtn')?.addEventListener('click', clearPrevMonthData);
+    document.getElementById('mgClearPrevMonthBtn')?.addEventListener('click', clearPrevMonthData);
+    document.getElementById('momCompareMode')?.addEventListener('change', renderMomComparison);
+    document.querySelectorAll('.mom-metric-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        momMetricMode = btn.getAttribute('data-mom-metric') === 'qty' ? 'qty' : 'revenue';
+        document.querySelectorAll('.mom-metric-btn').forEach((b) => {
+          const active = b.getAttribute('data-mom-metric') === momMetricMode;
+          b.className = active
+            ? 'mom-metric-btn px-2.5 py-1 rounded-md bg-white text-emerald-700 shadow-sm'
+            : 'mom-metric-btn px-2.5 py-1 rounded-md text-slate-600';
+        });
+        renderMomComparison();
+      });
     });
 
     // Load Demo Data button
