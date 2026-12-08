@@ -1,10 +1,13 @@
 /**
- * Quản lý trạng thái trung tâm (Store) và lưu trữ LocalStorage cho Dashboard.
+ * Quản lý trạng thái trung tâm (Store) và lưu trữ LocalStorage tách biệt theo từng tài khoản/không gian.
+ * - Mỗi không gian dữ liệu (shared: main hoặc personal: user:<uid>) dùng khóa LocalStorage riêng để không ghi đè lẫn nhau.
+ * - Hỗ trợ Target tháng riêng cho từng tài khoản (personalTargets) tách biệt với Target chung toàn cửa hàng.
  */
 (function () {
   const KEYS = {
     DATA: 'my_oppo_dashboard_data_v1',
     TARGETS: 'my_oppo_dashboard_targets_v1',
+    PERSONAL_TARGETS: 'my_oppo_dashboard_personal_targets_v2',
     BASE_TARGETS: 'my_oppo_dashboard_base_targets_v1',
     RULES: 'my_oppo_dashboard_rules_v1',
     INVENTORY: 'my_oppo_dashboard_inventory_v1',
@@ -47,7 +50,6 @@
 
   function saveConfig(next) {
     const merged = { ...getConfig(), ...next };
-    // Không bao giờ lưu Gemini API Key vào config dùng chung
     delete merged.geminiApiKey;
     saveJson(KEYS.CONFIG, merged);
     return merged;
@@ -115,12 +117,30 @@
   const state = {
     data: null,
     targets: loadJson(KEYS.TARGETS, {}),
+    personalTargets: {},
+    personalTargetUserId: null,
+    targetMode: 'shared', // 'shared' | 'personal'
     inventory: loadJson(KEYS.INVENTORY, null),
-    storageSource: 'default' // 'local' | 'demo' | 'default' | 'supabase'
+    storageSource: 'default', // 'local' | 'demo' | 'default' | 'supabase'
+    workspaceId: 'main',
+    workspaceScope: 'shared', // 'shared' | 'personal'
+    workspaceOwnerId: null,
+    workspaceReadOnly: false,
+    workspaceLabel: 'Dữ liệu chung cửa hàng'
   };
 
-  function initData() {
-    const saved = loadJson(KEYS.DATA, null);
+  function scopedKey(baseKey, wsId = state.workspaceId) {
+    const clean = String(wsId || 'main').trim();
+    if (!clean || clean === 'main') return baseKey;
+    return `${baseKey}::${clean}`;
+  }
+
+  function personalTargetStorageKey(userId) {
+    return `${KEYS.PERSONAL_TARGETS}::${String(userId || 'local')}`;
+  }
+
+  function loadWorkspaceFromLocal(wsId = state.workspaceId) {
+    const saved = loadJson(scopedKey(KEYS.DATA, wsId), null);
     if (saved && Array.isArray(saved.categories) && Array.isArray(saved.centerRecords) && Array.isArray(saved.gcsmRecords)) {
       state.data = saved;
       state.storageSource = 'local';
@@ -128,6 +148,8 @@
       state.data = clone(window.DEFAULT_SHOP_DATA);
       state.storageSource = 'default';
     }
+    state.targets = loadJson(scopedKey(KEYS.TARGETS, wsId), {});
+    state.inventory = loadJson(scopedKey(KEYS.INVENTORY, wsId), null);
     const cfg = getConfig();
     if (cfg.shopName && state.data.meta) {
       state.data.meta.shopName = cfg.shopName;
@@ -135,8 +157,47 @@
     return state.data;
   }
 
+  function initData() {
+    return loadWorkspaceFromLocal(state.workspaceId);
+  }
+
+  function setActiveWorkspace({ id = 'main', scope = 'shared', ownerId = null, readOnly = false, label = '' }) {
+    state.workspaceId = id;
+    state.workspaceScope = scope;
+    state.workspaceOwnerId = ownerId || null;
+    state.workspaceReadOnly = Boolean(readOnly);
+    state.workspaceLabel = label || (scope === 'personal' ? 'Không gian riêng của tôi' : 'Dữ liệu chung cửa hàng');
+    loadWorkspaceFromLocal(id);
+
+    // Nạp quy tắc riêng của không gian nếu đã lưu cục bộ
+    if (window.RuleEngine) {
+      const savedRules = loadJson(scopedKey(KEYS.RULES, id), null);
+      if (Array.isArray(savedRules) && savedRules.length) {
+        window.RuleEngine.setRules(savedRules, false);
+      } else {
+        window.RuleEngine.resetRulesToDefault(false);
+      }
+    }
+    return state.data;
+  }
+
+  function setPersonalTargets(userId, monthMap, options = {}) {
+    state.personalTargetUserId = userId || null;
+    state.personalTargets = monthMap && typeof monthMap === 'object' ? clone(monthMap) : {};
+    if (userId) {
+      saveJson(personalTargetStorageKey(userId), state.personalTargets);
+    }
+    if (options.targetMode) {
+      state.targetMode = options.targetMode;
+    }
+  }
+
+  function setTargetMode(mode) {
+    state.targetMode = mode === 'personal' ? 'personal' : 'shared';
+  }
+
   function persistData(options = {}) {
-    const ok = saveJson(KEYS.DATA, state.data);
+    const ok = saveJson(scopedKey(KEYS.DATA), state.data);
     if (ok && options.source) {
       state.storageSource = options.source;
     }
@@ -146,61 +207,115 @@
     return ok;
   }
 
+  function getTargetsForDisplay(monthKey) {
+    const month = monthKey || new Date().toISOString().slice(0, 7);
+    if (state.targetMode === 'personal') {
+      const personal = state.personalTargets?.[month];
+      if (personal && typeof personal === 'object') {
+        return { source: 'personal', values: personal };
+      }
+    }
+    const wsTargets = state.targets?.[month];
+    if (wsTargets && typeof wsTargets === 'object') {
+      return { source: state.workspaceScope === 'personal' ? 'personal' : 'shared', values: wsTargets };
+    }
+    const configMonthTargets = window.STORE_DEFAULT_CONFIG?.defaultMonthlyTargets?.[month];
+    if (configMonthTargets) {
+      return { source: 'default', values: configMonthTargets };
+    }
+    return { source: 'base', values: null };
+  }
+
   function applyTargets(monthKey) {
     if (!state.data || !Array.isArray(state.data.categories)) return;
-    const targets = loadJson(KEYS.TARGETS, {});
-    state.targets = targets;
     const baseTargets = {};
-    (window.DEFAULT_SHOP_DATA?.categories || state.data.categories).forEach(c => {
+    (window.DEFAULT_SHOP_DATA?.categories || state.data.categories).forEach((c) => {
       baseTargets[c.key] = Number(c.target) || 0;
     });
-    state.data.categories.forEach(c => {
+    state.data.categories.forEach((c) => {
       if (baseTargets[c.key] !== undefined) {
         c.target = Number(baseTargets[c.key]) || 0;
       }
     });
+
     const month = monthKey || new Date().toISOString().slice(0, 7);
     const configMonthTargets = window.STORE_DEFAULT_CONFIG?.defaultMonthlyTargets?.[month];
     if (configMonthTargets) {
-      state.data.categories.forEach(c => {
+      state.data.categories.forEach((c) => {
         if (configMonthTargets[c.key] !== undefined) {
           c.target = Number(configMonthTargets[c.key]) || 0;
         }
       });
     }
-    const monthTargets = targets[month];
-    if (monthTargets) {
-      state.data.categories.forEach(c => {
-        if (monthTargets[c.key] !== undefined) {
-          c.target = Number(monthTargets[c.key]) || 0;
+
+    const wsTargets = state.targets?.[month];
+    if (wsTargets) {
+      state.data.categories.forEach((c) => {
+        if (wsTargets[c.key] !== undefined) {
+          c.target = Number(wsTargets[c.key]) || 0;
+        }
+      });
+    }
+
+    if (state.targetMode === 'personal' && state.personalTargets?.[month]) {
+      const pTargets = state.personalTargets[month];
+      state.data.categories.forEach((c) => {
+        if (pTargets[c.key] !== undefined) {
+          c.target = Number(pTargets[c.key]) || 0;
         }
       });
     }
   }
 
-  function saveMonthTargets(monthKey, values) {
-    const targets = loadJson(KEYS.TARGETS, {});
+  function saveMonthTargets(monthKey, values, options = {}) {
+    if (options.targetUserId) {
+      const uid = options.targetUserId;
+      const cur = loadJson(personalTargetStorageKey(uid), {});
+      cur[monthKey] = values;
+      saveJson(personalTargetStorageKey(uid), cur);
+      if (state.personalTargetUserId === uid) {
+        state.personalTargets[monthKey] = values;
+        applyTargets(monthKey);
+      }
+      return true;
+    }
+
+    const key = scopedKey(KEYS.TARGETS);
+    const targets = loadJson(key, {});
     targets[monthKey] = values;
-    if (!saveJson(KEYS.TARGETS, targets)) return false;
+    if (!saveJson(key, targets)) return false;
     state.targets = targets;
     applyTargets(monthKey);
-    persistData({ source: 'local' });
+    persistData({ source: 'local', sync: options.sync !== false });
     return true;
   }
 
-  function resetMonthTargets(monthKey) {
-    const targets = loadJson(KEYS.TARGETS, {});
+  function resetMonthTargets(monthKey, options = {}) {
+    if (options.targetUserId) {
+      const uid = options.targetUserId;
+      const cur = loadJson(personalTargetStorageKey(uid), {});
+      delete cur[monthKey];
+      saveJson(personalTargetStorageKey(uid), cur);
+      if (state.personalTargetUserId === uid) {
+        delete state.personalTargets[monthKey];
+        applyTargets(monthKey);
+      }
+      return true;
+    }
+
+    const key = scopedKey(KEYS.TARGETS);
+    const targets = loadJson(key, {});
     delete targets[monthKey];
-    if (!saveJson(KEYS.TARGETS, targets)) return false;
+    if (!saveJson(key, targets)) return false;
     state.targets = targets;
     applyTargets(monthKey);
-    persistData({ source: 'local' });
+    persistData({ source: 'local', sync: options.sync !== false });
     return true;
   }
 
   function resetToDefault(sync = true) {
     try {
-      localStorage.removeItem(KEYS.DATA);
+      localStorage.removeItem(scopedKey(KEYS.DATA));
     } catch (e) { /* ignore */ }
     state.data = clone(window.DEFAULT_SHOP_DATA);
     const cfg = getConfig();
@@ -215,18 +330,26 @@
     const cfg = getConfig();
     if (cfg.shopName && state.data.meta) state.data.meta.shopName = cfg.shopName;
     state.storageSource = 'demo';
-    saveJson(KEYS.DATA, state.data);
+    saveJson(scopedKey(KEYS.DATA), state.data);
     if (sync && window.StoreSync) window.StoreSync.queueSave();
     return state.data;
   }
 
   function saveInventory(invObj, options = {}) {
     state.inventory = invObj;
-    const ok = saveJson(KEYS.INVENTORY, invObj);
+    const ok = saveJson(scopedKey(KEYS.INVENTORY), invObj);
     if (ok && options.sync !== false && window.StoreSync) {
       window.StoreSync.queueSave();
     }
     return ok;
+  }
+
+  function saveRulesLocal(rules) {
+    return saveJson(scopedKey(KEYS.RULES), rules);
+  }
+
+  function loadRulesLocal() {
+    return loadJson(scopedKey(KEYS.RULES), null);
   }
 
   function exportBackupJson() {
@@ -235,9 +358,12 @@
     const payload = {
       version: 2,
       exportedAt: new Date().toISOString(),
+      workspaceId: state.workspaceId,
+      workspaceScope: state.workspaceScope,
       config: safeCfg,
       data: state.data,
-      targets: loadJson(KEYS.TARGETS, {}),
+      targets: loadJson(scopedKey(KEYS.TARGETS), {}),
+      personalTargets: state.personalTargets || {},
       rules: window.RuleEngine ? window.RuleEngine.getAllRules() : [],
       inventory: state.inventory
     };
@@ -250,13 +376,16 @@
       throw new Error('File sao lưu JSON không đúng cấu trúc hợp lệ.');
     }
     state.data = parsed.data;
-    saveJson(KEYS.DATA, state.data);
+    saveJson(scopedKey(KEYS.DATA), state.data);
     if (parsed.targets && typeof parsed.targets === 'object') {
-      saveJson(KEYS.TARGETS, parsed.targets);
+      saveJson(scopedKey(KEYS.TARGETS), parsed.targets);
       state.targets = parsed.targets;
     }
     if (parsed.config && typeof parsed.config === 'object') {
-      saveConfig(parsed.config);
+      const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { isAdmin: true };
+      if (auth.isAdmin) {
+        saveConfig(parsed.config);
+      }
     }
     if (Array.isArray(parsed.rules) && window.RuleEngine) {
       window.RuleEngine.setRules(parsed.rules, false);
@@ -272,6 +401,8 @@
   window.AppStore = {
     KEYS,
     state,
+    scopedKey,
+    personalTargetStorageKey,
     loadJson,
     saveJson,
     getConfig,
@@ -283,6 +414,10 @@
     saveGeminiApiKey,
     getClientId,
     initData,
+    setActiveWorkspace,
+    setPersonalTargets,
+    setTargetMode,
+    getTargetsForDisplay,
     persistData,
     applyTargets,
     saveMonthTargets,
@@ -290,6 +425,8 @@
     resetToDefault,
     loadDemoData,
     saveInventory,
+    saveRulesLocal,
+    loadRulesLocal,
     exportBackupJson,
     importBackupJson
   };

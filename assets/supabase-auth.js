@@ -1,12 +1,18 @@
 /**
- * Supabase Auth & Protected Routes Guard cho OPPO Store Dashboard.
- * - Quản lý duy nhất 1 Supabase client đã bật persistSession & autoRefreshToken.
- * - Xác thực phiên người dùng qua supabase.auth.getUser() (server-verified, không chỉ tin getSession()).
- * - Kiểm tra vai trò (admin / viewer) từ bảng public.store_members (RLS bảo vệ, không dùng user_metadata).
- * - Bảo vệ tuyến đường (#overview, #sales, #transactions, #promotions, #management) & thao tác ghi.
+ * Supabase Auth, Phân Quyền Đa Tài Khoản (admin / staff / viewer / pending) & Protected Routes.
+ * - Xác thực phiên người dùng qua supabase.auth.getUser() (server-verified).
+ * - Đọc vai trò & tên hiển thị từ public.store_members (RLS bảo vệ, không dùng user_metadata).
+ * - Phân tách quyền ghi theo không gian dữ liệu để nhiều người dùng chung không bao giờ ghi đè nhau.
  */
 (function () {
   const VALID_TABS = ['overview', 'sales', 'transactions', 'promotions', 'management'];
+
+  const ROLE_META = {
+    admin: { label: 'Admin', desc: 'Toàn quyền cửa hàng, duyệt tài khoản & Target mọi người', badgeClass: 'bg-emerald-100 text-emerald-800' },
+    staff: { label: 'Staff', desc: 'Không gian dữ liệu riêng & Target riêng, xem chỉ-đọc dữ liệu chung', badgeClass: 'bg-indigo-100 text-indigo-800' },
+    viewer: { label: 'Viewer', desc: 'Chỉ xem dữ liệu chung & Target cá nhân (không được sửa)', badgeClass: 'bg-blue-100 text-blue-800' },
+    pending: { label: 'Chờ duyệt', desc: 'Tài khoản mới đăng ký, chưa được cấp quyền xem dữ liệu', badgeClass: 'bg-amber-100 text-amber-800' }
+  };
 
   const esc = (v) =>
     String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,7 +29,9 @@
     configured: false,
     loading: false,
     user: null,
-    role: 'local', // 'local' | 'guest' | 'unassigned' | 'viewer' | 'admin'
+    role: 'local', // 'local' | 'guest' | 'pending' | 'unassigned' | 'viewer' | 'staff' | 'admin'
+    displayName: '',
+    members: [],
     roleError: '',
     lastError: ''
   };
@@ -62,13 +70,19 @@
     const configured = isConfigured();
     const isAuthenticated = Boolean(configured && state.user);
     const isAdmin = !configured || (isAuthenticated && state.role === 'admin');
-    const isMember = !configured || (isAuthenticated && (state.role === 'admin' || state.role === 'viewer'));
+    const isStaff = isAuthenticated && state.role === 'staff';
+    const isViewer = isAuthenticated && state.role === 'viewer';
+    const canWritePersonal = !configured || (isAuthenticated && (state.role === 'admin' || state.role === 'staff'));
+    const isMember = !configured || (isAuthenticated && (state.role === 'admin' || state.role === 'staff' || state.role === 'viewer'));
     const canViewApp = !configured || !requireAuthForAllRoutes() || isMember;
     return {
       ...state,
       configured,
       isAuthenticated,
       isAdmin,
+      isStaff,
+      isViewer,
+      canWritePersonal,
       isMember,
       canViewApp,
       activeRoute,
@@ -104,42 +118,97 @@
     if (tabId === 'login') return true;
     const s = getState();
     if (tabId === 'management') {
-      return s.isAuthenticated && s.role === 'admin';
+      // Admin & Staff đều mở được Tab 5 (Staff chỉ thấy Target riêng, Tồn kho riêng, Rule riêng & AI)
+      return s.isAuthenticated && (s.role === 'admin' || s.role === 'staff');
     }
     if (requireAuthForAllRoutes()) {
-      return s.isAuthenticated && (s.role === 'admin' || s.role === 'viewer');
+      return s.isMember;
     }
     return true;
   }
 
-  async function fetchMemberRole(user) {
-    if (!client || !user) return { role: 'guest', error: '' };
+  async function fetchMemberProfile(user) {
+    if (!client || !user) return { role: 'guest', displayName: '', error: '' };
     try {
-      const { data, error } = await client
+      let { data, error } = await client
         .from('store_members')
-        .select('role')
+        .select('role,display_name')
         .eq('user_id', user.id)
         .maybeSingle();
 
+      // Tương thích ngược nếu bảng store_members chưa có cột display_name
+      if (error && (error.code === '42703' || error.code === 'PGRST204' || /display_name/i.test(String(error.message || '')))) {
+        const retry = await client.from('store_members').select('role').eq('user_id', user.id).maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) {
-        // Nếu bảng store_members chưa được tạo trên Supabase, thông báo rõ ràng
         const msg = String(error.message || '');
         if (error.code === '42P01' || /store_members/i.test(msg)) {
           return {
             role: 'unassigned',
+            displayName: '',
             error: 'Chưa khởi tạo bảng public.store_members. Vui lòng chạy file supabase-setup.sql trong Supabase SQL Editor.'
           };
         }
-        return { role: 'unassigned', error: msg };
+        return { role: 'unassigned', displayName: '', error: msg };
       }
 
-      if (data && (data.role === 'admin' || data.role === 'viewer')) {
-        return { role: data.role, error: '' };
+      if (data && ['admin', 'staff', 'viewer', 'pending'].includes(data.role)) {
+        return {
+          role: data.role,
+          displayName: String(data.display_name || '').trim() || String(user.email || '').split('@')[0],
+          error: ''
+        };
       }
-      return { role: 'unassigned', error: '' };
+      return { role: 'pending', displayName: String(user.email || '').split('@')[0], error: '' };
     } catch (err) {
-      return { role: 'unassigned', error: err.message || 'Không thể kiểm tra phân quyền.' };
+      return { role: 'unassigned', displayName: '', error: err.message || 'Không thể kiểm tra phân quyền.' };
     }
+  }
+
+  async function listMembers() {
+    if (!client || !getState().isAdmin) {
+      state.members = [];
+      return [];
+    }
+    try {
+      const { data, error } = await client
+        .from('store_members')
+        .select('user_id,email,display_name,role,created_at')
+        .order('created_at', { ascending: true });
+      if (error) {
+        console.warn('Không tải được danh sách thành viên:', error.message);
+        return state.members;
+      }
+      state.members = Array.isArray(data) ? data : [];
+      return state.members;
+    } catch (err) {
+      console.warn('listMembers error:', err);
+      return state.members;
+    }
+  }
+
+  async function updateMember(userId, updates) {
+    if (!client || !getState().isAdmin) {
+      return { ok: false, error: 'Chỉ tài khoản Admin mới có quyền phân quyền thành viên.' };
+    }
+    if (userId === state.user?.id && updates.role && updates.role !== 'admin') {
+      return { ok: false, error: 'Không thể tự hạ quyền Admin của chính mình để tránh mất quyền quản trị.' };
+    }
+    const payload = {};
+    if (updates.role && ['admin', 'staff', 'viewer', 'pending'].includes(updates.role)) {
+      payload.role = updates.role;
+    }
+    if (typeof updates.display_name === 'string') {
+      payload.display_name = updates.display_name.trim().slice(0, 60);
+    }
+    const { error } = await client.from('store_members').update(payload).eq('user_id', userId);
+    if (error) return { ok: false, error: error.message };
+    await listMembers();
+    notify();
+    return { ok: true };
   }
 
   async function verifyUser() {
@@ -148,6 +217,8 @@
       state.loading = false;
       state.user = null;
       state.role = 'local';
+      state.displayName = '';
+      state.members = [];
       state.roleError = '';
       updateAuthUI();
       enforceCurrentRoute();
@@ -161,22 +232,31 @@
     updateAuthUI();
 
     try {
-      // Luôn xác thực token với máy chủ Auth bằng getUser(), không tin nguyên getSession()
       const { data, error } = await client.auth.getUser();
       if (error || !data?.user) {
         state.user = null;
         state.role = 'guest';
+        state.displayName = '';
+        state.members = [];
         state.roleError = '';
       } else {
         state.user = data.user;
-        const member = await fetchMemberRole(data.user);
-        state.role = member.role;
-        state.roleError = member.error;
+        const profile = await fetchMemberProfile(data.user);
+        state.role = profile.role;
+        state.displayName = profile.displayName;
+        state.roleError = profile.error;
+        if (profile.role === 'admin') {
+          await listMembers();
+        } else {
+          state.members = [];
+        }
       }
     } catch (err) {
       console.error('Supabase verifyUser error:', err);
       state.user = null;
       state.role = 'guest';
+      state.displayName = '';
+      state.members = [];
       state.lastError = err.message || 'Không thể kết nối máy chủ xác thực Supabase.';
     } finally {
       state.loading = false;
@@ -205,7 +285,7 @@
 
   function buildGrantAdminSql(email) {
     const safeEmail = String(email || 'email-cua-ban@example.com').replace(/'/g, "''");
-    return `INSERT INTO public.store_members (user_id, email, role)\nSELECT id, email, 'admin'\nFROM auth.users\nWHERE lower(email) = lower('${safeEmail}')\nON CONFLICT (user_id) DO UPDATE SET role = 'admin', email = EXCLUDED.email;`;
+    return `INSERT INTO public.store_members (user_id, email, display_name, role)\nSELECT id, email, split_part(email, '@', 1), 'admin'\nFROM auth.users\nWHERE lower(email) = lower('${safeEmail}')\nON CONFLICT (user_id) DO UPDATE SET role = 'admin', email = EXCLUDED.email;`;
   }
 
   function renderAuthGate(requestedTab) {
@@ -230,13 +310,13 @@
             <i data-lucide="shield-check" class="w-5 h-5"></i>
           </div>
           <h2 class="text-base font-bold text-slate-900">Đang xác thực phiên đăng nhập Supabase…</h2>
-          <p class="text-xs text-slate-500">Hệ thống đang kiểm tra quyền truy cập của tài khoản trên máy chủ.</p>
+          <p class="text-xs text-slate-500">Hệ thống đang kiểm tra quyền truy cập và không gian dữ liệu của tài khoản.</p>
         </div>`;
       if (window.lucide) window.lucide.createIcons();
       return;
     }
 
-    // Trường hợp 1: Đã đăng nhập nhưng là Viewer cố vào tuyến Quản trị (#management)
+    // Trường hợp 1: Viewer cố mở tuyến Quản lý dữ liệu (#management)
     if (s.isAuthenticated && s.role === 'viewer' && requestedTab === 'management') {
       gate.innerHTML = `
         <div class="max-w-lg mx-auto my-6 bg-white rounded-2xl border border-amber-200 p-6 shadow-sm space-y-4">
@@ -245,15 +325,15 @@
               <i data-lucide="shield-alert" class="w-5 h-5"></i>
             </div>
             <div>
-              <h2 class="text-base font-bold text-slate-900">Tuyến đường được bảo vệ — Chỉ dành cho Quản trị viên</h2>
+              <h2 class="text-base font-bold text-slate-900">Tuyến đường được bảo vệ — Tài khoản chỉ có quyền Xem</h2>
               <p class="text-xs text-slate-600 mt-1">
-                Tài khoản <b>${esc(s.user.email)}</b> hiện có quyền <b>Viewer (Chỉ xem)</b> nên không thể mở tab <b>Quản lý dữ liệu & Cài đặt</b> hoặc chỉnh sửa dữ liệu cửa hàng.
+                Tài khoản <b>${esc(s.user.email)}</b> đang ở quyền <b>Viewer (Chỉ xem)</b> nên không thể chỉnh sửa dữ liệu hay mở tab <b>Quản lý dữ liệu & Cài đặt</b>. Hãy liên hệ Quản trị viên để nâng lên quyền <b>Staff (Dữ liệu & Target riêng)</b> nếu cần tự quản lý số liệu.
               </p>
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" id="authGateGoOverview" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-semibold">Quay về Tổng quan</button>
-            <button type="button" id="authGateSignOutBtn" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Đăng nhập tài khoản Admin khác</button>
+            <button type="button" id="authGateSignOutBtn" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Đăng nhập tài khoản khác</button>
           </div>
         </div>`;
       document.getElementById('authGateGoOverview')?.addEventListener('click', () => navigateTo('overview'));
@@ -262,38 +342,41 @@
       return;
     }
 
-    // Trường hợp 2: Đã đăng nhập Supabase Auth nhưng chưa được thêm vào bảng public.store_members
-    if (s.isAuthenticated && s.role === 'unassigned') {
+    // Trường hợp 2: Tài khoản mới đăng ký (pending) hoặc chưa phân quyền (unassigned)
+    if (s.isAuthenticated && (s.role === 'pending' || s.role === 'unassigned')) {
       const grantSql = buildGrantAdminSql(s.user.email);
       gate.innerHTML = `
         <div class="max-w-xl mx-auto my-6 bg-white rounded-2xl border border-amber-200 p-6 shadow-sm space-y-4">
           <div class="flex items-start gap-3">
             <div class="p-2.5 rounded-xl bg-amber-50 text-amber-700 shrink-0">
-              <i data-lucide="user-check" class="w-5 h-5"></i>
+              <i data-lucide="clock" class="w-5 h-5"></i>
             </div>
             <div class="min-w-0">
-              <h2 class="text-base font-bold text-slate-900">Tài khoản đã đăng nhập — Chờ cấp quyền cửa hàng</h2>
+              <h2 class="text-base font-bold text-slate-900">Tài khoản đã đăng ký — Đang chờ Quản trị viên duyệt quyền</h2>
               <p class="text-xs text-slate-600 mt-1">
-                Xin chào <b>${esc(s.user.email)}</b> (UID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">${esc(s.user.id)}</code>).
-                Tài khoản của bạn chưa có trong bảng phân quyền <code class="bg-slate-100 px-1 py-0.5 rounded">public.store_members</code>.
+                Xin chào <b>${esc(s.displayName || s.user.email)}</b> (<code>${esc(s.user.email)}</code>).
+                Tài khoản của bạn đã xuất hiện trong bảng <b>Quản lý tài khoản</b> của Admin ở trạng thái <b>Chờ duyệt</b>. Hãy báo Quản trị viên cấp quyền <b>Staff (Dữ liệu & Target riêng)</b> hoặc <b>Viewer (Chỉ xem)</b>, sau đó bấm <b>Kiểm tra lại quyền</b>.
               </p>
               ${s.roleError ? `<p class="text-xs text-rose-600 mt-2 font-medium">${esc(s.roleError)}</p>` : ''}
             </div>
           </div>
 
-          <div class="rounded-xl bg-slate-900 text-slate-100 p-3 text-[11px] font-mono overflow-x-auto">
-            <div class="flex items-center justify-between gap-2 mb-2 text-slate-400 font-sans text-[11px]">
-              <span>Nếu bạn là chủ cửa hàng, chạy câu lệnh này trong Supabase SQL Editor:</span>
-              <button type="button" id="authCopyGrantSqlBtn" class="rounded bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 text-[11px] font-semibold">Copy SQL</button>
-            </div>
-            <pre class="whitespace-pre-wrap">${esc(grantSql)}</pre>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="authRecheckRoleBtn" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-semibold">Kiểm tra lại quyền</button>
+            <button type="button" id="authGateSignOutBtn" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Đăng xuất</button>
+            ${hasLocalOverride ? '<button type="button" id="authResetLocalSbBtn" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-2 text-xs font-semibold hover:bg-rose-50">Về chế độ Offline</button>' : ''}
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="authRecheckRoleBtn" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-semibold">Tôi đã cấp quyền — Kiểm tra lại</button>
-            <button type="button" id="authGateSignOutBtn" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Đăng xuất</button>
-            ${hasLocalOverride ? '<button type="button" id="authResetLocalSbBtn" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-2 text-xs font-semibold hover:bg-rose-50">Xóa cấu hình Supabase cục bộ</button>' : ''}
-          </div>
+          <details class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+            <summary class="cursor-pointer font-semibold text-slate-700">Dành cho chủ cửa hàng (cấp quyền Admin đầu tiên qua SQL)</summary>
+            <div class="mt-2 rounded-lg bg-slate-900 text-slate-100 p-3 text-[11px] font-mono overflow-x-auto">
+              <div class="flex items-center justify-between gap-2 mb-2 text-slate-400 font-sans">
+                <span>Chạy trong Supabase SQL Editor:</span>
+                <button type="button" id="authCopyGrantSqlBtn" class="rounded bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 text-[11px] font-semibold">Copy SQL</button>
+              </div>
+              <pre class="whitespace-pre-wrap">${esc(grantSql)}</pre>
+            </div>
+          </details>
         </div>`;
 
       document.getElementById('authCopyGrantSqlBtn')?.addEventListener('click', () => {
@@ -301,7 +384,10 @@
           .then(() => window.showToast?.('Đã sao chép SQL cấp quyền Admin!'))
           .catch(() => window.prompt('Nhấn Ctrl+C để sao chép SQL:', grantSql));
       });
-      document.getElementById('authRecheckRoleBtn')?.addEventListener('click', () => verifyUser());
+      document.getElementById('authRecheckRoleBtn')?.addEventListener('click', async () => {
+        await verifyUser();
+        if (window.StoreSync) await window.StoreSync.reconnect();
+      });
       document.getElementById('authGateSignOutBtn')?.addEventListener('click', () => signOut());
       document.getElementById('authResetLocalSbBtn')?.addEventListener('click', resetLocalSupabaseAndReload);
       if (window.lucide) window.lucide.createIcons();
@@ -317,7 +403,7 @@
         : 'Đăng nhập Dashboard Cửa Hàng';
     const submitLabel =
       authFormMode === 'signup'
-        ? 'Tạo tài khoản'
+        ? 'Tạo tài khoản mới'
         : authFormMode === 'reset'
         ? 'Gửi email đặt lại mật khẩu'
         : 'Đăng nhập';
@@ -330,7 +416,7 @@
           </div>
           <div>
             <h2 class="text-base font-extrabold text-slate-900">${modeTitle}</h2>
-            <p class="text-xs text-slate-500">${esc(cfg.shopName || 'OPPO Store Dashboard')} • Bảo vệ bởi Supabase Auth</p>
+            <p class="text-xs text-slate-500">${esc(cfg.shopName || 'OPPO Store Dashboard')} • Phân quyền đa tài khoản</p>
           </div>
         </div>
 
@@ -359,15 +445,15 @@
         </form>
 
         <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>Tuyến được bảo vệ: <code>#${esc(intendedRoute)}</code></span>
-          ${!fullScreenBlock ? '<button type="button" id="authGateCancelBtn" class="text-emerald-700 font-semibold hover:underline">Quay lại báo cáo</button>' : ''}
+          <span>Mỗi tài khoản có dữ liệu &amp; Target riêng (không ghi đè nhau)</span>
+          ${!fullScreenBlock ? '<button type="button" id="authGateCancelBtn" class="text-emerald-700 font-semibold hover:underline">Quay lại</button>' : ''}
         </div>
 
         ${
           hasLocalOverride
             ? `<div class="pt-2 border-t border-slate-100 text-center">
                 <button type="button" id="authResetLocalSbBtn" class="text-[11px] text-rose-600 hover:underline font-medium">
-                  Cấu hình Supabase cục bộ bị sai? Xóa để về chế độ Offline
+                  Xóa cấu hình Supabase cục bộ để về chế độ Offline
                 </button>
               </div>`
             : ''
@@ -411,11 +497,8 @@
       try {
         if (authFormMode === 'signin') {
           const res = await signInWithPassword(email, password);
-          if (res.error) {
-            setFormMsg(res.error);
-          } else {
-            window.showToast?.(`Đăng nhập thành công: ${email}`);
-          }
+          if (res.error) setFormMsg(res.error);
+          else window.showToast?.(`Đăng nhập thành công: ${email}`);
         } else if (authFormMode === 'signup') {
           const res = await signUp(email, password);
           if (res.error) {
@@ -423,18 +506,15 @@
           } else {
             setFormMsg(
               res.needsEmailConfirm
-                ? 'Đăng ký thành công! Kiểm tra hộp thư để xác nhận email, sau đó nhờ Admin cấp quyền trong bảng store_members.'
-                : 'Đăng ký thành công! Đang kiểm tra phân quyền tài khoản…',
+                ? 'Đăng ký thành công! Kiểm tra hộp thư để xác nhận email, sau đó báo Admin duyệt quyền trong bảng Quản lý tài khoản.'
+                : 'Đăng ký thành công! Tài khoản đang chờ Admin duyệt quyền.',
               'success'
             );
           }
         } else {
           const res = await sendPasswordReset(email);
-          if (res.error) {
-            setFormMsg(res.error);
-          } else {
-            setFormMsg('Đã gửi liên kết đặt lại mật khẩu đến email của bạn.', 'success');
-          }
+          if (res.error) setFormMsg(res.error);
+          else setFormMsg('Đã gửi liên kết đặt lại mật khẩu đến email của bạn.', 'success');
         }
       } finally {
         if (submitBtn) {
@@ -471,9 +551,7 @@
 
   function navigateTo(tabId, options = {}) {
     const target = tabId === 'login' ? 'login' : VALID_TABS.includes(tabId) ? tabId : 'overview';
-    if (target !== 'login') {
-      intendedRoute = target;
-    }
+    if (target !== 'login') intendedRoute = target;
 
     if (target === 'login') {
       if (!isConfigured()) {
@@ -513,22 +591,44 @@
     navigateTo(target, { updateHash: false });
   }
 
-  function requireAdminAction(actionLabel = 'thao tác quản trị') {
-    if (isConfigured()) {
-      const s = getState();
-      if (!s.isAuthenticated) {
-        window.showToast?.(`Vui lòng đăng nhập tài khoản Admin để thực hiện: ${actionLabel}`, 'error');
-        navigateTo('login');
-        return false;
-      }
-      if (s.role !== 'admin') {
-        window.showToast?.(`Tài khoản hiện tại (${s.role}) không có quyền Admin để thực hiện: ${actionLabel}`, 'error');
-        return false;
-      }
-      return true;
+  function requireWorkspaceWrite(actionLabel = 'chỉnh sửa dữ liệu') {
+    if (!isConfigured()) {
+      return window.AdminLock ? window.AdminLock.ensureUnlocked(actionLabel) : true;
     }
-    if (window.AdminLock) {
-      return window.AdminLock.ensureUnlocked(actionLabel);
+    const s = getState();
+    if (!s.isAuthenticated) {
+      window.showToast?.(`Vui lòng đăng nhập để thực hiện: ${actionLabel}`, 'error');
+      navigateTo('login');
+      return false;
+    }
+    if (!s.canWritePersonal) {
+      window.showToast?.(`Tài khoản quyền ${s.role.toUpperCase()} chỉ được xem, không thể thực hiện: ${actionLabel}`, 'error');
+      return false;
+    }
+    if (window.AppStore?.state?.workspaceReadOnly) {
+      const hint =
+        s.role === 'staff'
+          ? 'Bạn đang xem Dữ liệu chung cửa hàng (chỉ đọc). Hãy chuyển sang "Không gian riêng của tôi" để tải file / chỉnh sửa mà không ghi đè người khác.'
+          : 'Bạn đang giám sát không gian riêng của thành viên khác (chỉ đọc để chống ghi đè). Hãy chuyển về "Dữ liệu chung" hoặc "Không gian riêng của tôi".';
+      window.showToast?.(hint, 'error');
+      return false;
+    }
+    return true;
+  }
+
+  function requireSystemAdmin(actionLabel = 'thao tác quản trị hệ thống') {
+    if (!isConfigured()) {
+      return window.AdminLock ? window.AdminLock.ensureUnlocked(actionLabel) : true;
+    }
+    const s = getState();
+    if (!s.isAuthenticated) {
+      window.showToast?.(`Vui lòng đăng nhập tài khoản Admin để thực hiện: ${actionLabel}`, 'error');
+      navigateTo('login');
+      return false;
+    }
+    if (s.role !== 'admin') {
+      window.showToast?.(`Chỉ tài khoản Admin mới có quyền: ${actionLabel}`, 'error');
+      return false;
     }
     return true;
   }
@@ -573,6 +673,8 @@
     }
     state.user = null;
     state.role = isConfigured() ? 'guest' : 'local';
+    state.displayName = '';
+    state.members = [];
     state.roleError = '';
     if (window.StoreSync) await window.StoreSync.reconnect();
     updateAuthUI();
@@ -588,18 +690,22 @@
     const s = getState();
 
     if (pinBtn) {
-      // Khi đã bật Supabase Auth, ẩn nút khóa PIN cục bộ để tránh nhầm lẫn với Auth thực tế
       pinBtn.classList.toggle('hidden', s.configured);
     }
 
+    // Ẩn/hiện các khối chỉ dành riêng cho Admin (quản lý phân quyền thành viên, cài đặt hệ thống cửa hàng)
+    document.querySelectorAll('.admin-only-panel').forEach((el) => {
+      el.classList.toggle('hidden', s.configured && !s.isAdmin);
+    });
+
     if (mgmtTab) {
-      const locked = s.configured && !s.isAdmin;
+      const locked = s.configured && !s.canWritePersonal;
       let lockIcon = mgmtTab.querySelector('[data-route-lock]');
       if (locked && !lockIcon) {
         lockIcon = document.createElement('span');
         lockIcon.setAttribute('data-route-lock', '1');
         lockIcon.className = 'ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold';
-        lockIcon.textContent = 'Admin';
+        lockIcon.textContent = 'Chỉ xem';
         mgmtTab.appendChild(lockIcon);
       } else if (!locked && lockIcon) {
         lockIcon.remove();
@@ -626,16 +732,12 @@
         </button>`;
       document.getElementById('headerSignInBtn')?.addEventListener('click', () => navigateTo('login'));
     } else {
-      const roleBadge =
-        s.role === 'admin'
-          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Admin</span>'
-          : s.role === 'viewer'
-          ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">Viewer</span>'
-          : '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Chờ quyền</span>';
+      const meta = ROLE_META[s.role] || { label: 'Chờ quyền', badgeClass: 'bg-amber-100 text-amber-800' };
+      const shownName = s.displayName || s.user.email;
       slot.innerHTML = `
         <div class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs">
-          <span class="max-w-[130px] truncate font-semibold text-slate-700" title="${esc(s.user.email)}">${esc(s.user.email)}</span>
-          ${roleBadge}
+          <span class="max-w-[130px] truncate font-semibold text-slate-700" title="${esc(s.user.email)}">${esc(shownName)}</span>
+          <span class="px-1.5 py-0.5 rounded ${meta.badgeClass} text-[10px] font-bold">${meta.label}</span>
           <button id="headerSignOutBtn" type="button" title="Đăng xuất" class="text-slate-400 hover:text-rose-600 transition">
             <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
           </button>
@@ -677,6 +779,8 @@
       state.configured = false;
       state.user = null;
       state.role = 'local';
+      state.displayName = '';
+      state.members = [];
       state.roleError = '';
       updateAuthUI();
       enforceCurrentRoute();
@@ -695,7 +799,6 @@
 
       const { data } = client.auth.onAuthStateChange((event) => {
         if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
-          // Tránh gọi API trực tiếp đồng bộ trong callback onAuthStateChange
           setTimeout(async () => {
             await verifyUser();
             if (window.StoreSync) {
@@ -733,6 +836,7 @@
 
   window.SupabaseAuth = {
     VALID_TABS,
+    ROLE_META,
     isSecretKey,
     isConfigured,
     getClient,
@@ -741,7 +845,11 @@
     canAccessRoute,
     navigateTo,
     enforceCurrentRoute,
-    requireAdminAction,
+    requireAdminAction: requireWorkspaceWrite,
+    requireWorkspaceWrite,
+    requireSystemAdmin,
+    listMembers,
+    updateMember,
     verifyUser,
     signInWithPassword,
     signUp,

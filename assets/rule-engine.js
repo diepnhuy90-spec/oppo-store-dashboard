@@ -124,7 +124,11 @@
   }
 
   function initRules() {
-    const saved = window.AppStore ? window.AppStore.loadJson(window.AppStore.KEYS.RULES, null) : null;
+    const saved = window.AppStore
+      ? window.AppStore.loadRulesLocal
+        ? window.AppStore.loadRulesLocal()
+        : window.AppStore.loadJson(window.AppStore.KEYS.RULES, null)
+      : null;
     if (Array.isArray(saved) && saved.length) {
       buildRuleMap(saved);
     } else {
@@ -139,16 +143,20 @@
   function setRules(list, sync = true) {
     buildRuleMap(list);
     if (window.AppStore) {
-      window.AppStore.saveJson(window.AppStore.KEYS.RULES, getAllRules());
+      if (window.AppStore.saveRulesLocal) {
+        window.AppStore.saveRulesLocal(getAllRules());
+      } else {
+        window.AppStore.saveJson(window.AppStore.KEYS.RULES, getAllRules());
+      }
       if (sync && window.StoreSync) {
         window.StoreSync.queueSave();
       }
     }
   }
 
-  function resetRulesToDefault() {
+  function resetRulesToDefault(sync = true) {
     const list = DEFAULT_RULES.map(([model, points, type]) => ({ model, points, type }));
-    setRules(list);
+    setRules(list, sync);
     return list;
   }
 

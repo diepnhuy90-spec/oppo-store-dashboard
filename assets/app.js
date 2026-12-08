@@ -919,20 +919,242 @@
         : '');
   }
 
-  function renderManagementEditors() {
+  let targetEditorCache = {}; // cache map userId -> monthTargets for Admin target editor
+  let memberMonthTargetsCache = {}; // cache map userId -> targets for current month in Admin member table
+
+  function renderWorkspaceBar() {
+    const bar = document.getElementById('workspaceBar');
+    const wsSelect = document.getElementById('workspaceSelect');
+    const targetModeSelect = document.getElementById('targetModeSelect');
+    const badge = document.getElementById('workspaceAccessBadge');
+    if (!bar || !wsSelect || !targetModeSelect) return;
+
+    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false };
+    if (!auth.configured || !auth.isAuthenticated || !auth.isMember) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    const cfg = window.AppStore.getConfig();
+    const sharedId = cfg.supabaseRowId || 'main';
+    const myPersonalId = `user:${auth.user.id}`;
+    const myName = auth.displayName || auth.user.email;
+
+    const options = [];
+    if (auth.role === 'admin') {
+      options.push({ value: sharedId, label: 'Dữ liệu chung toàn cửa hàng (Ghi)' });
+      options.push({ value: myPersonalId, label: `Không gian riêng của tôi — ${myName} (Ghi độc lập)` });
+      (auth.members || [])
+        .filter((m) => m.user_id !== auth.user.id && (m.role === 'staff' || m.role === 'admin'))
+        .forEach((m) => {
+          options.push({
+            value: `user:${m.user_id}`,
+            label: `Giám sát: ${m.display_name || m.email} (Chỉ đọc)`
+          });
+        });
+    } else if (auth.role === 'staff') {
+      options.push({ value: myPersonalId, label: `Không gian riêng của tôi — ${myName} (Ghi độc lập)` });
+      options.push({ value: sharedId, label: 'Xem dữ liệu chung cửa hàng (Chỉ đọc)' });
+    } else {
+      options.push({ value: sharedId, label: 'Dữ liệu chung cửa hàng (Chỉ xem)' });
+    }
+
+    const curWs = window.AppStore.state.workspaceId || sharedId;
+    wsSelect.innerHTML = options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+    if (options.some((o) => o.value === curWs)) {
+      wsSelect.value = curWs;
+    }
+
+    targetModeSelect.value = window.AppStore.state.targetMode === 'personal' ? 'personal' : 'shared';
+
+    const readOnly = Boolean(window.AppStore.state.workspaceReadOnly);
+    const ver = window.StoreSync?.getVersion ? window.StoreSync.getVersion() : null;
+    if (badge) {
+      if (readOnly) {
+        badge.className =
+          'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
+        badge.innerHTML = '<i data-lucide="eye" class="w-3.5 h-3.5"></i> Chỉ đọc (Chống ghi đè)';
+      } else {
+        badge.className =
+          'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+        badge.innerHTML = `<i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Đang ghi an toàn${ver ? ` (v${ver})` : ''}`;
+      }
+    }
+  }
+
+  function populateTargetOwnerSelect() {
+    const sel = document.getElementById('mgTargetOwner');
+    const wrap = document.getElementById('mgTargetOwnerWrap');
+    if (!sel) return;
+
+    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false };
+    if (!auth.configured || !auth.isAuthenticated) {
+      if (wrap) wrap.classList.add('hidden');
+      sel.innerHTML = '<option value="SHARED">Target chung toàn cửa hàng</option>';
+      sel.value = 'SHARED';
+      return;
+    }
+
+    if (wrap) wrap.classList.remove('hidden');
+    const prevVal = sel.value;
+    const myKey = `USER:${auth.user.id}`;
+    const myName = auth.displayName || auth.user.email;
+    const opts = [];
+
+    if (auth.role === 'admin') {
+      opts.push({ value: 'SHARED', label: 'Target chung toàn cửa hàng' });
+      opts.push({ value: myKey, label: `Target riêng của tôi (${myName})` });
+      (auth.members || [])
+        .filter((m) => m.user_id !== auth.user.id)
+        .forEach((m) => {
+          opts.push({
+            value: `USER:${m.user_id}`,
+            label: `Target riêng: ${m.display_name || m.email} (${m.role})`
+          });
+        });
+    } else {
+      // Staff chỉ chỉnh Target riêng của chính mình
+      opts.push({ value: myKey, label: `Target riêng của tôi (${myName})` });
+    }
+
+    sel.innerHTML = opts.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+    if (opts.some((o) => o.value === prevVal)) {
+      sel.value = prevVal;
+    } else if (auth.role === 'staff') {
+      sel.value = myKey;
+    } else if (window.AppStore.state.targetMode === 'personal') {
+      sel.value = myKey;
+    } else {
+      sel.value = 'SHARED';
+    }
+  }
+
+  async function renderTargetEditorInputs() {
     const data = window.AppStore.state.data;
     const targetRoot = document.getElementById('mgTargetEditor');
-    if (targetRoot && data) {
-      targetRoot.innerHTML = data.categories
-        .map(
-          (c) =>
-            `<label class="flex items-center justify-between gap-3 text-sm"><span>${esc(c.name)}</span>` +
-            `<input type="number" min="0" step="0.1" data-mg-target="${esc(c.key)}" value="${Number(c.target || 0)}" class="w-32 border rounded-lg px-2 py-1.5 text-right"></label>`
-        )
-        .join('');
+    const ownerSel = document.getElementById('mgTargetOwner');
+    const tagEl = document.getElementById('mgTargetScopeTag');
+    const hintEl = document.getElementById('mgTargetOwnerHint');
+    if (!targetRoot || !data) return;
+
+    const month = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
+    const ownerVal = ownerSel?.value || 'SHARED';
+
+    let valuesMap = null;
+    if (ownerVal.startsWith('USER:')) {
+      const uid = ownerVal.slice(5);
+      if (tagEl) {
+        tagEl.textContent = 'Target riêng tài khoản';
+        tagEl.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700';
+      }
+      if (hintEl) {
+        hintEl.textContent = 'Lưu trực tiếp vào bảng user_targets riêng của tài khoản này (không ảnh hưởng Target của người khác).';
+      }
+      if (uid === window.AppStore.state.personalTargetUserId) {
+        valuesMap = window.AppStore.state.personalTargets?.[month] || null;
+      } else {
+        if (!targetEditorCache[uid] && window.StoreSync?.loadUserTargets) {
+          targetEditorCache[uid] = await window.StoreSync.loadUserTargets(uid);
+        }
+        valuesMap = targetEditorCache[uid]?.[month] || null;
+      }
+    } else {
+      if (tagEl) {
+        tagEl.textContent = 'Target chung cửa hàng';
+        tagEl.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700';
+      }
+      if (hintEl) {
+        hintEl.textContent = 'Áp dụng làm mục tiêu chung toàn cửa hàng (chỉ Admin được chỉnh sửa).';
+      }
+      valuesMap = window.AppStore.state.targets?.[month] || null;
     }
+
+    const fallbackMonth = window.STORE_DEFAULT_CONFIG?.defaultMonthlyTargets?.[month] || {};
+    targetRoot.innerHTML = data.categories
+      .map((c) => {
+        const val =
+          valuesMap && valuesMap[c.key] !== undefined
+            ? Number(valuesMap[c.key])
+            : fallbackMonth[c.key] !== undefined
+            ? Number(fallbackMonth[c.key])
+            : Number(c.target || 0);
+        return (
+          `<label class="flex items-center justify-between gap-3 text-sm"><span>${esc(c.name)}</span>` +
+          `<input type="number" min="0" step="0.1" data-mg-target="${esc(c.key)}" value="${val}" class="w-32 border rounded-lg px-2 py-1.5 text-right"></label>`
+        );
+      })
+      .join('');
+  }
+
+  async function renderAdminMembersTable(refreshFromServer = false) {
+    const tbody = document.getElementById('membersTableBody');
+    const pendingBadge = document.getElementById('pendingMembersBadge');
+    if (!tbody) return;
+
+    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false };
+    if (!auth.configured || !auth.isAdmin) {
+      return;
+    }
+
+    const members = refreshFromServer ? await window.SupabaseAuth.listMembers() : auth.members || [];
+    const month = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
+    if (window.StoreSync?.loadAllMemberTargets) {
+      memberMonthTargetsCache = await window.StoreSync.loadAllMemberTargets(month);
+    }
+
+    const pendingCount = members.filter((m) => m.role === 'pending').length;
+    if (pendingBadge) {
+      pendingBadge.textContent = `${pendingCount} chờ duyệt`;
+      pendingBadge.classList.toggle('hidden', pendingCount === 0);
+    }
+
+    if (!members.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-400">Chưa có tài khoản nào trong bảng store_members.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = members
+      .map((m) => {
+        const isSelf = m.user_id === auth.user?.id;
+        const mTarget = memberMonthTargetsCache[m.user_id];
+        const totalTargetText =
+          mTarget && mTarget.TOTAL !== undefined
+            ? `<span class="font-bold text-indigo-700">${fmtNumber(mTarget.TOTAL)} điểm</span>`
+            : '<span class="text-slate-400">Mặc định</span>';
+
+        return `
+          <tr class="hover:bg-slate-50 ${m.role === 'pending' ? 'bg-amber-50/40' : ''}" data-member-row="${esc(m.user_id)}">
+            <td class="py-2 px-3">
+              <input type="text" data-member-name="${esc(m.user_id)}" value="${esc(m.display_name || '')}" placeholder="Tên nhân viên" class="w-36 border border-slate-200 rounded-lg px-2 py-1 text-xs font-medium" />
+            </td>
+            <td class="py-2 px-3 font-medium text-slate-700">
+              ${esc(m.email)} ${isSelf ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Bạn</span>' : ''}
+            </td>
+            <td class="py-2 px-3">
+              <select data-member-role="${esc(m.user_id)}" ${isSelf ? 'disabled title="Không thể tự hạ quyền Admin của chính mình"' : ''} class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold bg-white">
+                <option value="admin" ${m.role === 'admin' ? 'selected' : ''}>Admin (Toàn quyền)</option>
+                <option value="staff" ${m.role === 'staff' ? 'selected' : ''}>Staff (Dữ liệu &amp; Target riêng)</option>
+                <option value="viewer" ${m.role === 'viewer' ? 'selected' : ''}>Viewer (Chỉ xem chung)</option>
+                <option value="pending" ${m.role === 'pending' ? 'selected' : ''}>Chờ duyệt / Khóa</option>
+              </select>
+            </td>
+            <td class="py-2 px-3 text-right">${totalTargetText}</td>
+            <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
+              <button type="button" data-save-member="${esc(m.user_id)}" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-semibold">Lưu quyền</button>
+              <button type="button" data-edit-member-target="${esc(m.user_id)}" class="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 px-2.5 py-1 text-[11px] font-semibold">Sửa Target</button>
+            </td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function renderManagementEditors() {
+    populateTargetOwnerSelect();
+    renderTargetEditorInputs();
     renderRuleTable();
     populateSettingsForm();
+    renderAdminMembersTable(false);
   }
 
   function renderRuleTable() {
@@ -1163,6 +1385,7 @@
     populateTransactionFilters();
     renderTransactionsTable();
     renderManagementEditors();
+    renderWorkspaceBar();
     if (window.AdminLock) window.AdminLock.updateBadgeUI();
     if (window.SupabaseAuth) window.SupabaseAuth.updateAuthUI();
     if (window.GeminiCopilot) window.GeminiCopilot.updateContextBadge();
@@ -1441,28 +1664,162 @@
       }
     });
 
-    // Targets
-    document.getElementById('mgTargetMonth')?.addEventListener('change', renderDashboard);
-    document.getElementById('mgSaveTargets')?.addEventListener('click', () => {
-      if (!ensureAdminAccess('Lưu Target tháng')) return;
+    // Workspace & Personal Target Mode switchers
+    document.getElementById('workspaceSelect')?.addEventListener('change', async (e) => {
+      const wsId = e.target.value;
+      if (window.StoreSync?.switchWorkspace) {
+        await window.StoreSync.switchWorkspace(wsId);
+      }
+    });
+
+    document.getElementById('targetModeSelect')?.addEventListener('change', (e) => {
+      window.AppStore.setTargetMode(e.target.value);
+      renderDashboard();
+      showToast(
+        e.target.value === 'personal'
+          ? 'Đang đối chiếu KPI theo Target riêng của tài khoản.'
+          : 'Đang đối chiếu KPI theo Target chung cửa hàng.',
+        'info'
+      );
+    });
+
+    // Targets (hỗ trợ cả Target riêng từng tài khoản trong user_targets lẫn Target chung cửa hàng)
+    document.getElementById('mgTargetMonth')?.addEventListener('change', () => {
+      renderDashboard();
+      renderAdminMembersTable(false);
+    });
+    document.getElementById('mgTargetOwner')?.addEventListener('change', () => {
+      renderTargetEditorInputs();
+    });
+    document.getElementById('mgSaveTargets')?.addEventListener('click', async () => {
       const m = document.getElementById('mgTargetMonth').value || new Date().toISOString().slice(0, 7);
+      const ownerVal = document.getElementById('mgTargetOwner')?.value || 'SHARED';
       const values = {};
       document.querySelectorAll('[data-mg-target]').forEach((input) => {
         values[input.dataset.mgTarget] = Math.max(0, Number(input.value) || 0);
       });
+
+      if (ownerVal.startsWith('USER:') && window.SupabaseAuth?.isConfigured()) {
+        const uid = ownerVal.slice(5);
+        const auth = window.SupabaseAuth.getState();
+        const allowed =
+          uid === auth.user?.id
+            ? auth.canWritePersonal
+            : window.SupabaseAuth.requireSystemAdmin('Chỉnh sửa Target riêng của thành viên khác');
+        if (!allowed) {
+          if (uid === auth.user?.id) showToast('Tài khoản của bạn không có quyền chỉnh sửa Target.', 'error');
+          return;
+        }
+        const res = await window.StoreSync.saveUserTarget(uid, m, values);
+        if (!res.ok) {
+          showToast('Không lưu được Target riêng lên Supabase: ' + res.error, 'error');
+          return;
+        }
+        if (!targetEditorCache[uid]) targetEditorCache[uid] = {};
+        targetEditorCache[uid][m] = values;
+        if (uid === auth.user?.id) {
+          window.AppStore.setTargetMode('personal');
+        }
+        renderDashboard();
+        await renderAdminMembersTable(false);
+        showToast(`Đã lưu Target tháng ${m} riêng cho tài khoản đã chọn.`);
+        return;
+      }
+
+      if (window.SupabaseAuth?.isConfigured()) {
+        if (!window.SupabaseAuth.requireSystemAdmin('Lưu Target chung toàn cửa hàng')) return;
+      } else if (!ensureAdminAccess('Lưu Target tháng')) {
+        return;
+      }
+
       if (window.AppStore.saveMonthTargets(m, values)) {
         renderDashboard();
-        showToast(`Đã lưu Target tháng ${m}.`);
+        showToast(`Đã lưu Target chung tháng ${m}.`);
       } else {
         showToast('Không thể lưu Target vào trình duyệt.', 'error');
       }
     });
-    document.getElementById('mgResetTargets')?.addEventListener('click', () => {
-      if (!ensureAdminAccess('Khôi phục Target gốc')) return;
+
+    document.getElementById('mgResetTargets')?.addEventListener('click', async () => {
       const m = document.getElementById('mgTargetMonth').value || new Date().toISOString().slice(0, 7);
+      const ownerVal = document.getElementById('mgTargetOwner')?.value || 'SHARED';
+
+      if (ownerVal.startsWith('USER:') && window.SupabaseAuth?.isConfigured()) {
+        const uid = ownerVal.slice(5);
+        const auth = window.SupabaseAuth.getState();
+        const allowed =
+          uid === auth.user?.id
+            ? auth.canWritePersonal
+            : window.SupabaseAuth.requireSystemAdmin('Khôi phục Target riêng của thành viên khác');
+        if (!allowed) return;
+        const res = await window.StoreSync.deleteUserTarget(uid, m);
+        if (!res.ok) {
+          showToast('Lỗi khôi phục Target riêng: ' + res.error, 'error');
+          return;
+        }
+        if (targetEditorCache[uid]) delete targetEditorCache[uid][m];
+        renderDashboard();
+        await renderAdminMembersTable(false);
+        showToast(`Đã khôi phục Target tháng ${m} của tài khoản về mặc định.`);
+        return;
+      }
+
+      if (window.SupabaseAuth?.isConfigured()) {
+        if (!window.SupabaseAuth.requireSystemAdmin('Khôi phục Target chung gốc')) return;
+      } else if (!ensureAdminAccess('Khôi phục Target gốc')) {
+        return;
+      }
+
       window.AppStore.resetMonthTargets(m);
       renderDashboard();
-      showToast(`Đã khôi phục Target gốc cho tháng ${m}.`);
+      showToast(`Đã khôi phục Target chung gốc cho tháng ${m}.`);
+    });
+
+    // Admin Member Role Management
+    document.getElementById('refreshMembersBtn')?.addEventListener('click', async () => {
+      await renderAdminMembersTable(true);
+      populateTargetOwnerSelect();
+      renderWorkspaceBar();
+      showToast('Đã cập nhật danh sách tài khoản & phân quyền.', 'info');
+    });
+
+    document.getElementById('membersTableBody')?.addEventListener('click', async (e) => {
+      const saveBtn = e.target.closest('[data-save-member]');
+      if (saveBtn) {
+        if (!window.SupabaseAuth?.requireSystemAdmin('Cập nhật phân quyền tài khoản')) return;
+        const uid = saveBtn.getAttribute('data-save-member');
+        const nameInput = document.querySelector(`[data-member-name="${uid}"]`);
+        const roleSelect = document.querySelector(`[data-member-role="${uid}"]`);
+        const displayName = nameInput?.value.trim() || '';
+        const role = roleSelect?.value || 'staff';
+        saveBtn.disabled = true;
+        const res = await window.SupabaseAuth.updateMember(uid, { role, display_name: displayName });
+        saveBtn.disabled = false;
+        if (!res.ok) {
+          showToast(res.error || 'Không thể cập nhật phân quyền.', 'error');
+          return;
+        }
+        await renderAdminMembersTable(false);
+        populateTargetOwnerSelect();
+        renderWorkspaceBar();
+        showToast(`Đã cập nhật quyền (${role.toUpperCase()}) cho ${displayName || 'tài khoản'}.`);
+        return;
+      }
+
+      const editTargetBtn = e.target.closest('[data-edit-member-target]');
+      if (editTargetBtn) {
+        const uid = editTargetBtn.getAttribute('data-edit-member-target');
+        const ownerSel = document.getElementById('mgTargetOwner');
+        if (ownerSel) {
+          const val = `USER:${uid}`;
+          if (Array.from(ownerSel.options).some((o) => o.value === val)) {
+            ownerSel.value = val;
+          }
+          await renderTargetEditorInputs();
+          ownerSel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          showToast('Đã mở khung chỉnh sửa Target riêng của thành viên đã chọn.', 'info');
+        }
+      }
     });
 
     // Reports & AI quick triggers
@@ -1654,9 +2011,13 @@
       await window.StoreSync?.pushNow();
     });
 
-    // Save Store & Supabase & PIN Configuration
+    // Save Store & Supabase & PIN Configuration (chỉ Admin)
     document.getElementById('saveSettingsBtn')?.addEventListener('click', async () => {
-      if (!ensureAdminAccess('Lưu cài đặt hệ thống')) return;
+      if (window.SupabaseAuth?.isConfigured()) {
+        if (!window.SupabaseAuth.requireSystemAdmin('Lưu cài đặt hệ thống')) return;
+      } else if (!ensureAdminAccess('Lưu cài đặt hệ thống')) {
+        return;
+      }
       const sbKey = document.getElementById('cfgSupabaseKey').value.trim();
       if (sbKey && window.SupabaseAuth?.isSecretKey(sbKey)) {
         showToast(

@@ -1,8 +1,8 @@
 /**
- * Đồng bộ dữ liệu Realtime qua Supabase (đơn hàng, Target tháng, Tồn kho, Rule.csv).
- * Sử dụng chung Supabase client đã xác thực từ window.SupabaseAuth.
- * - Chỉ ghi lên Supabase khi người dùng đã đăng nhập với quyền Admin (RLS bảo vệ ở Postgres).
- * - Hỗ trợ tự động tương thích ngược nếu bảng dashboard_state cũ chưa có cột inventory / rules.
+ * Đồng bộ dữ liệu đa không gian (Shared / Personal) & Target riêng qua Supabase Realtime.
+ * - Tách biệt dữ liệu theo từng tài khoản: mỗi tài khoản Staff có dòng riêng id='user:<uid>', owner_id=<uid>.
+ * - Kiểm tra phiên bản (Optimistic Concurrency via cột `version`) để KHÔNG BAO GIỜ ghi đè âm thầm khi nhiều thiết bị mở cùng lúc.
+ * - Quản lý Target tháng riêng theo từng tài khoản trong bảng `public.user_targets`.
  */
 (function () {
   let channel = null;
@@ -10,7 +10,9 @@
   let saving = false;
   let pending = false;
   let remoteReady = false;
-  let supportsExtendedCols = true;
+  let lastKnownVersion = null;
+  let conflictInfo = null;
+  let supportsV2Schema = true;
 
   function setStatus(message, kind = 'neutral') {
     const el = document.getElementById('syncStatusText');
@@ -38,21 +40,64 @@
     );
   }
 
-  function isMissingColumnError(error) {
+  function isMissingV2ColumnError(error) {
     if (!error) return false;
     const msg = String(error.message || '') + ' ' + String(error.details || '');
-    return error.code === '42703' || error.code === 'PGRST204' || /inventory|rules/i.test(msg);
+    return error.code === '42703' || error.code === 'PGRST204' || /version|scope|owner_id|inventory|rules/i.test(msg);
+  }
+
+  function renderConflictBanner() {
+    const el = document.getElementById('syncConflictBanner');
+    if (!el) return;
+    if (!conflictInfo) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+    const by = conflictInfo.by ? ` bởi ${conflictInfo.by}` : '';
+    const when = conflictInfo.at ? ` lúc ${new Date(conflictInfo.at).toLocaleString('vi-VN')}` : '';
+    el.className =
+      'rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm';
+    el.innerHTML = `
+      <div class="flex items-start gap-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <div>
+          <div class="font-bold">Phát hiện xung đột đồng bộ — Đã tự động chặn ghi đè!</div>
+          <div class="text-[11px] text-amber-900 mt-0.5">Không gian dữ liệu này vừa có phiên bản mới hơn (v${conflictInfo.serverVersion || '?'}${by}${when}). Hãy chọn giữ bản trên Cloud hoặc xác nhận ghi đè bằng bản trên máy bạn.</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2 shrink-0">
+        <button id="conflictPullBtn" type="button" class="rounded-lg bg-white border border-amber-300 hover:bg-amber-100 px-3 py-1.5 font-semibold text-amber-950">Tải bản mới nhất</button>
+        <button id="conflictForcePushBtn" type="button" class="rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 font-semibold">Ghi đè bằng bản của tôi</button>
+      </div>`;
+    el.classList.remove('hidden');
+    document.getElementById('conflictPullBtn')?.addEventListener('click', async () => {
+      conflictInfo = null;
+      renderConflictBanner();
+      await pullNow();
+    });
+    document.getElementById('conflictForcePushBtn')?.addEventListener('click', async () => {
+      if (!window.confirm('Bạn chắc chắn muốn ghi đè dữ liệu Cloud bằng bản trên máy bạn hiện tại?')) return;
+      conflictInfo = null;
+      renderConflictBanner();
+      await saveNow(true, true);
+    });
+    if (window.lucide) window.lucide.createIcons();
   }
 
   function applyRemoteRow(row) {
     if (!row || !validRemoteData(row.data)) return false;
 
+    lastKnownVersion = row.version != null ? Number(row.version) : 1;
+    conflictInfo = null;
+    renderConflictBanner();
+
     window.AppStore.state.data = row.data;
     window.AppStore.state.storageSource = 'supabase';
-    window.AppStore.saveJson(window.AppStore.KEYS.DATA, row.data);
+    window.AppStore.saveJson(window.AppStore.scopedKey(window.AppStore.KEYS.DATA), row.data);
 
     if (row.targets && typeof row.targets === 'object') {
-      window.AppStore.saveJson(window.AppStore.KEYS.TARGETS, row.targets);
+      window.AppStore.saveJson(window.AppStore.scopedKey(window.AppStore.KEYS.TARGETS), row.targets);
       window.AppStore.state.targets = row.targets;
     }
 
@@ -70,26 +115,105 @@
     }
 
     const when = row.updated_at ? new Date(row.updated_at).toLocaleString('vi-VN') : '';
-    const by = row.updated_by ? ` (${row.updated_by})` : '';
-    setStatus('Supabase đã đồng bộ' + (when ? ' • ' + when : '') + by, 'good');
+    const ver = lastKnownVersion ? ` • v${lastKnownVersion}` : '';
+    const ro = window.AppStore.state.workspaceReadOnly ? ' (Chỉ đọc)' : '';
+    setStatus(`Cloud đã đồng bộ${ver}${ro}${when ? ' • ' + when : ''}`, 'good');
     return true;
   }
 
-  async function selectSharedRow(client, table, rowId) {
-    const fullCols = 'id,data,targets,inventory,rules,updated_at,updated_by,client_id';
+  async function selectWorkspaceRow(client, table, wsId) {
+    const v2Cols = 'id,scope,owner_id,version,data,targets,inventory,rules,updated_at,updated_by,client_id';
     const baseCols = 'id,data,targets,updated_at,updated_by,client_id';
 
     let res = await client
       .from(table)
-      .select(supportsExtendedCols ? fullCols : baseCols)
-      .eq('id', rowId)
+      .select(supportsV2Schema ? v2Cols : baseCols)
+      .eq('id', wsId)
       .maybeSingle();
 
-    if (res.error && supportsExtendedCols && isMissingColumnError(res.error)) {
-      supportsExtendedCols = false;
-      res = await client.from(table).select(baseCols).eq('id', rowId).maybeSingle();
+    if (res.error && supportsV2Schema && isMissingV2ColumnError(res.error)) {
+      supportsV2Schema = false;
+      res = await client.from(table).select(baseCols).eq('id', wsId).maybeSingle();
     }
     return res;
+  }
+
+  async function loadUserTargets(userId) {
+    const client = getClient();
+    if (!client || !userId) return {};
+    try {
+      const { data, error } = await client
+        .from('user_targets')
+        .select('month_key,targets,updated_at,updated_by')
+        .eq('user_id', userId);
+      if (error) {
+        if (error.code !== '42P01') {
+          console.warn('loadUserTargets warning:', error.message);
+        }
+        return {};
+      }
+      const map = {};
+      (data || []).forEach((row) => {
+        if (row.month_key && row.targets && typeof row.targets === 'object') {
+          map[row.month_key] = row.targets;
+        }
+      });
+      return map;
+    } catch (err) {
+      console.warn('loadUserTargets exception:', err);
+      return {};
+    }
+  }
+
+  async function saveUserTarget(userId, monthKey, values) {
+    const client = getClient();
+    if (!client || !userId || !monthKey) {
+      return { ok: false, error: 'Chưa kết nối Supabase hoặc thiếu thông tin tài khoản.' };
+    }
+    const auth = window.SupabaseAuth.getState();
+    const { error } = await client.from('user_targets').upsert(
+      {
+        user_id: userId,
+        month_key: monthKey,
+        targets: values,
+        updated_at: new Date().toISOString(),
+        updated_by: auth.user?.email || null
+      },
+      { onConflict: 'user_id,month_key' }
+    );
+    if (error) return { ok: false, error: error.message };
+    window.AppStore.saveMonthTargets(monthKey, values, { targetUserId: userId, sync: false });
+    return { ok: true };
+  }
+
+  async function deleteUserTarget(userId, monthKey) {
+    const client = getClient();
+    if (!client || !userId || !monthKey) {
+      return { ok: false, error: 'Chưa kết nối Supabase.' };
+    }
+    const { error } = await client.from('user_targets').delete().eq('user_id', userId).eq('month_key', monthKey);
+    if (error) return { ok: false, error: error.message };
+    window.AppStore.resetMonthTargets(monthKey, { targetUserId: userId, sync: false });
+    return { ok: true };
+  }
+
+  async function loadAllMemberTargets(monthKey) {
+    const client = getClient();
+    if (!client || !window.SupabaseAuth?.getState().isAdmin || !monthKey) return {};
+    try {
+      const { data, error } = await client
+        .from('user_targets')
+        .select('user_id,targets,updated_at,updated_by')
+        .eq('month_key', monthKey);
+      if (error) return {};
+      const byUser = {};
+      (data || []).forEach((r) => {
+        byUser[r.user_id] = r.targets || {};
+      });
+      return byUser;
+    } catch (e) {
+      return {};
+    }
   }
 
   async function loadSharedState(options = {}) {
@@ -98,21 +222,41 @@
 
     const authState = window.SupabaseAuth.getState();
     if (!authState.canViewApp) {
-      setStatus('Yêu cầu đăng nhập Supabase Auth', 'neutral');
+      setStatus('Đang khóa — cần đăng nhập Supabase Auth', 'neutral');
       return { ok: false, message: 'Cần đăng nhập để đọc dữ liệu từ Supabase.' };
     }
 
     const cfg = window.AppStore.getConfig();
     const table = cfg.supabaseTable || 'dashboard_state';
-    const rowId = cfg.supabaseRowId || 'main';
-    setStatus('Đang tải từ Supabase…');
+    const wsId = window.AppStore.state.workspaceId || 'main';
+    setStatus(`Đang tải ${window.AppStore.state.workspaceLabel}…`);
 
-    const { data, error } = await selectSharedRow(client, table, rowId);
+    // Tải song song dữ liệu workspace và Target riêng của tài khoản đang xem
+    const targetOwnerUid =
+      window.AppStore.state.workspaceScope === 'personal' && window.AppStore.state.workspaceOwnerId
+        ? window.AppStore.state.workspaceOwnerId
+        : authState.user?.id || null;
 
+    const [wsRes, personalMap] = await Promise.all([
+      selectWorkspaceRow(client, table, wsId),
+      targetOwnerUid ? loadUserTargets(targetOwnerUid) : Promise.resolve({})
+    ]);
+
+    if (targetOwnerUid) {
+      const preferredTargetMode =
+        window.AppStore.state.workspaceScope === 'personal'
+          ? 'personal'
+          : authState.role === 'staff'
+          ? 'personal'
+          : window.AppStore.state.targetMode;
+      window.AppStore.setPersonalTargets(targetOwnerUid, personalMap, { targetMode: preferredTargetMode });
+    }
+
+    const { data, error } = wsRes;
     if (error) {
       const hint =
         error.code === '42501'
-          ? 'Bị chặn bởi RLS (kiểm tra quyền trong store_members)'
+          ? 'Bị chặn bởi RLS (kiểm tra quyền tài khoản)'
           : 'Lỗi đọc Supabase (kiểm tra bảng/RLS)';
       setStatus(hint, 'bad');
       console.error('Supabase read error:', error);
@@ -125,99 +269,172 @@
     if (data) {
       applyRemoteRow(data);
       if (options.verbose && window.showToast) {
-        window.showToast('Đã tải bản dữ liệu mới nhất từ Supabase Cloud.');
+        window.showToast(`Đã tải dữ liệu mới nhất (${window.AppStore.state.workspaceLabel}).`);
       }
       return { ok: true, hasData: true };
     }
 
+    lastKnownVersion = null;
+    conflictInfo = null;
+    renderConflictBanner();
     remoteReady = true;
-    setStatus('Supabase sẵn sàng (chưa có bản ghi chung)', 'neutral');
+    const roLabel = window.AppStore.state.workspaceReadOnly ? ' (Chỉ đọc)' : '';
+    setStatus(`Sẵn sàng${roLabel} • Chưa có bản ghi Cloud`, 'neutral');
+    if (typeof window.renderDashboard === 'function') window.renderDashboard();
     if (options.verbose && window.showToast) {
-      window.showToast('Supabase đã kết nối nhưng chưa có dữ liệu trên Cloud. Bấm "Đẩy lên Cloud ngay" để lưu bản đầu tiên.', 'info');
+      window.showToast(`Không gian "${window.AppStore.state.workspaceLabel}" chưa có dữ liệu Cloud. Bạn có thể nạp file và bấm "Đẩy lên Cloud ngay".`, 'info');
     }
     return { ok: true, hasData: false };
   }
 
-  function buildPayload(rowId) {
-    const targets = window.AppStore.loadJson(window.AppStore.KEYS.TARGETS, {});
+  function buildPayload(wsId, nextVersion) {
+    const targets = window.AppStore.loadJson(window.AppStore.scopedKey(window.AppStore.KEYS.TARGETS), {});
     const authState = window.SupabaseAuth ? window.SupabaseAuth.getState() : {};
+    const scope = window.AppStore.state.workspaceScope === 'personal' ? 'personal' : 'shared';
+    const ownerId = scope === 'personal' ? authState.user?.id || null : null;
+
     const payload = {
-      id: rowId,
+      id: wsId,
       data: window.AppStore.state.data,
       targets,
       updated_at: new Date().toISOString(),
       updated_by: authState.user?.email || null,
       client_id: window.AppStore.getClientId()
     };
-    if (supportsExtendedCols) {
+    if (supportsV2Schema) {
+      payload.scope = scope;
+      payload.owner_id = ownerId;
+      payload.version = nextVersion;
       payload.inventory = window.AppStore.state.inventory || {};
       payload.rules = window.RuleEngine ? window.RuleEngine.getAllRules() : [];
     }
     return payload;
   }
 
-  async function saveNow(force = false) {
+  async function inspectServerVersion(client, table, wsId) {
+    const { data } = await client
+      .from(table)
+      .select('version,updated_by,updated_at')
+      .eq('id', wsId)
+      .maybeSingle();
+    return data || null;
+  }
+
+  async function saveNow(force = false, forceOverwrite = false) {
     const client = getClient();
     if ((!pending && !force) || !client || !window.AppStore.state.data || saving) return false;
 
-    const authState = window.SupabaseAuth ? window.SupabaseAuth.getState() : { isAdmin: false };
-    if (!authState.isAdmin) {
+    const authState = window.SupabaseAuth ? window.SupabaseAuth.getState() : { canWritePersonal: false, isAdmin: false };
+    const wsState = window.AppStore.state;
+    const canWriteThisWs =
+      !wsState.workspaceReadOnly &&
+      (wsState.workspaceScope === 'shared' ? authState.isAdmin : authState.canWritePersonal && wsState.workspaceOwnerId === authState.user?.id);
+
+    if (!canWriteThisWs) {
       pending = false;
       if (force && window.showToast) {
-        window.showToast('Chỉ tài khoản Admin mới có quyền ghi dữ liệu lên Supabase Cloud.', 'error');
+        window.showToast('Không gian hiện tại ở chế độ Chỉ đọc nên không ghi đè lên Cloud.', 'error');
       }
       return false;
     }
 
     pending = false;
     saving = true;
-    setStatus('Đang đồng bộ lên Supabase…');
+    setStatus('Đang đồng bộ an toàn lên Cloud…');
 
     const cfg = window.AppStore.getConfig();
     const table = cfg.supabaseTable || 'dashboard_state';
-    const rowId = cfg.supabaseRowId || 'main';
+    const wsId = wsState.workspaceId || 'main';
 
-    let payload = buildPayload(rowId);
-    let { error } = await client.from(table).upsert(payload, { onConflict: 'id' });
-
-    if (error && supportsExtendedCols && isMissingColumnError(error)) {
-      supportsExtendedCols = false;
-      payload = buildPayload(rowId);
-      const retry = await client.from(table).upsert(payload, { onConflict: 'id' });
-      error = retry.error;
-      if (!error && window.showToast) {
-        window.showToast('Đã đồng bộ đơn hàng & Target (chạy supabase-setup.sql để đồng bộ thêm Tồn kho & Rule.csv).', 'info');
+    try {
+      if (!supportsV2Schema) {
+        const { error } = await client.from(table).upsert(buildPayload(wsId, 1), { onConflict: 'id' });
+        if (error) throw error;
+      } else if (forceOverwrite) {
+        const latest = await inspectServerVersion(client, table, wsId);
+        const nextVer = latest ? (Number(latest.version) || 1) + 1 : 1;
+        const payload = buildPayload(wsId, nextVer);
+        const { error } = await client.from(table).upsert(payload, { onConflict: 'id' });
+        if (error) throw error;
+        lastKnownVersion = nextVer;
+      } else if (lastKnownVersion === null) {
+        // Tạo bản ghi mới cho workspace này — nếu trùng khóa 23505 tức thiết bị khác vừa tạo trước!
+        const payload = buildPayload(wsId, 1);
+        const { data, error } = await client.from(table).insert(payload).select('version').single();
+        if (error) {
+          if (error.code === '23505') {
+            const latest = await inspectServerVersion(client, table, wsId);
+            conflictInfo = {
+              serverVersion: latest?.version || 1,
+              by: latest?.updated_by || '',
+              at: latest?.updated_at || ''
+            };
+            renderConflictBanner();
+            setStatus('Phát hiện bản lưu mới hơn — đã chặn ghi đè', 'bad');
+            window.showToast?.('Không gian này vừa được thiết bị khác tạo mới! Hãy chọn Tải bản mới hoặc Ghi đè ở thanh cảnh báo.', 'error');
+            return false;
+          }
+          throw error;
+        }
+        lastKnownVersion = Number(data?.version) || 1;
+      } else {
+        // Optimistic Concurrency Update: chỉ ghi nếu version trên máy chủ vẫn khớp lastKnownVersion
+        const nextVer = lastKnownVersion + 1;
+        const payload = buildPayload(wsId, nextVer);
+        delete payload.id;
+        const { data, error } = await client
+          .from(table)
+          .update(payload)
+          .eq('id', wsId)
+          .eq('version', lastKnownVersion)
+          .select('version');
+        if (error) throw error;
+        if (!data || !data.length) {
+          const latest = await inspectServerVersion(client, table, wsId);
+          conflictInfo = {
+            serverVersion: latest?.version || lastKnownVersion + 1,
+            by: latest?.updated_by || '',
+            at: latest?.updated_at || ''
+          };
+          renderConflictBanner();
+          setStatus('Xung đột phiên bản — đã chặn ghi đè', 'bad');
+          window.showToast?.('Phát hiện dữ liệu trên Cloud đã thay đổi bởi phiên khác — đã chặn ghi đè tự động!', 'error');
+          return false;
+        }
+        lastKnownVersion = Number(data[0].version) || nextVer;
       }
-    }
 
-    saving = false;
-
-    if (error) {
+      conflictInfo = null;
+      renderConflictBanner();
+      remoteReady = true;
+      window.AppStore.state.storageSource = 'supabase';
+      setStatus(`Đã lưu Cloud • v${lastKnownVersion || 1}`, 'good');
+      if (force && window.showToast) {
+        window.showToast(`Đã đẩy dữ liệu "${wsState.workspaceLabel}" lên Cloud (v${lastKnownVersion || 1})!`);
+      }
+      return true;
+    } catch (error) {
       setStatus('Đồng bộ thất bại • kiểm tra RLS/Auth', 'bad');
       console.error('Supabase write error:', error);
-      if (typeof window.showToast === 'function') {
-        window.showToast('Không lưu được lên Supabase: ' + error.message, 'error');
-      }
+      window.showToast?.('Không lưu được lên Supabase: ' + error.message, 'error');
       return false;
+    } finally {
+      saving = false;
+      if (pending) queueSave();
     }
-
-    remoteReady = true;
-    window.AppStore.state.storageSource = 'supabase';
-    setStatus('Đã lưu đồng bộ Supabase', 'good');
-    if (force && window.showToast) {
-      window.showToast('Đã đẩy toàn bộ dữ liệu hiện tại lên Supabase Cloud!');
-    }
-    if (pending) queueSave();
-    return true;
   }
 
   function queueSave() {
     const client = getClient();
-    const authState = window.SupabaseAuth ? window.SupabaseAuth.getState() : { isAdmin: false };
-    if (!client || !remoteReady || !authState.isAdmin) return;
+    const authState = window.SupabaseAuth ? window.SupabaseAuth.getState() : { canWritePersonal: false, isAdmin: false };
+    const ws = window.AppStore.state;
+    const canWrite =
+      !ws.workspaceReadOnly &&
+      (ws.workspaceScope === 'shared' ? authState.isAdmin : authState.canWritePersonal && ws.workspaceOwnerId === authState.user?.id);
+    if (!client || !remoteReady || !canWrite || conflictInfo) return;
     pending = true;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => saveNow(false), 800);
+    saveTimer = setTimeout(() => saveNow(false, false), 800);
   }
 
   async function pushNow() {
@@ -225,10 +442,10 @@
       window.showToast?.('Chưa cấu hình Supabase URL & Publishable Key.', 'error');
       return false;
     }
-    if (!window.SupabaseAuth.requireAdminAction('Đẩy dữ liệu lên Supabase Cloud')) {
+    if (!window.SupabaseAuth.requireWorkspaceWrite('Đẩy dữ liệu lên Supabase Cloud')) {
       return false;
     }
-    return saveNow(true);
+    return saveNow(true, false);
   }
 
   async function pullNow() {
@@ -239,37 +456,101 @@
     return loadSharedState({ verbose: true });
   }
 
+  function resolveWorkspaceDescriptor(targetWsId) {
+    const auth = window.SupabaseAuth.getState();
+    const cfg = window.AppStore.getConfig();
+    const sharedId = cfg.supabaseRowId || 'main';
+
+    if (!auth.configured || !auth.isAuthenticated) {
+      return { id: sharedId, scope: 'shared', ownerId: null, readOnly: false, label: 'Dữ liệu cục bộ' };
+    }
+
+    const myPersonalId = `user:${auth.user.id}`;
+    const chosen = targetWsId || (auth.role === 'staff' ? myPersonalId : sharedId);
+
+    if (chosen === sharedId) {
+      return {
+        id: sharedId,
+        scope: 'shared',
+        ownerId: null,
+        readOnly: auth.role !== 'admin',
+        label: auth.role === 'admin' ? 'Dữ liệu chung cửa hàng' : 'Dữ liệu chung cửa hàng (Chỉ đọc)'
+      };
+    }
+
+    if (chosen === myPersonalId) {
+      return {
+        id: myPersonalId,
+        scope: 'personal',
+        ownerId: auth.user.id,
+        readOnly: !(auth.role === 'admin' || auth.role === 'staff'),
+        label: `Không gian riêng (${auth.displayName || auth.user.email})`
+      };
+    }
+
+    // Admin xem giám sát không gian riêng của thành viên khác (luôn Chỉ đọc để chống ghi đè)
+    if (auth.role === 'admin' && chosen.startsWith('user:')) {
+      const memberUid = chosen.slice(5);
+      const member = (auth.members || []).find((m) => m.user_id === memberUid);
+      const mLabel = member ? member.display_name || member.email : memberUid.slice(0, 8);
+      return {
+        id: chosen,
+        scope: 'personal',
+        ownerId: memberUid,
+        readOnly: true,
+        label: `Giám sát: ${mLabel} (Chỉ đọc)`
+      };
+    }
+
+    return resolveWorkspaceDescriptor(auth.role === 'staff' ? myPersonalId : sharedId);
+  }
+
+  async function switchWorkspace(targetWsId) {
+    const desc = resolveWorkspaceDescriptor(targetWsId);
+    conflictInfo = null;
+    lastKnownVersion = null;
+    renderConflictBanner();
+    window.AppStore.setActiveWorkspace(desc);
+
+    const auth = window.SupabaseAuth.getState();
+    if (desc.scope === 'personal') {
+      window.AppStore.setTargetMode('personal');
+    } else if (auth.role === 'admin') {
+      window.AppStore.setTargetMode('shared');
+    }
+
+    if (isConfigured() && auth.canViewApp) {
+      await loadSharedState();
+      subscribe();
+    } else if (typeof window.renderDashboard === 'function') {
+      window.renderDashboard();
+    }
+  }
+
   async function testConnection() {
     if (!isConfigured()) {
       return { ok: false, summary: 'Chưa điền Supabase Project URL và Publishable Key.' };
     }
     const client = getClient();
-    if (!client) {
-      return { ok: false, summary: 'Không khởi tạo được Supabase client.' };
-    }
+    if (!client) return { ok: false, summary: 'Không khởi tạo được Supabase client.' };
     const auth = await window.SupabaseAuth.verifyUser();
     if (!auth.isAuthenticated) {
-      return {
-        ok: false,
-        summary: 'Kết nối Supabase thành công nhưng bạn chưa đăng nhập. Hãy bấm "Đăng nhập" để xác thực phiên.'
-      };
+      return { ok: false, summary: 'Kết nối Supabase thành công nhưng bạn chưa đăng nhập.' };
     }
-    if (auth.role === 'unassigned') {
-      return {
-        ok: false,
-        summary: `Đã đăng nhập (${auth.user.email}) nhưng chưa có quyền trong bảng public.store_members.`
-      };
+    if (!auth.isMember) {
+      return { ok: false, summary: `Tài khoản (${auth.user.email}) đang ở trạng thái ${auth.role.toUpperCase()} — chờ Admin duyệt.` };
     }
     const cfg = window.AppStore.getConfig();
-    const { data, error } = await selectSharedRow(client, cfg.supabaseTable || 'dashboard_state', cfg.supabaseRowId || 'main');
+    const wsId = window.AppStore.state.workspaceId || 'main';
+    const { data, error } = await selectWorkspaceRow(client, cfg.supabaseTable || 'dashboard_state', wsId);
     if (error) {
       return { ok: false, summary: `Lỗi truy vấn bảng ${cfg.supabaseTable || 'dashboard_state'}: ${error.message}` };
     }
     return {
       ok: true,
-      summary: `Kết nối ổn định • Tài khoản: ${auth.user.email} (${auth.role.toUpperCase()}) • ${
-        data ? 'Đã có dữ liệu Cloud' : 'Bảng sẵn sàng (chưa có bản ghi)'
-      }${supportsExtendedCols ? ' • Hỗ trợ đồng bộ đủ 4 nhóm dữ liệu.' : ' • Chế độ cơ bản (chạy supabase-setup.sql để thêm Tồn kho & Rule).'}`
+      summary: `Kết nối ổn định • ${auth.user.email} (${auth.role.toUpperCase()}) • Không gian: ${window.AppStore.state.workspaceLabel} • ${
+        data ? `Đang đồng bộ v${data.version || 1}` : 'Sẵn sàng lưu bản đầu tiên'
+      } • Đã bật chống ghi đè & Target riêng từng tài khoản.`
     };
   }
 
@@ -281,7 +562,7 @@
 
     const cfg = window.AppStore.getConfig();
     const table = cfg.supabaseTable || 'dashboard_state';
-    const rowId = cfg.supabaseRowId || 'main';
+    const wsId = window.AppStore.state.workspaceId || 'main';
     const myId = window.AppStore.getClientId();
 
     if (channel) {
@@ -292,14 +573,35 @@
     }
 
     channel = client
-      .channel(`store-sync-${rowId}`)
+      .channel(`store-sync-${wsId.replace(/[^a-zA-Z0-9_-]/g, '_')}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table, filter: `id=eq.${rowId}` },
+        { event: '*', schema: 'public', table, filter: `id=eq.${wsId}` },
         (payload) => {
           const row = payload.new;
-          if (!row || row.client_id === myId || pending || saving) return;
+          if (!row || row.client_id === myId) return;
+          if (pending || saving) {
+            conflictInfo = {
+              serverVersion: row.version || (lastKnownVersion || 1) + 1,
+              by: row.updated_by || '',
+              at: row.updated_at || ''
+            };
+            renderConflictBanner();
+            return;
+          }
           applyRemoteRow(row);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_targets' },
+        async (payload) => {
+          const changedUid = payload.new?.user_id || payload.old?.user_id;
+          if (changedUid && changedUid === window.AppStore.state.personalTargetUserId) {
+            const updated = await loadUserTargets(changedUid);
+            window.AppStore.setPersonalTargets(changedUid, updated);
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
+          }
         }
       )
       .subscribe();
@@ -307,7 +609,10 @@
 
   async function reconnect() {
     remoteReady = false;
-    supportsExtendedCols = true;
+    supportsV2Schema = true;
+    conflictInfo = null;
+    lastKnownVersion = null;
+    renderConflictBanner();
 
     const client = getClient();
     if (channel && client) {
@@ -318,7 +623,9 @@
     }
 
     if (!isConfigured()) {
+      window.AppStore.setActiveWorkspace({ id: 'main', scope: 'shared', ownerId: null, readOnly: false, label: 'Chế độ cục bộ' });
       setStatus('Chế độ cục bộ (LocalStorage)', 'neutral');
+      if (typeof window.renderDashboard === 'function') window.renderDashboard();
       return;
     }
 
@@ -333,73 +640,33 @@
       return;
     }
 
+    // Tự động chọn không gian mặc định an toàn theo vai trò (Staff -> Không gian riêng; Admin -> Chung; Viewer -> Chung chỉ đọc)
+    const defaultDesc = resolveWorkspaceDescriptor(null);
+    window.AppStore.setActiveWorkspace(defaultDesc);
+    window.AppStore.setTargetMode(authState.role === 'staff' ? 'personal' : 'shared');
+
     await loadSharedState();
     subscribe();
   }
 
   function getSetupSql() {
-    return `-- Chạy trong Supabase Dashboard -> SQL Editor -> New query
-CREATE TABLE IF NOT EXISTS public.store_members (
-  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  email text NOT NULL,
-  role text NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin', 'viewer')),
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS store_members_role_idx ON public.store_members (role);
-ALTER TABLE public.store_members ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.store_members FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON TABLE public.store_members TO authenticated;
-DROP POLICY IF EXISTS "store_members_read_own" ON public.store_members;
-CREATE POLICY "store_members_read_own" ON public.store_members FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
-
-CREATE TABLE IF NOT EXISTS public.dashboard_state (
-  id text PRIMARY KEY,
-  data jsonb NOT NULL DEFAULT '{}'::jsonb,
-  targets jsonb NOT NULL DEFAULT '{}'::jsonb,
-  inventory jsonb NOT NULL DEFAULT '{}'::jsonb,
-  rules jsonb NOT NULL DEFAULT '[]'::jsonb,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text,
-  client_id text
-);
-ALTER TABLE public.dashboard_state ADD COLUMN IF NOT EXISTS inventory jsonb NOT NULL DEFAULT '{}'::jsonb;
-ALTER TABLE public.dashboard_state ADD COLUMN IF NOT EXISTS rules jsonb NOT NULL DEFAULT '[]'::jsonb;
-ALTER TABLE public.dashboard_state ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "dashboard_state_public_read" ON public.dashboard_state;
-DROP POLICY IF EXISTS "dashboard_state_public_insert" ON public.dashboard_state;
-DROP POLICY IF EXISTS "dashboard_state_public_update" ON public.dashboard_state;
-REVOKE ALL ON TABLE public.dashboard_state FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.dashboard_state TO authenticated;
-DROP POLICY IF EXISTS "dashboard_state_member_select" ON public.dashboard_state;
-CREATE POLICY "dashboard_state_member_select" ON public.dashboard_state FOR SELECT TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.store_members m WHERE m.user_id = (SELECT auth.uid()) AND m.role IN ('admin', 'viewer')));
-DROP POLICY IF EXISTS "dashboard_state_admin_insert" ON public.dashboard_state;
-CREATE POLICY "dashboard_state_admin_insert" ON public.dashboard_state FOR INSERT TO authenticated
-  WITH CHECK (EXISTS (SELECT 1 FROM public.store_members m WHERE m.user_id = (SELECT auth.uid()) AND m.role = 'admin'));
-DROP POLICY IF EXISTS "dashboard_state_admin_update" ON public.dashboard_state;
-CREATE POLICY "dashboard_state_admin_update" ON public.dashboard_state FOR UPDATE TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.store_members m WHERE m.user_id = (SELECT auth.uid()) AND m.role = 'admin'))
-  WITH CHECK (EXISTS (SELECT 1 FROM public.store_members m WHERE m.user_id = (SELECT auth.uid()) AND m.role = 'admin'));
-
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_publication_tables
-    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'dashboard_state'
-  ) THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE public.dashboard_state;
-  END IF;
-END $$;`;
+    return `-- Mở file supabase-setup.sql trong dự án để copy toàn bộ script v2 (Phân quyền đa tài khoản + Chống ghi đè version + Target riêng user_targets).\n-- Đường dẫn file: supabase-setup.sql`;
   }
 
   window.StoreSync = {
     reconnect,
+    switchWorkspace,
     queueSave,
     pushNow,
     pullNow,
+    loadUserTargets,
+    saveUserTarget,
+    deleteUserTarget,
+    loadAllMemberTargets,
     testConnection,
     getSetupSql,
     isConfigured,
-    isReady: () => remoteReady
+    isReady: () => remoteReady,
+    getVersion: () => lastKnownVersion
   };
 })();
