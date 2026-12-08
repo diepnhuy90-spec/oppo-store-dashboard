@@ -1,0 +1,11 @@
+# Local secrets & environment files (never commit API keys!)
+.env
+.env.*
+*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
