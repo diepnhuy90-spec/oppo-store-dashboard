@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="vi" data-bs-theme="light" data-hope-color="theme-color-default">
+<html lang="vi" data-bs-theme="light" data-hope-color="theme-color-default" data-hope-season="christmas">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OPPO Experience &amp; Service Store Bạc Liêu — Hope UI Dashboard</title>
-  <link rel="icon" type="image/png" href="assets/brand-logo.png?v=20261209-11" />
+  <link rel="icon" type="image/png" href="assets/brand-logo.png?v=20261209-12" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261209-11" />
+  <link rel="stylesheet" href="assets/style.css?v=20261209-12" />
   <script>
     tailwind.config = {
       theme: {
@@ -25,6 +25,9 @@
   </script>
 </head>
 <body class="hope-body font-sans antialiased selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- Festive Snowfall Layer (active in Christmas theme only) -->
+  <canvas id="hopeSnowCanvas" class="hope-snow-canvas" aria-hidden="true"></canvas>
 
   <!-- Hidden Shared Sales Upload Inputs (triggered by Sidebar & Top Navbar buttons) -->
   <input id="mgCenterFile" type="file" accept=".xlsx,.xls" class="hidden" />
@@ -42,7 +45,7 @@
         <span class="hope-brand-emblem">
           <span class="hope-brand-ring" aria-hidden="true"></span>
           <span class="hope-brand-core">
-            <img src="assets/brand-logo.png?v=20261209-11" alt="YHLT Group" class="hope-brand-logo" />
+            <img src="assets/brand-logo.png?v=20261209-12" alt="YHLT Group" class="hope-brand-logo" />
             <span class="hope-brand-shine" aria-hidden="true"></span>
           </span>
         </span>
@@ -152,7 +155,7 @@
           <span class="hope-brand-emblem hope-brand-emblem-sm">
             <span class="hope-brand-ring" aria-hidden="true"></span>
             <span class="hope-brand-core">
-              <img src="assets/brand-logo.png?v=20261209-11" alt="YHLT Group" class="hope-brand-logo-sm" />
+              <img src="assets/brand-logo.png?v=20261209-12" alt="YHLT Group" class="hope-brand-logo-sm" />
               <span class="hope-brand-shine" aria-hidden="true"></span>
             </span>
           </span>
@@ -200,6 +203,12 @@
           </div>
         </div>
 
+        <!-- Quick Festive Season Toggle -->
+        <button id="hopeSeasonToggleBtn" type="button" title="Bật / Tắt giao diện Giáng Sinh" class="hope-season-pill active inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-xs font-semibold transition" aria-pressed="true" aria-label="Bật tắt giao diện Giáng Sinh">
+          <i data-lucide="snowflake" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline" data-i18n="season_btn_label">Noel</span>
+        </button>
+
         <!-- Quick Light / Dark Toggle -->
         <button id="hopeThemeQuickToggle" type="button" title="Chuyển nhanh Sáng / Tối" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition" aria-label="Chuyển chế độ Sáng Tối">
           <i id="hopeThemeQuickIcon" data-lucide="moon" class="w-4 h-4"></i>
@@ -241,11 +250,43 @@
         <path d="M0,225 C420,170 760,260 1120,200 C1280,175 1370,195 1440,180 L1440,260 L0,260 Z" fill="rgba(255,255,255,0.12)" />
       </svg>
 
+      <!-- Christmas Garland & Glowing Ornaments (visible only when data-hope-season="christmas") -->
+      <div class="hope-xmas-decor" aria-hidden="true">
+        <div class="hope-xmas-lights">
+          <span class="hope-xmas-bulb bulb-red"></span>
+          <span class="hope-xmas-bulb bulb-gold"></span>
+          <span class="hope-xmas-bulb bulb-green"></span>
+          <span class="hope-xmas-bulb bulb-ice"></span>
+          <span class="hope-xmas-bulb bulb-red"></span>
+          <span class="hope-xmas-bulb bulb-gold"></span>
+          <span class="hope-xmas-bulb bulb-green"></span>
+          <span class="hope-xmas-bulb bulb-ice"></span>
+          <span class="hope-xmas-bulb bulb-red"></span>
+          <span class="hope-xmas-bulb bulb-gold"></span>
+          <span class="hope-xmas-bulb bulb-green"></span>
+          <span class="hope-xmas-bulb bulb-ice"></span>
+        </div>
+        <svg class="hope-xmas-skyline" viewBox="0 0 1440 160" preserveAspectRatio="none">
+          <circle cx="1090" cy="44" r="1.8" fill="rgba(255,255,255,0.75)" />
+          <circle cx="1165" cy="28" r="2.2" fill="rgba(253,224,71,0.85)" />
+          <circle cx="1235" cy="56" r="1.6" fill="rgba(255,255,255,0.7)" />
+          <circle cx="1310" cy="36" r="2.4" fill="rgba(255,255,255,0.85)" />
+          <circle cx="1385" cy="64" r="1.8" fill="rgba(253,224,71,0.8)" />
+          <path d="M1260,160 L1284,104 L1270,104 L1290,62 L1278,62 L1296,26 L1314,62 L1302,62 L1322,104 L1308,104 L1332,160 Z" fill="rgba(255,255,255,0.10)" />
+          <path d="M1344,160 L1362,118 L1352,118 L1368,84 L1358,84 L1372,54 L1386,84 L1376,84 L1392,118 L1382,118 L1400,160 Z" fill="rgba(255,255,255,0.08)" />
+          <polygon points="1296,15 1299,22 1306,22 1300,26 1302,33 1296,29 1290,33 1292,26 1286,22 1293,22" fill="rgba(253,224,71,0.85)" />
+        </svg>
+      </div>
+
       <div class="hope-banner-inner flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2 mb-1">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/15 text-white border border-white/25 backdrop-blur-sm">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> Hope UI • Cloud Multi-Account
+            </span>
+            <span id="hopeChristmasBadge" class="hope-xmas-only inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-300/20 text-amber-100 border border-amber-200/45 backdrop-blur-sm">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse"></span>
+              <span data-i18n="xmas_badge">Giáng Sinh 2026 • Merry Christmas</span>
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
@@ -1362,6 +1403,21 @@
         </div>
       </div>
 
+      <!-- Seasonal Theme -->
+      <div class="border-t border-slate-200 pt-5">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3" data-i18n="settings_season">Chủ đề mùa lễ hội</h4>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="hope-option-btn active" data-hope-season="christmas">
+            <i data-lucide="snowflake" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span data-i18n="season_christmas">Giáng Sinh</span>
+          </button>
+          <button type="button" class="hope-option-btn" data-hope-season="none">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span data-i18n="season_none">Tiêu chuẩn</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Theme Palette -->
       <div class="border-t border-slate-200 pt-5">
         <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3" data-i18n="settings_theme_color">Màu chủ đạo</h4>
@@ -1413,19 +1469,19 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261209-11"></script>
-  <script src="data/default-data.js?v=20261209-11"></script>
-  <script src="data/promotions-t12.js?v=20261209-11"></script>
-  <script src="data/promotions-phone-t12.js?v=20261209-11"></script>
-  <script src="assets/store.js?v=20261209-11"></script>
-  <script src="assets/rule-engine.js?v=20261209-11"></script>
-  <script src="assets/admin-lock.js?v=20261209-11"></script>
-  <script src="assets/supabase-auth.js?v=20261209-11"></script>
-  <script src="assets/supabase-sync.js?v=20261209-11"></script>
-  <script src="assets/app.js?v=20261209-11"></script>
-  <script src="assets/gemini-copilot.js?v=20261209-11"></script>
-  <script src="assets/phone-promotions.js?v=20261209-11"></script>
-  <script src="assets/promotions.js?v=20261209-11"></script>
-  <script src="assets/hope-ui-theme.js?v=20261209-11"></script>
+  <script src="assets/config.js?v=20261209-12"></script>
+  <script src="data/default-data.js?v=20261209-12"></script>
+  <script src="data/promotions-t12.js?v=20261209-12"></script>
+  <script src="data/promotions-phone-t12.js?v=20261209-12"></script>
+  <script src="assets/store.js?v=20261209-12"></script>
+  <script src="assets/rule-engine.js?v=20261209-12"></script>
+  <script src="assets/admin-lock.js?v=20261209-12"></script>
+  <script src="assets/supabase-auth.js?v=20261209-12"></script>
+  <script src="assets/supabase-sync.js?v=20261209-12"></script>
+  <script src="assets/app.js?v=20261209-12"></script>
+  <script src="assets/gemini-copilot.js?v=20261209-12"></script>
+  <script src="assets/phone-promotions.js?v=20261209-12"></script>
+  <script src="assets/promotions.js?v=20261209-12"></script>
+  <script src="assets/hope-ui-theme.js?v=20261209-12"></script>
 </body>
 </html>
