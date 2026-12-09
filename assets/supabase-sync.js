@@ -118,6 +118,9 @@
     if (Array.isArray(row.rules) && row.rules.length && window.RuleEngine) {
       window.RuleEngine.setRules(row.rules, false);
     }
+    if (Array.isArray(row.data?.meta?.commissionRules) && row.data.meta.commissionRules.length && window.RuleEngine?.setCommissionRules) {
+      window.RuleEngine.setCommissionRules(row.data.meta.commissionRules, false);
+    }
 
     let migratedRules = false;
     if (window.RuleEngine && typeof window.RuleEngine.applyPendingRuleMigrations === 'function') {

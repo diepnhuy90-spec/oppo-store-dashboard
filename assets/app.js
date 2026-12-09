@@ -14,6 +14,10 @@
   // Thống nhất quy tắc doanh thu: ưu tiên doanh thu bán lẻ cho Center SO, giá bán lẻ cho GCSM SO
   const getCenterRevenue = (r) => Number(r?.retail_revenue || r?.receivable) || 0;
   const getGcsmRevenue = (r) => Number(r?.retail_price) || 0;
+  const getRecordCommission = (r, src) =>
+    window.RuleEngine?.commissionForRecord
+      ? window.RuleEngine.commissionForRecord(r, src)
+      : { eligible: false, reason: '', unitCommission: 0, commissionTotal: 0, qty: Number(r?.qty) || 1, matchedProduct: '' };
 
   function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
@@ -1373,35 +1377,175 @@
       .join('');
   }
 
+  let selectedCommissionStaffKey = null;
+  let lastCommissionStaffMap = new Map();
+
+  function renderStaffCommissionDetail(staffMap) {
+    const panel = document.getElementById('staffCommissionDetailPanel');
+    if (!panel) return;
+    const selectedFilter = document.getElementById('dashStaff')?.value || 'ALL';
+    let targetKey = selectedCommissionStaffKey;
+    if (selectedFilter !== 'ALL') {
+      targetKey = window.RuleEngine.normStaff(selectedFilter);
+    }
+    const staff = targetKey ? staffMap.get(targetKey) : null;
+    if (!staff) {
+      panel.classList.add('hidden');
+      panel.innerHTML = '';
+      return;
+    }
+
+    const items = Array.from(staff.items.values()).sort(
+      (a, b) => b.commission - a.commission || b.revenue - a.revenue || b.qty - a.qty
+    );
+    const rowsHtml = items
+      .map((it) => {
+        const srcBadge =
+          it.source === 'CENTER'
+            ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold">Center SO</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold">GCSM SO</span>';
+        let statusHtml = '<span class="text-slate-400">Hàng tặng / 0đ</span>';
+        if (it.unitCommission > 0) {
+          statusHtml = `<span class="text-emerald-700 font-medium">${esc(it.matchedProduct || 'Khớp bảng thưởng')}</span>`;
+        } else if (it.eligible) {
+          statusHtml =
+            `<span class="inline-flex items-center gap-1.5 text-amber-800">` +
+            `<span>Chưa có mức thưởng</span>` +
+            `<button type="button" data-quick-commission-product="${esc(it.product)}" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px]">Gán</button>` +
+            `</span>`;
+        }
+        return (
+          `<tr class="hover:bg-white/80">` +
+          `<td class="py-2 px-2.5 font-medium text-slate-800">${esc(it.product)}</td>` +
+          `<td class="py-2 px-2">${srcBadge}</td>` +
+          `<td class="py-2 px-2 text-right">${fmtNumber(it.qty)}</td>` +
+          `<td class="py-2 px-2 text-right text-slate-600">${fmtCurrency(it.revenue)}</td>` +
+          `<td class="py-2 px-2 text-right font-medium text-slate-700">${it.unitCommission > 0 ? fmtCurrency(it.unitCommission) : '0 ₫'}</td>` +
+          `<td class="py-2 px-2 text-right font-bold ${it.commission > 0 ? 'text-amber-700' : 'text-slate-400'}">${fmtCurrency(it.commission)}</td>` +
+          `<td class="py-2 px-2 text-[11px]">${statusHtml}</td>` +
+          `</tr>`
+        );
+      })
+      .join('');
+
+    panel.classList.remove('hidden');
+    panel.innerHTML =
+      `<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/80">` +
+      `<div>` +
+      `<div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">` +
+      `<span>Chi tiết hoa hồng: ${esc(staff.name)}</span>` +
+      `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px]">${fmtCurrency(staff.commission)}</span>` +
+      `</div>` +
+      `<div class="text-[11px] text-slate-600 mt-0.5">Tổng ${fmtNumber(staff.orders)} đơn • ${fmtNumber(staff.qty)} sản phẩm • Doanh thu ${fmtCurrency(staff.v)}</div>` +
+      `</div>` +
+      `<button type="button" data-close-commission-detail="true" class="rounded-lg border border-amber-300 bg-white hover:bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">Đóng chi tiết</button>` +
+      `</div>` +
+      `<div class="overflow-x-auto max-h-72 rounded-lg border border-amber-200/70 bg-white">` +
+      `<table class="w-full text-left text-xs">` +
+      `<thead class="bg-slate-50 sticky top-0 text-[11px] text-slate-600 border-b">` +
+      `<tr>` +
+      `<th class="py-2 px-2.5">Sản phẩm bán</th>` +
+      `<th class="py-2 px-2">Nguồn</th>` +
+      `<th class="py-2 px-2 text-right">SL</th>` +
+      `<th class="py-2 px-2 text-right">Doanh thu</th>` +
+      `<th class="py-2 px-2 text-right">Đơn giá thưởng</th>` +
+      `<th class="py-2 px-2 text-right">Hoa hồng</th>` +
+      `<th class="py-2 px-2">Ghi chú áp dụng</th>` +
+      `</tr>` +
+      `</thead>` +
+      `<tbody class="divide-y divide-slate-100">${rowsHtml || '<tr><td colspan="7" class="py-4 text-center text-slate-400">Không có dòng sản phẩm nào.</td></tr>'}</tbody>` +
+      `</table>` +
+      `</div>`;
+  }
+
   function renderStaffAndProducts() {
     const center = filterRecords('CENTER', true);
     const gcsm = filterRecords('GCSM', true);
 
-    // 1. Staff Table
+    // 1. Staff Table + Commission Breakdown
     const staffMap = new Map();
-    const addS = (raw, srcKey, pts, rev) => {
-      const n = resolveStaff(raw);
+    const addS = (r, srcKey, srcLabel) => {
+      const rawName = srcLabel === 'CENTER' ? r.kpi_staff || r.creator : r.creator;
+      const n = resolveStaff(rawName);
       const k = window.RuleEngine.normStaff(n);
-      const cur = staffMap.get(k) || { name: n, c: 0, g: 0, p: 0, v: 0 };
-      cur[srcKey] += Number(pts) || 0;
-      cur.p += Number(pts) || 0;
-      cur.v += Number(rev) || 0;
+      const pts = Number(r.points) || 0;
+      const rev = srcLabel === 'CENTER' ? getCenterRevenue(r) : getGcsmRevenue(r);
+      const qtyVal = Number(r.qty) || 0;
+      const comm = getRecordCommission(r, srcLabel);
+
+      const cur = staffMap.get(k) || {
+        key: k,
+        name: n,
+        c: 0,
+        g: 0,
+        p: 0,
+        v: 0,
+        commission: 0,
+        orders: 0,
+        qty: 0,
+        items: new Map()
+      };
+      cur[srcKey] += pts;
+      cur.p += pts;
+      cur.v += rev;
+      cur.commission += comm.commissionTotal;
+      cur.orders += 1;
+      cur.qty += qtyVal > 0 ? qtyVal : 1;
+
+      const prodLabel = srcLabel === 'CENTER' ? r.product || r.model || 'Chưa rõ' : r.product || r.model || 'Chưa rõ';
+      const itemKey = `${srcLabel}::${window.RuleEngine.normKey(prodLabel)}::${comm.unitCommission}::${comm.eligible ? 1 : 0}`;
+      const prevItem = cur.items.get(itemKey) || {
+        product: prodLabel,
+        source: srcLabel,
+        qty: 0,
+        revenue: 0,
+        unitCommission: comm.unitCommission,
+        commission: 0,
+        eligible: comm.eligible,
+        matchedProduct: comm.matchedProduct
+      };
+      prevItem.qty += qtyVal > 0 ? qtyVal : 1;
+      prevItem.revenue += rev;
+      prevItem.commission += comm.commissionTotal;
+      cur.items.set(itemKey, prevItem);
+
       staffMap.set(k, cur);
     };
-    center.forEach((r) => addS(r.kpi_staff || r.creator, 'c', r.points, getCenterRevenue(r)));
-    gcsm.forEach((r) => addS(r.creator, 'g', r.points, getGcsmRevenue(r)));
+    center.forEach((r) => addS(r, 'c', 'CENTER'));
+    gcsm.forEach((r) => addS(r, 'g', 'GCSM'));
+    lastCommissionStaffMap = staffMap;
 
-    const staffArr = Array.from(staffMap.values()).sort((a, b) => b.p - a.p || b.v - a.v);
+    const staffArr = Array.from(staffMap.values()).sort(
+      (a, b) => b.commission - a.commission || b.p - a.p || b.v - a.v
+    );
     const totalStaffPts = staffArr.reduce((s, x) => s + x.p, 0);
+    const totalCommission = staffArr.reduce((s, x) => s + x.commission, 0);
+
+    const totalBadge = document.getElementById('overviewCommissionTotalBadge');
+    if (totalBadge) totalBadge.textContent = `Tổng hoa hồng: ${fmtCurrency(totalCommission)}`;
+
     document.getElementById('mgStaffBody').innerHTML =
       staffArr
-        .map(
-          (x) =>
-            `<tr><td class="p-2 font-semibold">${esc(x.name)}</td><td class="p-2 text-right">${fmtNumber(x.c)}</td>` +
-            `<td class="p-2 text-right">${fmtNumber(x.g)}</td><td class="p-2 text-right font-bold text-emerald-700">${fmtNumber(x.p)}</td>` +
-            `<td class="p-2 text-right">${fmtCurrency(x.v)}</td><td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.p / totalStaffPts : 0)}</td></tr>`
-        )
-        .join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">Chưa có dữ liệu giao dịch phù hợp</td></tr>';
+        .map((x) => {
+          const isOpen = selectedCommissionStaffKey === x.key;
+          return (
+            `<tr class="hover:bg-slate-50">` +
+            `<td class="p-2 font-semibold">${esc(x.name)}</td>` +
+            `<td class="p-2 text-right">${fmtNumber(x.c)}</td>` +
+            `<td class="p-2 text-right">${fmtNumber(x.g)}</td>` +
+            `<td class="p-2 text-right font-bold text-emerald-700">${fmtNumber(x.p)}</td>` +
+            `<td class="p-2 text-right">${fmtCurrency(x.v)}</td>` +
+            `<td class="p-2 text-right font-extrabold text-amber-700">${fmtCurrency(x.commission)}</td>` +
+            `<td class="p-2 text-center">` +
+            `<button type="button" data-commission-staff="${esc(x.key)}" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${isOpen ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'}">` +
+            `${isOpen ? 'Đang xem' : `Xem ${x.items.size} SP`}` +
+            `</button></td>` +
+            `<td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.p / totalStaffPts : 0)}</td></tr>`
+          );
+        })
+        .join('') || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Chưa có dữ liệu giao dịch phù hợp</td></tr>';
+
+    renderStaffCommissionDetail(staffMap);
 
     // 2. Product Table & Top 10
     const prodMap = new Map();
@@ -1459,6 +1603,7 @@
         source: 'CENTER',
         points: Number(r.points) || 0,
         revenue: getCenterRevenue(r),
+        commission: getRecordCommission(r, 'CENTER').commissionTotal,
         qty: Number(r.qty) || 0,
         product: r.model || r.product || 'Chưa rõ',
         category: r.type || r.category || 'Khác'
@@ -1470,6 +1615,7 @@
         source: 'GCSM',
         points: Number(r.points) || 0,
         revenue: getGcsmRevenue(r),
+        commission: getRecordCommission(r, 'GCSM').commissionTotal,
         qty: Number(r.qty) || 0,
         product: r.product || r.model || 'Chưa rõ',
         category: r.type || r.category || 'Khác'
@@ -1486,6 +1632,7 @@
         gcsmPoints: 0,
         points: 0,
         revenue: 0,
+        commission: 0,
         orders: 0,
         qty: 0,
         categories: new Map(),
@@ -1495,6 +1642,7 @@
       else cur.gcsmPoints += r.points;
       cur.points += r.points;
       cur.revenue += r.revenue;
+      cur.commission += r.commission;
       cur.orders++;
       cur.qty += r.qty;
       const c = cur.categories.get(r.category) || { points: 0, qty: 0 };
@@ -1508,7 +1656,7 @@
       map.set(k, cur);
     });
 
-    const allStaff = Array.from(map.values()).sort((a, b) => b.points - a.points || b.revenue - a.revenue);
+    const allStaff = Array.from(map.values()).sort((a, b) => b.points - a.points || b.commission - a.commission || b.revenue - a.revenue);
     const list =
       selectedStaff === 'ALL'
         ? allStaff
@@ -1516,6 +1664,7 @@
 
     const teamPoints = allStaff.reduce((s, x) => s + x.points, 0);
     const teamRevenue = allStaff.reduce((s, x) => s + x.revenue, 0);
+    const teamCommission = allStaff.reduce((s, x) => s + x.commission, 0);
 
     if (!list.length) {
       root.innerHTML =
@@ -1583,12 +1732,14 @@
           `<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 bg-slate-50 px-4 py-3 border-b border-slate-100">` +
           `<div><div class="font-bold text-sm text-slate-900">${idx + 1}. ${esc(x.name)}</div>` +
           `<div class="text-[11px] text-slate-500 mt-0.5">Xếp hạng ${idx + 1}/${allStaff.length} • ${esc(rank)} • ${esc(verdict)}</div></div>` +
-          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.points)} điểm <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div>` +
-          `<div class="grid grid-cols-2 lg:grid-cols-5 gap-2 p-3">` +
+          `<div class="flex flex-wrap items-center gap-2"><span class="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">Hoa hồng: ${fmtCurrency(x.commission)}</span>` +
+          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.points)} điểm <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div></div>` +
+          `<div class="grid grid-cols-2 lg:grid-cols-6 gap-2 p-3">` +
           [
             ['Center SO', `${fmtNumber(x.centerPoints)} điểm`],
             ['GCSM SO', `${fmtNumber(x.gcsmPoints)} điểm`],
             ['Doanh thu', fmtCurrency(x.revenue)],
+            ['Hoa hồng', fmtCurrency(x.commission)],
             ['Giao dịch', fmtNumber(x.orders)],
             ['Số lượng', `${fmtNumber(x.qty)} SP`]
           ]
@@ -1596,7 +1747,7 @@
             .join('') +
           `</div><div class="grid grid-cols-1 lg:grid-cols-2 gap-3 px-4 pb-4">` +
           `<div class="rounded-lg border border-slate-100 p-3"><div class="text-xs font-bold text-slate-700 mb-2">Nhận xét kết quả</div>` +
-          `<p class="text-xs text-slate-600">Đóng góp ${fmtPercent(share)} điểm và ${fmtPercent(revShare)} doanh thu nhóm. Thế mạnh: <b>${esc(strongest)}</b>.</p>` +
+          `<p class="text-xs text-slate-600">Đóng góp ${fmtPercent(share)} điểm, ${fmtPercent(revShare)} doanh thu nhóm và <b>${fmtCurrency(x.commission)}</b> hoa hồng. Thế mạnh: <b>${esc(strongest)}</b>.</p>` +
           `<p class="text-[11px] text-slate-500 mt-2">Sản phẩm nổi bật: ${topProds || 'Chưa có'}</p></div>` +
           `<div class="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3"><div class="text-xs font-bold text-slate-700 mb-2">Kế hoạch hành động</div>` +
           `<ol class="list-decimal pl-4 space-y-1 text-xs text-slate-600">${plan.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div></div></article>`
@@ -1605,10 +1756,11 @@
       .join('');
 
     root.innerHTML =
-      `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">` +
+      `<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Nhân viên có đơn</div><div class="text-xl font-extrabold mt-1">${list.length}</div></div>` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng điểm đội nhóm</div><div class="text-xl font-extrabold mt-1">${fmtNumber(teamPoints)}</div></div>` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng doanh thu</div><div class="text-lg font-extrabold mt-1">${fmtCurrency(teamRevenue)}</div></div>` +
+      `<div class="rounded-xl bg-amber-50 border border-amber-200/70 p-3"><div class="text-[11px] text-amber-800 font-semibold">Tổng hoa hồng nhóm</div><div class="text-lg font-extrabold text-amber-700 mt-1">${fmtCurrency(teamCommission)}</div></div>` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng giao dịch</div><div class="text-xl font-extrabold mt-1">${fmtNumber(rows.length)}</div></div></div>${cards}`;
   }
 
@@ -1641,6 +1793,7 @@
     const unified = [];
     if (sourceFilter === 'ALL' || sourceFilter === 'CENTER') {
       filterRecords('CENTER', true).forEach((r) => {
+        const comm = getRecordCommission(r, 'CENTER');
         unified.push({
           source: 'Center SO',
           time: r.time,
@@ -1650,12 +1803,15 @@
           staff: resolveStaff(r.kpi_staff || r.creator),
           qty: r.qty,
           revenue: getCenterRevenue(r),
-          points: r.points
+          points: r.points,
+          commission: comm.commissionTotal,
+          commissionNote: comm.matchedProduct || comm.reason
         });
       });
     }
     if (sourceFilter === 'ALL' || sourceFilter === 'GCSM') {
       filterRecords('GCSM', true).forEach((r) => {
+        const comm = getRecordCommission(r, 'GCSM');
         unified.push({
           source: 'GCSM SO',
           time: r.time,
@@ -1665,7 +1821,9 @@
           staff: resolveStaff(r.creator),
           qty: r.qty,
           revenue: getGcsmRevenue(r),
-          points: r.points
+          points: r.points,
+          commission: comm.commissionTotal,
+          commissionNote: comm.matchedProduct || comm.reason
         });
       });
     }
@@ -1698,9 +1856,10 @@
         <td class="py-2 px-3 text-right">${fmtNumber(item.qty)}</td>
         <td class="py-2 px-3 text-right text-slate-600">${fmtCurrency(item.revenue)}</td>
         <td class="py-2 px-3 text-right font-bold ${item.points > 0 ? 'text-emerald-700' : 'text-slate-400'}">${fmtNumber(item.points)}</td>
+        <td class="py-2 px-3 text-right font-bold ${item.commission > 0 ? 'text-amber-700' : 'text-slate-400'}" title="${esc(item.commissionNote || '')}">${fmtCurrency(item.commission)}</td>
       </tr>`
         )
-        .join('') || '<tr><td colspan="9" class="py-6 text-center text-slate-400">Không có giao dịch nào phù hợp bộ lọc.</td></tr>';
+        .join('') || '<tr><td colspan="10" class="py-6 text-center text-slate-400">Không có giao dịch nào phù hợp bộ lọc.</td></tr>';
 
     document.getElementById('txPaginationInfo').textContent = `Hiển thị ${displayList.length} / ${filtered.length} giao dịch phù hợp`;
   }
@@ -2118,8 +2277,34 @@
     populateTargetOwnerSelect();
     renderTargetEditorInputs();
     renderRuleTable();
+    renderCommissionTable();
     populateSettingsForm();
     renderAdminMembersTable(false);
+  }
+
+  function renderCommissionTable() {
+    const tbody = document.getElementById('commissionTableBody');
+    if (!tbody || !window.RuleEngine?.getAllCommissionRules) return;
+    const search = (document.getElementById('commissionSearchInput')?.value || '').toLowerCase().trim();
+    const all = window.RuleEngine.getAllCommissionRules();
+    const filtered = all.filter((r) => !search || r.product.toLowerCase().includes(search));
+    const countEl = document.getElementById('commissionCountText');
+    if (countEl) countEl.textContent = `${all.length} mức thưởng`;
+
+    tbody.innerHTML =
+      filtered
+        .map(
+          (r) => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-1.5 px-3 font-medium text-slate-800">${esc(r.product)}</td>
+        <td class="py-1.5 px-3 text-right font-bold text-amber-700">${fmtCurrency(r.reward)}</td>
+        <td class="py-1.5 px-3 text-right whitespace-nowrap space-x-2">
+          <button type="button" data-edit-commission="${esc(r.product)}" data-edit-reward="${r.reward}" class="text-emerald-700 hover:underline text-xs font-semibold">Sửa</button>
+          <button type="button" data-delete-commission="${esc(r.product)}" class="text-rose-600 hover:underline text-xs">Xóa</button>
+        </td>
+      </tr>`
+        )
+        .join('') || '<tr><td colspan="3" class="py-4 text-center text-slate-400">Không tìm thấy mức thưởng phù hợp.</td></tr>';
   }
 
   function renderRuleTable() {
@@ -2180,14 +2365,15 @@
 
     const staffMap = new Map();
     const prodMap = new Map();
-    const pushRow = (name, source, points, rev, qty, prod, type) => {
+    const pushRow = (name, source, points, rev, commission, qty, prod, type) => {
       const sk = window.RuleEngine.normStaff(name);
       if (sk) {
-        const cur = staffMap.get(sk) || { name, centerPoints: 0, gcsmPoints: 0, points: 0, revenue: 0 };
+        const cur = staffMap.get(sk) || { name, centerPoints: 0, gcsmPoints: 0, points: 0, revenue: 0, commission: 0 };
         if (source === 'CENTER') cur.centerPoints += points;
         else cur.gcsmPoints += points;
         cur.points += points;
         cur.revenue += rev;
+        cur.commission += commission;
         staffMap.set(sk, cur);
       }
       const pk = window.RuleEngine.normKey(prod) || 'khac';
@@ -2204,6 +2390,7 @@
         'CENTER',
         Number(r.points) || 0,
         getCenterRevenue(r),
+        getRecordCommission(r, 'CENTER').commissionTotal,
         Number(r.qty) || 0,
         r.model || r.product,
         r.type || r.category
@@ -2215,6 +2402,7 @@
         'GCSM',
         Number(r.points) || 0,
         getGcsmRevenue(r),
+        getRecordCommission(r, 'GCSM').commissionTotal,
         Number(r.qty) || 0,
         r.product || r.model,
         r.type || r.category
@@ -2222,13 +2410,14 @@
     );
 
     const staff = Array.from(staffMap.values())
-      .sort((a, b) => b.points - a.points || b.revenue - a.revenue)
+      .sort((a, b) => b.points - a.points || b.commission - a.commission || b.revenue - a.revenue)
       .map((x) => ({
         ...x,
         points: Number(x.points.toFixed(1)),
         centerPoints: Number(x.centerPoints.toFixed(1)),
         gcsmPoints: Number(x.gcsmPoints.toFixed(1)),
-        revenueFormatted: fmtCurrency(x.revenue)
+        revenueFormatted: fmtCurrency(x.revenue),
+        commissionFormatted: fmtCurrency(x.commission)
       }));
 
     const topProducts = Array.from(prodMap.values())
@@ -3047,32 +3236,40 @@
       return;
     }
 
-    const centerRows = center.map((r) => ({
-      Nguon: 'Center SO',
-      Ngay: r.date,
-      Thoi_gian: r.time,
-      Ma_don: r.order_no,
-      San_pham: r.product || r.model,
-      Nhom_hang: r.type || r.category,
-      Nhan_vien: resolveStaff(r.kpi_staff || r.creator),
-      So_luong: Number(r.qty) || 0,
-      Doanh_thu: getCenterRevenue(r),
-      Diem: Number(r.points) || 0,
-      Trang_thai: r.status
-    }));
-    const gcsmRows = gcsm.map((r) => ({
-      Nguon: 'GCSM SO',
-      Ngay: r.date,
-      Thoi_gian: r.time,
-      Ma_don: r.order_no,
-      San_pham: r.product || r.model,
-      Nhom_hang: r.type,
-      Nhan_vien: resolveStaff(r.creator),
-      So_luong: Number(r.qty) || 0,
-      Doanh_thu: getGcsmRevenue(r),
-      Diem: Number(r.points) || 0,
-      Trang_thai: r.status
-    }));
+    const centerRows = center.map((r) => {
+      const comm = getRecordCommission(r, 'CENTER');
+      return {
+        Nguon: 'Center SO',
+        Ngay: r.date,
+        Thoi_gian: r.time,
+        Ma_don: r.order_no,
+        San_pham: r.product || r.model,
+        Nhom_hang: r.type || r.category,
+        Nhan_vien: resolveStaff(r.kpi_staff || r.creator),
+        So_luong: Number(r.qty) || 0,
+        Doanh_thu: getCenterRevenue(r),
+        Diem: Number(r.points) || 0,
+        Hoa_hong: comm.commissionTotal,
+        Trang_thai: r.status
+      };
+    });
+    const gcsmRows = gcsm.map((r) => {
+      const comm = getRecordCommission(r, 'GCSM');
+      return {
+        Nguon: 'GCSM SO',
+        Ngay: r.date,
+        Thoi_gian: r.time,
+        Ma_don: r.order_no,
+        San_pham: r.product || r.model,
+        Nhom_hang: r.type,
+        Nhan_vien: resolveStaff(r.creator),
+        So_luong: Number(r.qty) || 0,
+        Doanh_thu: getGcsmRevenue(r),
+        Diem: Number(r.points) || 0,
+        Hoa_hong: comm.commissionTotal,
+        Trang_thai: r.status
+      };
+    });
 
     const staffMap = new Map();
     [...centerRows, ...gcsmRows].forEach((r) => {
@@ -3083,6 +3280,7 @@
         GCSM_SO_Diem: 0,
         Tong_diem: 0,
         Tong_doanh_thu: 0,
+        Hoa_hong_VND: 0,
         So_luong: 0,
         So_giao_dich: 0
       };
@@ -3090,6 +3288,7 @@
       else x.GCSM_SO_Diem += r.Diem;
       x.Tong_diem += r.Diem;
       x.Tong_doanh_thu += r.Doanh_thu;
+      x.Hoa_hong_VND += r.Hoa_hong;
       x.So_luong += r.So_luong;
       x.So_giao_dich++;
       staffMap.set(k, x);
@@ -3097,15 +3296,16 @@
 
     const sum = (rows, key) => rows.reduce((s, r) => s + (Number(r[key]) || 0), 0);
     const summary = [
-      { Ngay: date, Nguon: 'Center SO', So_giao_dich: centerRows.length, So_luong: sum(centerRows, 'So_luong'), Doanh_thu: sum(centerRows, 'Doanh_thu'), Tong_diem: sum(centerRows, 'Diem') },
-      { Ngay: date, Nguon: 'GCSM SO', So_giao_dich: gcsmRows.length, So_luong: sum(gcsmRows, 'So_luong'), Doanh_thu: sum(gcsmRows, 'Doanh_thu'), Tong_diem: sum(gcsmRows, 'Diem') },
+      { Ngay: date, Nguon: 'Center SO', So_giao_dich: centerRows.length, So_luong: sum(centerRows, 'So_luong'), Doanh_thu: sum(centerRows, 'Doanh_thu'), Tong_diem: sum(centerRows, 'Diem'), Hoa_hong_VND: sum(centerRows, 'Hoa_hong') },
+      { Ngay: date, Nguon: 'GCSM SO', So_giao_dich: gcsmRows.length, So_luong: sum(gcsmRows, 'So_luong'), Doanh_thu: sum(gcsmRows, 'Doanh_thu'), Tong_diem: sum(gcsmRows, 'Diem'), Hoa_hong_VND: sum(gcsmRows, 'Hoa_hong') },
       {
         Ngay: date,
         Nguon: 'TỔNG CỘNG',
         So_giao_dich: centerRows.length + gcsmRows.length,
         So_luong: sum(centerRows, 'So_luong') + sum(gcsmRows, 'So_luong'),
         Doanh_thu: sum(centerRows, 'Doanh_thu') + sum(gcsmRows, 'Doanh_thu'),
-        Tong_diem: sum(centerRows, 'Diem') + sum(gcsmRows, 'Diem')
+        Tong_diem: sum(centerRows, 'Diem') + sum(gcsmRows, 'Diem'),
+        Hoa_hong_VND: sum(centerRows, 'Hoa_hong') + sum(gcsmRows, 'Hoa_hong')
       }
     ];
 
@@ -3116,6 +3316,62 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Array.from(staffMap.values()).sort((a, b) => b.Tong_diem - a.Tong_diem)), 'Nhan vien');
     XLSX.writeFile(wb, `Bao_Cao_Ngay_${date}.xlsx`);
     showToast(`Đã xuất file Excel báo cáo ngày ${date}.`);
+  }
+
+  function exportCommissionExcel() {
+    const center = filterRecords('CENTER', true);
+    const gcsm = filterRecords('GCSM', true);
+    if (!center.length && !gcsm.length) {
+      showToast('Không có giao dịch nào trong kỳ đang lọc để xuất hoa hồng.', 'error');
+      return;
+    }
+
+    const staffRows = Array.from(lastCommissionStaffMap.values())
+      .sort((a, b) => b.commission - a.commission || b.p - a.p)
+      .map((x, i) => ({
+        Hang: i + 1,
+        Nhan_vien: x.name,
+        Center_SO_Diem: x.c,
+        GCSM_SO_Diem: x.g,
+        Tong_diem: x.p,
+        So_don: x.orders,
+        So_luong: x.qty,
+        Doanh_thu_VND: x.v,
+        Hoa_hong_VND: x.commission
+      }));
+
+    const detailRows = [];
+    Array.from(lastCommissionStaffMap.values())
+      .sort((a, b) => b.commission - a.commission || b.p - a.p)
+      .forEach((x) => {
+        Array.from(x.items.values())
+          .sort((a, b) => b.commission - a.commission || b.qty - a.qty)
+          .forEach((it) => {
+            detailRows.push({
+              Nhan_vien: x.name,
+              Nguon: it.source === 'CENTER' ? 'Center SO' : 'GCSM SO',
+              San_pham_ban: it.product,
+              Muc_thuong_khop: it.matchedProduct || (it.eligible ? 'Chưa có trong bảng thưởng' : 'Hàng tặng / 0đ'),
+              So_luong: it.qty,
+              Doanh_thu_VND: it.revenue,
+              Don_gia_thuong_VND: it.unitCommission,
+              Thanh_tien_hoa_hong_VND: it.commission
+            });
+          });
+      });
+
+    const ruleRows = (window.RuleEngine?.getAllCommissionRules ? window.RuleEngine.getAllCommissionRules() : []).map((r) => ({
+      San_pham: r.product,
+      Muc_thuong_VND: r.reward
+    }));
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(staffRows), 'Tong hop Nhan vien');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailRows), 'Chi tiet SP Nhan vien');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ruleRows), 'Bang Muc Thuong');
+    XLSX.writeFile(wb, `Bao_Cao_Hoa_Hong_${stamp}.xlsx`);
+    showToast(`Đã xuất file Bao_Cao_Hoa_Hong_${stamp}.xlsx (${staffRows.length} nhân viên).`);
   }
 
   function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') {
@@ -3603,9 +3859,121 @@
       }
     });
 
-    // Reports & AI quick triggers
+    // Reports, Staff Commission Breakdown & AI quick triggers
     document.getElementById('mgExportExcel')?.addEventListener('click', exportZaloReport);
     document.getElementById('mgExportDaily')?.addEventListener('click', exportDailyExcel);
+    document.getElementById('overviewExportCommissionBtn')?.addEventListener('click', exportCommissionExcel);
+    document.getElementById('overviewGoCommissionRulesBtn')?.addEventListener('click', () => {
+      if (window.SupabaseAuth) window.SupabaseAuth.navigateTo('management');
+      else window.activateOppoTab?.('management');
+      setTimeout(() => {
+        document.getElementById('commissionRulesCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    });
+
+    document.getElementById('mgStaffBody')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-commission-staff]');
+      if (!btn) return;
+      const key = btn.getAttribute('data-commission-staff');
+      selectedCommissionStaffKey = selectedCommissionStaffKey === key ? null : key;
+      renderStaffAndProducts();
+      if (selectedCommissionStaffKey) {
+        document.getElementById('staffCommissionDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+
+    document.getElementById('staffCommissionDetailPanel')?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close-commission-detail]')) {
+        selectedCommissionStaffKey = null;
+        renderStaffAndProducts();
+        return;
+      }
+      const quickBtn = e.target.closest('[data-quick-commission-product]');
+      if (quickBtn) {
+        if (!ensureAdminAccess('Gán mức thưởng hoa hồng')) return;
+        const prod = quickBtn.getAttribute('data-quick-commission-product') || '';
+        if (window.SupabaseAuth) window.SupabaseAuth.navigateTo('management');
+        else window.activateOppoTab?.('management');
+        setTimeout(() => {
+          const card = document.getElementById('commissionRulesCard');
+          const inp = document.getElementById('newCommissionProduct');
+          const amt = document.getElementById('newCommissionAmount');
+          card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (inp) inp.value = prod;
+          amt?.focus();
+        }, 120);
+      }
+    });
+
+    // Commission Rules Editor & File Upload/Export
+    document.getElementById('commissionSearchInput')?.addEventListener('input', renderCommissionTable);
+    document.getElementById('addCommissionForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!ensureAdminAccess('Thêm/cập nhật mức thưởng hoa hồng')) return;
+      const product = document.getElementById('newCommissionProduct').value.trim();
+      const reward = Math.max(0, Number(document.getElementById('newCommissionAmount').value) || 0);
+      if (!product) return;
+      const list = window.RuleEngine.getAllCommissionRules().filter(
+        (r) => window.RuleEngine.normKey(r.product) !== window.RuleEngine.normKey(product)
+      );
+      list.unshift({ product, reward });
+      window.RuleEngine.setCommissionRules(list, true);
+      document.getElementById('newCommissionProduct').value = '';
+      document.getElementById('newCommissionAmount').value = '';
+      renderDashboard();
+      showToast(`Đã lưu mức thưởng "${product}": ${fmtCurrency(reward)}/SP.`);
+    });
+
+    document.getElementById('commissionTableBody')?.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-commission]');
+      if (editBtn) {
+        if (!ensureAdminAccess('Sửa mức thưởng hoa hồng')) return;
+        const prod = editBtn.getAttribute('data-edit-commission') || '';
+        const rew = editBtn.getAttribute('data-edit-reward') || '0';
+        const prodInp = document.getElementById('newCommissionProduct');
+        const amtInp = document.getElementById('newCommissionAmount');
+        if (prodInp) prodInp.value = prod;
+        if (amtInp) {
+          amtInp.value = rew;
+          amtInp.focus();
+        }
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-commission]');
+      if (!delBtn) return;
+      if (!ensureAdminAccess('Xóa mức thưởng hoa hồng')) return;
+      const product = delBtn.getAttribute('data-delete-commission');
+      const next = window.RuleEngine.getAllCommissionRules().filter((r) => r.product !== product);
+      window.RuleEngine.setCommissionRules(next, true);
+      renderDashboard();
+      showToast(`Đã xóa mức thưởng "${product}".`);
+    });
+
+    document.getElementById('commissionFileUpload')?.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!ensureAdminAccess('Nạp file mức thưởng hoa hồng')) return;
+      try {
+        const rows = await window.RuleEngine.parseTabularFile(file);
+        const list = window.RuleEngine.parseCommissionRows(rows);
+        renderDashboard();
+        showToast(`Đã nạp ${list.length} mức thưởng từ ${file.name} và tính lại hoa hồng.`);
+      } catch (err) {
+        showToast(err.message || 'Không đọc được file mức thưởng.', 'error');
+      }
+    });
+
+    document.getElementById('commissionCsvDownload')?.addEventListener('click', () => {
+      downloadTextFile('Bang_Muc_Thuong_Hoa_Hong.csv', window.RuleEngine.toCsvCommissionText(), 'text/csv;charset=utf-8');
+    });
+
+    document.getElementById('commissionResetDefaultBtn')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Khôi phục bảng mức thưởng mặc định')) return;
+      const list = window.RuleEngine.resetCommissionRulesToDefault(true);
+      renderDashboard();
+      showToast(`Đã khôi phục ${list.length} mức thưởng mặc định.`);
+    });
     document.getElementById('aiOverviewAnalyzeBtn')?.addEventListener('click', () => {
       window.GeminiCopilot?.openDrawer(
         'Dựa trên dữ liệu thực tế đang lọc, hãy phân tích ngắn gọn tiến độ KPI, 3 điểm nghẽn lớn nhất và đề xuất hành động cụ thể cho hôm nay.'
@@ -3845,7 +4213,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-14', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261209-15', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {

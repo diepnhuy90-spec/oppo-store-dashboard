@@ -10,6 +10,7 @@
     PERSONAL_TARGETS: 'my_oppo_dashboard_personal_targets_v2',
     BASE_TARGETS: 'my_oppo_dashboard_base_targets_v1',
     RULES: 'my_oppo_dashboard_rules_v1',
+    COMMISSIONS: 'my_oppo_dashboard_commissions_v1',
     INVENTORY: 'my_oppo_dashboard_inventory_v1',
     BRANDING: 'my_oppo_dashboard_branding_v1',
     CONFIG: 'my_oppo_dashboard_config_v1',
@@ -312,6 +313,14 @@
       if (typeof window.RuleEngine.applyRulesToData === 'function') {
         window.RuleEngine.applyRulesToData(state.data, state.storageSource === 'local');
       }
+      const savedCommissions = loadJson(scopedKey(KEYS.COMMISSIONS, id), null);
+      if (Array.isArray(savedCommissions) && savedCommissions.length && typeof window.RuleEngine.setCommissionRules === 'function') {
+        window.RuleEngine.setCommissionRules(savedCommissions, false);
+      } else if (Array.isArray(state.data?.meta?.commissionRules) && state.data.meta.commissionRules.length && typeof window.RuleEngine.setCommissionRules === 'function') {
+        window.RuleEngine.setCommissionRules(state.data.meta.commissionRules, false);
+      } else if (typeof window.RuleEngine.resetCommissionRulesToDefault === 'function') {
+        window.RuleEngine.resetCommissionRulesToDefault(false);
+      }
     }
     return state.data;
   }
@@ -488,6 +497,14 @@
     return loadJson(scopedKey(KEYS.RULES), null);
   }
 
+  function saveCommissionsLocal(list) {
+    return saveJson(scopedKey(KEYS.COMMISSIONS), list);
+  }
+
+  function loadCommissionsLocal() {
+    return loadJson(scopedKey(KEYS.COMMISSIONS), null);
+  }
+
   function exportBackupJson() {
     const safeCfg = { ...getConfig() };
     delete safeCfg.geminiApiKey;
@@ -501,6 +518,7 @@
       targets: loadJson(scopedKey(KEYS.TARGETS), {}),
       personalTargets: state.personalTargets || {},
       rules: window.RuleEngine ? window.RuleEngine.getAllRules() : [],
+      commissions: window.RuleEngine?.getAllCommissionRules ? window.RuleEngine.getAllCommissionRules() : [],
       inventory: state.inventory
     };
     return JSON.stringify(payload, null, 2);
@@ -525,6 +543,9 @@
     }
     if (Array.isArray(parsed.rules) && window.RuleEngine) {
       window.RuleEngine.setRules(parsed.rules, false);
+    }
+    if (Array.isArray(parsed.commissions) && window.RuleEngine?.setCommissionRules) {
+      window.RuleEngine.setCommissionRules(parsed.commissions, false);
     }
     if (parsed.inventory && Array.isArray(parsed.inventory.stock)) {
       saveInventory(parsed.inventory, { sync: false });
@@ -566,6 +587,8 @@
     saveInventory,
     saveRulesLocal,
     loadRulesLocal,
+    saveCommissionsLocal,
+    loadCommissionsLocal,
     exportBackupJson,
     importBackupJson
   };
