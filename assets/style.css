@@ -135,6 +135,36 @@ html[data-bs-theme="dark"] ::-webkit-scrollbar-thumb {
   gap: 10px;
   text-decoration: none;
   min-width: 0;
+  color: #111827;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+html[data-bs-theme="dark"] .hope-logo-link,
+html[data-bs-theme="dark"] .hope-mobile-logo {
+  color: #ffffff;
+}
+.hope-logo-link:hover {
+  opacity: 0.85;
+}
+
+.hope-oppo-logo {
+  width: 102px;
+  height: 26px;
+  display: block;
+  flex-shrink: 0;
+  transition: width 0.22s ease, height 0.22s ease;
+}
+
+.hope-mobile-logo {
+  display: inline-flex;
+  align-items: center;
+  color: #111827;
+  text-decoration: none;
+}
+
+.hope-oppo-logo-sm {
+  width: 72px;
+  height: 18px;
+  display: block;
 }
 
 .hope-logo-svg {
@@ -289,6 +319,14 @@ body.sidebar-mini .hope-sidebar-toggle svg {
 @media (min-width: 1024px) {
   body.sidebar-mini .hope-sidebar {
     width: var(--hope-sidebar-mini-width);
+  }
+  body.sidebar-mini .hope-sidebar-header {
+    padding: 0 10px;
+    justify-content: center;
+  }
+  body.sidebar-mini .hope-oppo-logo {
+    width: 50px;
+    height: 13px;
   }
   body.sidebar-mini .hope-logo-title,
   body.sidebar-mini .hope-nav-text,
@@ -629,7 +667,11 @@ html[data-bs-theme="dark"] .hope-navbar {
   z-index: 50;
 }
 
-/* Progress & Animations */
+@media (max-width: 639px) {
+  .hope-search-box {
+    min-width: 120px;
+  }
+}
 .progress-bar-fill {
   transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
