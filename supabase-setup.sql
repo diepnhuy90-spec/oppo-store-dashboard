@@ -144,7 +144,7 @@ WHERE m.user_id IS NULL;
 ALTER TABLE public.store_members ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.store_members FROM PUBLIC, anon, authenticated;
-GRANT SELECT, UPDATE ON TABLE public.store_members TO authenticated;
+GRANT SELECT, UPDATE, DELETE ON TABLE public.store_members TO authenticated;
 
 DROP POLICY IF EXISTS "store_members_read_own" ON public.store_members;
 DROP POLICY IF EXISTS "store_members_select_own_or_admin" ON public.store_members;
@@ -164,6 +164,16 @@ CREATE POLICY "store_members_admin_update"
   TO authenticated
   USING ((SELECT private.is_store_admin()))
   WITH CHECK ((SELECT private.is_store_admin()));
+
+DROP POLICY IF EXISTS "store_members_admin_delete" ON public.store_members;
+CREATE POLICY "store_members_admin_delete"
+  ON public.store_members
+  FOR DELETE
+  TO authenticated
+  USING (
+    (SELECT private.is_store_admin())
+    AND user_id <> (SELECT auth.uid())
+  );
 
 -- 3. Bảng dữ liệu Dashboard tách theo từng không gian (shared vs personal) + chống ghi đè bằng version
 CREATE TABLE IF NOT EXISTS public.dashboard_state (
@@ -220,7 +230,7 @@ DROP POLICY IF EXISTS "dashboard_state_admin_insert" ON public.dashboard_state;
 DROP POLICY IF EXISTS "dashboard_state_admin_update" ON public.dashboard_state;
 
 REVOKE ALL ON TABLE public.dashboard_state FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.dashboard_state TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.dashboard_state TO authenticated;
 
 -- Đọc:
 --   * Dữ liệu chung (scope = 'shared'): mọi thành viên đã duyệt (admin/staff/viewer)
@@ -261,6 +271,20 @@ CREATE POLICY "dashboard_state_update_scoped"
   WITH CHECK (
     (scope = 'shared' AND owner_id IS NULL AND (SELECT private.is_store_admin()))
     OR (scope = 'personal' AND owner_id = (SELECT auth.uid()) AND id = ('user:' || (SELECT auth.uid())::text) AND (SELECT private.can_write_personal()))
+  );
+
+DROP POLICY IF EXISTS "dashboard_state_delete_scoped" ON public.dashboard_state;
+CREATE POLICY "dashboard_state_delete_scoped"
+  ON public.dashboard_state
+  FOR DELETE
+  TO authenticated
+  USING (
+    scope = 'personal'
+    AND owner_id IS NOT NULL
+    AND (
+      (owner_id = (SELECT auth.uid()) AND (SELECT private.can_write_personal()))
+      OR (SELECT private.is_store_admin())
+    )
   );
 
 -- 4. Bảng Target tháng riêng cho từng tài khoản (mỗi nhân sự có 1 Target riêng theo tháng YYYY-MM)
@@ -324,7 +348,83 @@ CREATE POLICY "user_targets_delete"
     OR (SELECT private.is_store_admin())
   );
 
--- 5. Bật Supabase Realtime cho dashboard_state, user_targets và store_members (idempotent)
+-- 5. RPC an toàn để Admin xóa tài khoản (xóa dữ liệu riêng, thu hồi phiên và xóa khỏi auth.users)
+CREATE OR REPLACE FUNCTION private.delete_store_member_by_admin(target_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller_id uuid := (SELECT auth.uid());
+  v_target_email text;
+  v_target_role text;
+  v_admin_count int;
+BEGIN
+  IF v_caller_id IS NULL THEN
+    RAISE EXCEPTION 'Phiên đăng nhập không hợp lệ.' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.store_members
+    WHERE user_id = v_caller_id
+      AND role = 'admin'
+  ) THEN
+    RAISE EXCEPTION 'Chỉ tài khoản Admin mới có quyền xóa tài khoản.' USING ERRCODE = '42501';
+  END IF;
+
+  IF target_user_id IS NULL THEN
+    RAISE EXCEPTION 'Thiếu mã tài khoản cần xóa.' USING ERRCODE = '22023';
+  END IF;
+
+  IF target_user_id = v_caller_id THEN
+    RAISE EXCEPTION 'Không thể tự xóa tài khoản Admin đang đăng nhập.' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT email, role INTO v_target_email, v_target_role
+  FROM public.store_members
+  WHERE user_id = target_user_id;
+
+  IF v_target_role = 'admin' THEN
+    SELECT count(*)::int INTO v_admin_count
+    FROM public.store_members
+    WHERE role = 'admin';
+    IF v_admin_count <= 1 THEN
+      RAISE EXCEPTION 'Không thể xóa tài khoản Admin cuối cùng của cửa hàng.' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  DELETE FROM public.user_targets WHERE user_id = target_user_id;
+  DELETE FROM public.dashboard_state WHERE scope = 'personal' AND owner_id = target_user_id;
+  DELETE FROM public.store_members WHERE user_id = target_user_id;
+  DELETE FROM auth.sessions WHERE user_id = target_user_id;
+  DELETE FROM auth.users WHERE id = target_user_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'deleted_user_id', target_user_id,
+    'email', COALESCE(v_target_email, '')
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.delete_store_member_by_admin(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.delete_store_member_by_admin(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_delete_member(target_user_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT private.delete_store_member_by_admin(target_user_id);
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_delete_member(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_delete_member(uuid) TO authenticated;
+
+-- 6. Bật Supabase Realtime cho dashboard_state, user_targets và store_members (idempotent)
 DO $$
 DECLARE
   tbl text;
