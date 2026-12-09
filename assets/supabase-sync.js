@@ -111,7 +111,7 @@
       window.AppStore.state.targets = row.targets;
     }
 
-    if (row.inventory && Array.isArray(row.inventory.stock)) {
+    if (row.inventory && (Array.isArray(row.inventory.stock) || Array.isArray(row.inventory.aged))) {
       window.AppStore.saveInventory(row.inventory, { sync: false });
     }
 

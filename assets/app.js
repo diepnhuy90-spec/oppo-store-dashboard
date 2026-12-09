@@ -182,6 +182,34 @@
     }
   }
 
+  function computeInventoryStats(inv) {
+    const toNum = window.RuleEngine.toNum;
+    const stock = Array.isArray(inv?.stock) ? inv.stock : [];
+    const aged = Array.isArray(inv?.aged) ? inv.aged : [];
+    const active = stock.filter((r) => toNum(r['Tồn hiện tại']) > 0);
+    const sumCol = (rows) => rows.reduce((s, r) => s + toNum(r['Tồn hiện tại']), 0);
+    const total = sumCol(active);
+    const retail = sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'retailer'));
+    const demo = sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'demo'));
+    const phone = sumCol(active.filter((r) => /phone/i.test(r['Hạng mục'] || '')));
+    const iot = sumCol(active.filter((r) => /iot/i.test(r['Hạng mục'] || '')));
+    const access = sumCol(active.filter((r) => /accessor/i.test(r['Hạng mục'] || '')));
+    return {
+      hasAny: stock.length > 0 || aged.length > 0,
+      hasStock: stock.length > 0,
+      hasAged: aged.length > 0,
+      stock,
+      aged,
+      active,
+      total,
+      retail,
+      demo,
+      phone,
+      iot,
+      access
+    };
+  }
+
   function renderHeroCards() {
     const data = window.AppStore.state.data;
     const totalCat = data.categories.find((c) => c.key === 'TOTAL') || { target: 0, actual: 0 };
@@ -197,6 +225,7 @@
     const totalRev = centerRev + gcsmRev;
 
     const a7Count = centerRows.filter((r) => /a7\s*pro/i.test(r.model || r.product || '')).reduce((s, r) => s + (Number(r.qty) || 0), 0);
+    const invStats = computeInventoryStats(window.AppStore.state.inventory);
 
     const cards = [
       {
@@ -225,13 +254,36 @@
         badgeColor: 'bg-indigo-100 text-indigo-800',
         icon: 'banknote',
         iconBg: 'bg-indigo-50 text-indigo-600'
-      }
+      },
+      invStats.hasAny
+        ? {
+            id: 'heroInventoryCard',
+            action: 'scroll-inventory',
+            title: 'TỒN KHO HIỆN TẠI',
+            value: `${fmtNumber(invStats.total)} SP`,
+            sub: `Phone ${fmtNumber(invStats.phone)} • IoT ${fmtNumber(invStats.iot)} • PK ${fmtNumber(invStats.access)} • Demo ${fmtNumber(invStats.demo)}`,
+            badge: invStats.aged.length > 0 ? `>60N: ${fmtNumber(invStats.aged.length)} IMEI` : `Retailer ${fmtNumber(invStats.retail)}`,
+            badgeColor: invStats.aged.length > 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800',
+            icon: 'package',
+            iconBg: 'bg-amber-50 text-amber-600'
+          }
+        : {
+            id: 'heroInventoryCard',
+            action: 'upload-inventory',
+            title: 'TỒN KHO HIỆN TẠI',
+            value: 'Chưa nạp',
+            sub: 'Bấm để nạp file Tồn kho Center / >60 ngày',
+            badge: 'Nạp tồn kho →',
+            badgeColor: 'bg-slate-100 text-slate-700',
+            icon: 'package',
+            iconBg: 'bg-slate-100 text-slate-600'
+          }
     ];
 
     document.getElementById('heroKpiCards').innerHTML = cards
       .map(
         (c) => `
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition">
+      <div ${c.id ? `id="${c.id}"` : ''} ${c.action ? `data-hero-action="${c.action}" role="button" tabindex="0"` : ''} class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition ${c.action ? 'cursor-pointer hover:border-amber-300' : ''}">
         <div class="flex items-start justify-between">
           <div class="p-2.5 rounded-xl ${c.iconBg}">
             <i data-lucide="${c.icon}" class="w-5 h-5"></i>
@@ -240,7 +292,7 @@
         </div>
         <div class="mt-4">
           <p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">${c.title}</p>
-          <p class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">${c.value}</p>
+          <p class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">${c.value}</p>
           <p class="text-xs text-slate-500 mt-1">${c.sub}</p>
         </div>
       </div>`
@@ -1592,32 +1644,49 @@
 
   function renderInventoryPanel() {
     const root = document.getElementById('mgInventoryPanel');
-    if (!root) return;
+    const quickBadge = document.getElementById('overviewInvQuickBadge');
+    const uploadSummaryEl = document.getElementById('mgInvUploadSummary');
     const inv = window.AppStore.state.inventory;
-    if (!inv || !Array.isArray(inv.stock) || !inv.stock.length) {
+    const stats = computeInventoryStats(inv);
+
+    if (uploadSummaryEl) {
+      if (stats.hasAny) {
+        const at = inv?.loadedAt ? new Date(inv.loadedAt).toLocaleString('vi-VN') : 'Vừa nạp';
+        uploadSummaryEl.textContent = `Đã nạp: ${fmtNumber(stats.stock.length)} dòng Center (${fmtNumber(stats.total)} SP đang tồn) • ${fmtNumber(stats.aged.length)} IMEI >60 ngày • Lúc ${at}`;
+        uploadSummaryEl.className = 'rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-medium text-emerald-800';
+      } else {
+        uploadSummaryEl.textContent = 'Chưa nạp file tồn kho nào vào không gian hiện tại.';
+        uploadSummaryEl.className = 'rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-medium text-slate-600';
+      }
+    }
+
+    if (quickBadge) {
+      if (stats.hasAny) {
+        quickBadge.textContent = `${fmtNumber(stats.total)} SP đang tồn • ${fmtNumber(stats.aged.length)} IMEI >60N`;
+        quickBadge.className =
+          'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' +
+          (stats.aged.length > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700');
+      } else {
+        quickBadge.textContent = 'Chưa nạp dữ liệu';
+        quickBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700';
+      }
+    }
+
+    if (!root) return;
+    if (!stats.hasAny) {
       root.innerHTML = `
         <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <strong>Chưa có dữ liệu tồn kho.</strong>
             <p class="text-xs text-slate-500 mt-1">Vào tab <b>Quản Lý Dữ Liệu</b> để upload file <i>Tồn kho Center (.csv/.xlsx)</i> và <i>Tồn kho trên 60 ngày (.csv/.xlsx)</i> (hoặc cấu hình URL GitHub của riêng bạn).</p>
           </div>
-          <button type="button" onclick="document.querySelector('[data-tab=management]')?.click()" class="shrink-0 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs font-semibold">Đi tới Quản Lý Dữ Liệu</button>
+          <button type="button" id="invEmptyGoMgmtBtn" class="shrink-0 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs font-semibold">Đi tới Quản Lý Dữ Liệu</button>
         </div>`;
       return;
     }
 
     const toNum = window.RuleEngine.toNum;
-    const stock = inv.stock || [];
-    const aged = inv.aged || [];
-    const active = stock.filter((r) => toNum(r['Tồn hiện tại']) > 0);
-    const sumCol = (rows) => rows.reduce((s, r) => s + toNum(r['Tồn hiện tại']), 0);
-
-    const total = sumCol(active);
-    const retail = sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'retailer'));
-    const demo = sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'demo'));
-    const phone = sumCol(active.filter((r) => /phone/i.test(r['Hạng mục'] || '')));
-    const iot = sumCol(active.filter((r) => /iot/i.test(r['Hạng mục'] || '')));
-    const access = sumCol(active.filter((r) => /accessor/i.test(r['Hạng mục'] || '')));
+    const { active, aged, total, retail, demo, phone, iot, access } = stats;
 
     const days = aged.map((r) => toNum(r['Số ngày lưu kho']));
     const buckets = [
@@ -3504,14 +3573,22 @@
       if (!file) return;
       if (!ensureAdminAccess('Upload tồn kho Center')) return;
       try {
-        const rows = await window.RuleEngine.parseTabularFile(file);
+        const rawRows = await window.RuleEngine.parseTabularFile(file);
+        const rows = normalizeTabularRowKeys(rawRows, {
+          'Tồn hiện tại': ['Tồn hiện tại', 'Ton hien tai', 'Tồn kho', 'Available Stock', 'Stock', 'Qty', 'Số lượng'],
+          'Loại': ['Loại', 'Type', 'Channel'],
+          'Hạng mục': ['Hạng mục', 'Category', 'Nhóm hàng'],
+          'Imei': ['Imei', 'IMEI', 'Serial']
+        });
         if (!rows.length || !('Tồn hiện tại' in rows[0])) {
           throw new Error('File tồn kho cần có cột "Tồn hiện tại".');
         }
         pendingStock = rows;
         const cur = window.AppStore.state.inventory || { stock: [], aged: [] };
         window.AppStore.saveInventory({ stock: pendingStock, aged: pendingAged || cur.aged || [], loadedAt: new Date().toISOString() });
+        renderHeroCards();
         renderInventoryPanel();
+        renderAlertsAndInsights();
         showToast(`Đã nạp ${rows.length} dòng tồn kho Center.`);
       } catch (err) {
         showToast(err.message, 'error');
@@ -3524,14 +3601,21 @@
       if (!file) return;
       if (!ensureAdminAccess('Upload tồn kho >60 ngày')) return;
       try {
-        const rows = await window.RuleEngine.parseTabularFile(file);
+        const rawRows = await window.RuleEngine.parseTabularFile(file);
+        const rows = normalizeTabularRowKeys(rawRows, {
+          'Số ngày lưu kho': ['Số ngày lưu kho', 'Số ngày tồn kho', 'Ngày lưu kho', 'Ngày tồn', 'Tuổi tồn', 'Aging Days', 'Stock Days', 'Days'],
+          'Product Details': ['Product Details', 'Tên sản phẩm', 'Product Name', 'Model', 'Sản phẩm'],
+          'Imei': ['Imei', 'IMEI', 'Serial']
+        });
         if (!rows.length || !('Số ngày lưu kho' in rows[0])) {
           throw new Error('File tồn lâu cần có cột "Số ngày lưu kho".');
         }
         pendingAged = rows;
         const cur = window.AppStore.state.inventory || { stock: [], aged: [] };
         window.AppStore.saveInventory({ stock: pendingStock || cur.stock || [], aged: pendingAged, loadedAt: new Date().toISOString() });
+        renderHeroCards();
         renderInventoryPanel();
+        renderAlertsAndInsights();
         showToast(`Đã nạp ${rows.length} thiết bị tồn trên 60 ngày.`);
       } catch (err) {
         showToast(err.message, 'error');
@@ -3575,11 +3659,61 @@
       }
     });
 
+    // Quick jump to Inventory section / Tab 5 upload
+    function goToInventoryUpload() {
+      if (window.SupabaseAuth?.navigateTo) {
+        window.SupabaseAuth.navigateTo('management');
+      } else {
+        document.querySelector('[data-tab="management"]')?.click();
+      }
+      setTimeout(() => {
+        document.getElementById('invUploadCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    }
+
+    document.getElementById('heroKpiCards')?.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-hero-action]');
+      if (!card) return;
+      const action = card.getAttribute('data-hero-action');
+      if (action === 'scroll-inventory') {
+        document.getElementById('overviewInventorySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (action === 'upload-inventory') {
+        goToInventoryUpload();
+      }
+    });
+
+    document.getElementById('overviewGoInventoryUploadBtn')?.addEventListener('click', goToInventoryUpload);
+    document.getElementById('mgInventoryPanel')?.addEventListener('click', (e) => {
+      if (e.target.closest('#invEmptyGoMgmtBtn')) goToInventoryUpload();
+    });
+
+    function normalizeTabularRowKeys(rawRows, aliasesMap) {
+      return (rawRows || []).map((raw) => {
+        const clean = {};
+        Object.keys(raw || {}).forEach((k) => {
+          clean[String(k || '').trim()] = raw[k];
+        });
+        Object.keys(aliasesMap).forEach((canonical) => {
+          if (clean[canonical] !== undefined && clean[canonical] !== '') return;
+          const lowerKeys = Object.keys(clean);
+          const candidates = aliasesMap[canonical];
+          for (let i = 0; i < candidates.length; i++) {
+            const matchKey = lowerKeys.find((lk) => lk.toLowerCase() === candidates[i].toLowerCase());
+            if (matchKey !== undefined) {
+              clean[canonical] = clean[matchKey];
+              break;
+            }
+          }
+        });
+        return clean;
+      });
+    }
+
     // Supabase Cloud Controls (Test / Push / Pull / Copy SQL)
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-4', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261209-5', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {

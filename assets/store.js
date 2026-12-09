@@ -467,7 +467,8 @@
   function saveInventory(invObj, options = {}) {
     state.inventory = invObj;
     const ok = saveJson(scopedKey(KEYS.INVENTORY), invObj);
-    if (ok && options.sync !== false && window.StoreSync) {
+    // Không chặn đồng bộ Cloud ngay cả khi dữ liệu tồn kho làm đầy LocalStorage
+    if (options.sync !== false && window.StoreSync) {
       window.StoreSync.queueSave();
     }
     return ok;
