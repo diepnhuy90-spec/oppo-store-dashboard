@@ -267,8 +267,16 @@
     }
   }
 
+  function isDarkTheme() {
+    return document.documentElement.getAttribute('data-bs-theme') === 'dark';
+  }
+
   function renderCharts() {
     const subCats = window.AppStore.state.data.categories.filter((c) => c.key !== 'TOTAL');
+    const dark = isDarkTheme();
+    const gridColor = dark ? '#2e354d' : '#f1f5f9';
+    const donutBorder = dark ? '#1e2233' : '#ffffff';
+    const targetBarColor = dark ? '#475569' : '#cbd5e1';
 
     destroyChart('categoryBarChart');
     charts['categoryBarChart'] = new Chart(document.getElementById('categoryBarChart'), {
@@ -276,15 +284,15 @@
       data: {
         labels: subCats.map((c) => c.name),
         datasets: [
-          { label: 'Target Tháng', data: subCats.map((c) => c.target), backgroundColor: '#cbd5e1', borderRadius: 6, barPercentage: 0.7 },
-          { label: 'Thực Đạt', data: subCats.map((c) => c.actual), backgroundColor: '#059669', borderRadius: 6, barPercentage: 0.7 }
+          { label: 'Target Tháng', data: subCats.map((c) => c.target), backgroundColor: targetBarColor, borderRadius: 6, barPercentage: 0.7 },
+          { label: 'Thực Đạt', data: subCats.map((c) => c.actual), backgroundColor: '#3a57e8', borderRadius: 6, barPercentage: 0.7 }
         ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: { legend: { position: 'top', labels: { usePointStyle: true, font: { size: 12 } } } },
-        scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+        scales: { y: { beginAtZero: true, grid: { color: gridColor } }, x: { grid: { display: false } } }
       }
     });
 
@@ -298,10 +306,10 @@
           {
             data: nonZeroCats.length ? nonZeroCats.map((c) => c.actual) : [1],
             backgroundColor: nonZeroCats.length
-              ? ['#059669', '#0284c7', '#7c3aed', '#d97706', '#e11d48', '#0d9488', '#4f46e5', '#64748b']
-              : ['#e2e8f0'],
+              ? ['#3a57e8', '#059669', '#7c3aed', '#d97706', '#e11d48', '#0d9488', '#0284c7', '#64748b']
+              : [dark ? '#2e354d' : '#e2e8f0'],
             borderWidth: 2,
-            borderColor: '#ffffff'
+            borderColor: donutBorder
           }
         ]
       },
@@ -337,8 +345,8 @@
           {
             label: 'Điểm đạt được',
             data: sortedDates.map((d) => dailyMap[d].points),
-            borderColor: '#059669',
-            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            borderColor: '#3a57e8',
+            backgroundColor: 'rgba(58, 87, 232, 0.14)',
             fill: true,
             tension: 0.35,
             yAxisID: 'y'
@@ -346,7 +354,7 @@
           {
             label: 'Doanh thu (Triệu VNĐ)',
             data: sortedDates.map((d) => Number(dailyMap[d].rev.toFixed(2))),
-            borderColor: '#2563eb',
+            borderColor: '#059669',
             backgroundColor: 'transparent',
             borderDash: [5, 5],
             tension: 0.35,
@@ -359,12 +367,18 @@
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         scales: {
-          y: { type: 'linear', position: 'left', beginAtZero: true, title: { display: true, text: 'Điểm' } },
-          y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Triệu VNĐ' } }
+          y: { type: 'linear', position: 'left', beginAtZero: true, grid: { color: gridColor }, title: { display: true, text: 'Điểm' } },
+          y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Triệu VNĐ' } },
+          x: { grid: { display: false } }
         }
       }
     });
   }
+  window.refreshDashboardCharts = () => {
+    if (!window.AppStore?.state?.data) return;
+    renderCharts();
+    renderMomComparison();
+  };
 
   function renderAlertsAndInsights() {
     const data = window.AppStore.state.data;
@@ -1745,6 +1759,8 @@
     const canvas = document.getElementById('momComparisonChart');
     if (canvas && mom.byCategory.length) {
       const isRev = momMetricMode === 'revenue';
+      const dark = isDarkTheme();
+      const gridColor = dark ? '#2e354d' : '#f1f5f9';
       charts['momComparisonChart'] = new Chart(canvas, {
         type: 'bar',
         data: {
@@ -1753,14 +1769,14 @@
             {
               label: isRev ? 'DT Tháng trước (T-1)' : 'SL Tháng trước (T-1)',
               data: mom.byCategory.map((c) => (isRev ? c.prevRev : c.prevQty)),
-              backgroundColor: '#cbd5e1',
+              backgroundColor: dark ? '#475569' : '#cbd5e1',
               borderRadius: 5,
               barPercentage: 0.78
             },
             {
               label: isRev ? 'DT Tháng này' : 'SL Tháng này',
               data: mom.byCategory.map((c) => (isRev ? c.curRev : c.curQty)),
-              backgroundColor: '#059669',
+              backgroundColor: '#3a57e8',
               borderRadius: 5,
               barPercentage: 0.78
             }
@@ -1781,7 +1797,7 @@
           scales: {
             y: {
               beginAtZero: true,
-              grid: { color: '#f1f5f9' },
+              grid: { color: gridColor },
               ticks: {
                 callback: (v) => (isRev ? `${fmtNumber(v / 1e6)}tr` : fmtNumber(v))
               }
@@ -2141,7 +2157,7 @@
   }
 
   function setupEvents() {
-    // Tabs (điều hướng qua SupabaseAuth Protected Route Guard)
+    // Tabs (điều hướng qua SupabaseAuth Protected Route Guard & đồng bộ Hope UI Sidebar)
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tabId = btn.getAttribute('data-tab');
@@ -2149,11 +2165,11 @@
           window.SupabaseAuth.navigateTo(tabId);
         } else {
           document.querySelectorAll('.tab-btn').forEach((b) => {
-            b.classList.remove('active', 'border-emerald-600', 'text-emerald-700', 'font-semibold');
-            b.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+            b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
           });
-          btn.classList.add('active', 'border-emerald-600', 'text-emerald-700', 'font-semibold');
-          btn.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+          document.querySelectorAll('[data-sidebar-tab]').forEach((el) => {
+            el.classList.toggle('active', el.getAttribute('data-sidebar-tab') === tabId);
+          });
           document.querySelectorAll('.tab-content').forEach((sec) => sec.classList.add('hidden'));
           document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
         }

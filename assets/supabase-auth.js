@@ -5,7 +5,7 @@
  * - Phân tách quyền ghi theo không gian dữ liệu để nhiều người dùng chung không bao giờ ghi đè nhau.
  */
 (function () {
-  const VALID_TABS = ['overview', 'sales', 'transactions', 'promotions', 'management'];
+  const VALID_TABS = ['overview', 'sales', 'transactions', 'promotions', 'management', 'guide'];
 
   const ROLE_META = {
     admin: { label: 'Admin', desc: 'Toàn quyền cửa hàng, duyệt tài khoản & Target mọi người', badgeClass: 'bg-emerald-100 text-emerald-800' },
@@ -272,12 +272,9 @@
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       const isActive = btn.getAttribute('data-tab') === tabId;
       btn.classList.toggle('active', isActive);
-      btn.classList.toggle('border-emerald-600', isActive);
-      btn.classList.toggle('text-emerald-700', isActive);
-      btn.classList.toggle('font-semibold', isActive);
-      btn.classList.toggle('border-transparent', !isActive);
-      btn.classList.toggle('text-slate-500', !isActive);
-      btn.classList.toggle('font-medium', !isActive);
+    });
+    document.querySelectorAll('[data-sidebar-tab]').forEach((el) => {
+      el.classList.toggle('active', el.getAttribute('data-sidebar-tab') === tabId);
     });
     document.querySelectorAll('.tab-content').forEach((sec) => sec.classList.add('hidden'));
     document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');

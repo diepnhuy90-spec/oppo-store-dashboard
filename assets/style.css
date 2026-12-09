@@ -1,10 +1,93 @@
-/* Custom Scrollbar & Smooth Transitions */
+/* ==========================================================================
+   OPPO Experience & Service Store Bạc Liêu — Hope UI Design System
+   Hỗ trợ: Sidebar thu gọn, Banner gradient động, 5 bảng màu chủ đạo, Dark/Light/Auto
+   ========================================================================== */
+
+:root,
+html[data-hope-color="theme-color-default"] {
+  --hope-primary: #3a57e8;
+  --hope-primary-hover: #2d47cf;
+  --hope-primary-soft: rgba(58, 87, 232, 0.11);
+  --hope-primary-ring: rgba(58, 87, 232, 0.28);
+  --hope-banner-from: #003893;
+  --hope-banner-mid: #3a57e8;
+  --hope-banner-to: #5c7cfa;
+  --hope-sidebar-width: 258px;
+  --hope-sidebar-mini-width: 76px;
+  --hope-bg: #f5f6fa;
+  --hope-surface: #ffffff;
+  --hope-surface-alt: #f8fafc;
+  --hope-border: #e7ebf3;
+  --hope-text: #232d42;
+  --hope-muted: #64748b;
+  --hope-card-shadow: 0 10px 30px rgba(17, 38, 146, 0.05);
+}
+
+html[data-hope-color="theme-color-green"] {
+  --hope-primary: #059669;
+  --hope-primary-hover: #047857;
+  --hope-primary-soft: rgba(5, 150, 105, 0.12);
+  --hope-primary-ring: rgba(5, 150, 105, 0.28);
+  --hope-banner-from: #064e3b;
+  --hope-banner-mid: #059669;
+  --hope-banner-to: #14b8a6;
+}
+
+html[data-hope-color="theme-color-purple"] {
+  --hope-primary: #7c3aed;
+  --hope-primary-hover: #6d28d9;
+  --hope-primary-soft: rgba(124, 58, 237, 0.12);
+  --hope-primary-ring: rgba(124, 58, 237, 0.28);
+  --hope-banner-from: #4c1d95;
+  --hope-banner-mid: #7c3aed;
+  --hope-banner-to: #a855f7;
+}
+
+html[data-hope-color="theme-color-cyan"] {
+  --hope-primary: #0284c7;
+  --hope-primary-hover: #0369a1;
+  --hope-primary-soft: rgba(2, 132, 199, 0.12);
+  --hope-primary-ring: rgba(2, 132, 199, 0.28);
+  --hope-banner-from: #0c4a6e;
+  --hope-banner-mid: #0284c7;
+  --hope-banner-to: #06b6d4;
+}
+
+html[data-hope-color="theme-color-pink"] {
+  --hope-primary: #e11d48;
+  --hope-primary-hover: #be123c;
+  --hope-primary-soft: rgba(225, 29, 72, 0.12);
+  --hope-primary-ring: rgba(225, 29, 72, 0.28);
+  --hope-banner-from: #881337;
+  --hope-banner-mid: #e11d48;
+  --hope-banner-to: #fb7185;
+}
+
+html[data-bs-theme="dark"] {
+  --hope-bg: #151824;
+  --hope-surface: #1e2233;
+  --hope-surface-alt: #252b40;
+  --hope-border: #2e354d;
+  --hope-text: #f1f5f9;
+  --hope-muted: #94a3b8;
+  --hope-card-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+/* Base Body */
+body.hope-body {
+  background-color: var(--hope-bg);
+  color: var(--hope-text);
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
@@ -13,11 +96,530 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+html[data-bs-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #3b4463;
+}
+
+/* ==========================================================================
+   Hope UI Left Sidebar
+   ========================================================================== */
+.hope-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--hope-sidebar-width);
+  background: var(--hope-surface);
+  border-right: 1px solid var(--hope-border);
+  box-shadow: var(--hope-card-shadow);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.25s ease;
+}
+
+.hope-sidebar-header {
+  height: 68px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--hope-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.hope-logo-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.hope-logo-svg {
+  width: 30px;
+  height: 30px;
+  color: var(--hope-primary);
+  flex-shrink: 0;
+  transition: color 0.25s ease;
+}
+
+.hope-logo-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--hope-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hope-sidebar-toggle {
+  position: absolute;
+  right: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--hope-primary);
+  color: #ffffff;
+  border: 2px solid var(--hope-surface);
+  box-shadow: 0 4px 12px var(--hope-primary-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.25s ease, background-color 0.2s ease;
+  z-index: 45;
+}
+.hope-sidebar-toggle:hover {
+  background: var(--hope-primary-hover);
+}
+body.sidebar-mini .hope-sidebar-toggle svg {
+  transform: rotate(180deg);
+}
+
+.hope-sidebar-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 12px;
+}
+
+.hope-sidebar-section-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hope-muted);
+  padding: 8px 12px 6px;
+  white-space: nowrap;
+}
+
+.hope-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hope-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--hope-muted);
+  text-decoration: none;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  white-space: nowrap;
+}
+
+.hope-nav-link:hover {
+  background: var(--hope-primary-soft);
+  color: var(--hope-primary);
+}
+
+.hope-nav-link.active {
+  background: var(--hope-primary);
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: 0 6px 16px -4px var(--hope-primary-ring);
+}
+
+.hope-nav-link .hope-nav-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hope-nav-link .hope-nav-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.hope-nav-divider {
+  border: 0;
+  border-top: 1px solid var(--hope-border);
+  margin: 12px 8px;
+}
+
+.hope-sidebar-footer {
+  padding: 12px 14px;
+  border-top: 1px solid var(--hope-border);
+  flex-shrink: 0;
+}
+
+.hope-avatar-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: var(--hope-primary-soft);
+  color: var(--hope-primary);
+  font-weight: 800;
+  font-size: 0.72rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+/* Mini Sidebar State (Desktop) */
+@media (min-width: 1024px) {
+  body.sidebar-mini .hope-sidebar {
+    width: var(--hope-sidebar-mini-width);
+  }
+  body.sidebar-mini .hope-logo-title,
+  body.sidebar-mini .hope-nav-text,
+  body.sidebar-mini .hope-nav-pill,
+  body.sidebar-mini .hope-sidebar-footer-meta,
+  body.sidebar-mini .hope-sidebar-section-label .label-full {
+    display: none;
+  }
+  body.sidebar-mini .hope-sidebar-section-label {
+    text-align: center;
+    padding: 8px 4px;
+  }
+  body.sidebar-mini .hope-sidebar-section-label::after {
+    content: "—";
+  }
+  body.sidebar-mini .hope-nav-link {
+    justify-content: center;
+    padding: 10px;
+  }
+  body.sidebar-mini .hope-sidebar-footer {
+    display: flex;
+    justify-content: center;
+  }
+  body.sidebar-mini .hope-main {
+    margin-left: var(--hope-sidebar-mini-width);
+  }
+}
+
+/* Mobile Sidebar Drawer */
+.hope-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(2px);
+  z-index: 35;
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .hope-sidebar {
+    transform: translateX(-100%);
+  }
+  body.sidebar-open .hope-sidebar {
+    transform: translateX(0);
+  }
+  body.sidebar-open .hope-sidebar-backdrop {
+    display: block;
+  }
+  .hope-sidebar-toggle {
+    display: none;
+  }
+  .hope-main {
+    margin-left: 0 !important;
+  }
+}
+
+/* ==========================================================================
+   Main Content & Top Navbar
+   ========================================================================== */
+.hope-main {
+  margin-left: var(--hope-sidebar-width);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hope-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: 68px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--hope-border);
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+html[data-bs-theme="dark"] .hope-navbar {
+  background: rgba(30, 34, 51, 0.94);
+}
+
+.hope-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 220px;
+  max-width: 340px;
+  flex: 1 1 220px;
+}
+
+.hope-search-box input {
+  width: 100%;
+  padding: 8px 12px 8px 36px;
+  border-radius: 10px;
+  border: 1px solid var(--hope-border);
+  background: var(--hope-surface-alt);
+  color: var(--hope-text);
+  font-size: 0.8rem;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.hope-search-box input:focus {
+  border-color: var(--hope-primary);
+  box-shadow: 0 0 0 3px var(--hope-primary-soft);
+}
+.hope-search-box .hope-search-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--hope-muted);
+  pointer-events: none;
+}
+
+/* Hope Primary Buttons */
+.hope-btn-primary {
+  background: var(--hope-primary);
+  color: #ffffff;
+  border: 1px solid var(--hope-primary);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+.hope-btn-primary:hover {
+  background: var(--hope-primary-hover);
+  box-shadow: 0 6px 14px -4px var(--hope-primary-ring);
+}
+.hope-btn-outline {
+  background: transparent;
+  color: var(--hope-primary);
+  border: 1px solid var(--hope-primary);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.hope-btn-outline:hover {
+  background: var(--hope-primary);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   Hope UI Curved Gradient Hero Banner
+   ========================================================================== */
+.hope-banner {
+  position: relative;
+  min-height: 196px;
+  padding: 28px 24px 76px;
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(125deg, var(--hope-banner-from) 0%, var(--hope-banner-mid) 52%, var(--hope-banner-to) 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 30px -12px var(--hope-primary-ring);
+}
+
+.hope-banner-waves {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.34;
+}
+
+.hope-banner-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* Floating Content Overlap */
+.hope-content-inner {
+  position: relative;
+  z-index: 10;
+  margin-top: -54px;
+  padding: 0 20px 28px;
+  flex: 1;
+}
+
+.hope-content-container {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* Hope UI Floating Pill Tab Bar */
+.hope-tab-card {
+  background: var(--hope-surface);
+  border: 1px solid var(--hope-border);
+  border-radius: 16px;
+  box-shadow: var(--hope-card-shadow);
+  padding: 10px 14px;
+}
 
 .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid var(--hope-border);
+  color: var(--hope-muted);
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
   transition: all 0.2s ease;
 }
 
+.tab-btn:hover {
+  border-color: var(--hope-primary);
+  color: var(--hope-primary);
+  background: var(--hope-primary-soft);
+}
+
+.tab-btn.active {
+  background-color: var(--hope-primary) !important;
+  color: #ffffff !important;
+  border-color: var(--hope-primary) !important;
+  box-shadow: 0 6px 14px -4px var(--hope-primary-ring);
+}
+
+/* Hope UI Footer */
+.hope-footer {
+  background: var(--hope-surface);
+  border-top: 1px solid var(--hope-border);
+  padding: 14px 24px;
+  font-size: 0.75rem;
+  color: var(--hope-muted);
+}
+
+/* ==========================================================================
+   Floating Hope UI Settings Gear Button & Offcanvas Drawer
+   ========================================================================== */
+.hope-setting-fab {
+  position: fixed;
+  right: 0;
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 38;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px 0 0 12px;
+  background: #f59e0b;
+  color: #ffffff;
+  border: none;
+  box-shadow: -4px 6px 20px rgba(245, 158, 11, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.hope-setting-fab:hover {
+  width: 48px;
+  background: #d97706;
+}
+
+@keyframes hopeSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.hope-spin-slow {
+  animation: hopeSpinSlow 7s linear infinite;
+}
+
+.hope-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 48;
+}
+
+.hope-settings-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 330px;
+  max-width: 92vw;
+  background: var(--hope-surface);
+  color: var(--hope-text);
+  border-left: 1px solid var(--hope-border);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.16);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.hope-settings-drawer.open {
+  transform: translateX(0);
+}
+
+.hope-option-btn {
+  border: 1px solid var(--hope-border);
+  background: var(--hope-surface-alt);
+  color: var(--hope-text);
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.18s ease;
+}
+.hope-option-btn:hover {
+  border-color: var(--hope-primary);
+}
+.hope-option-btn.active {
+  background: var(--hope-primary);
+  color: #ffffff;
+  border-color: var(--hope-primary);
+  box-shadow: 0 4px 12px -2px var(--hope-primary-ring);
+}
+
+/* Language Dropdown */
+.hope-dropdown {
+  position: relative;
+}
+.hope-dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 175px;
+  background: var(--hope-surface);
+  border: 1px solid var(--hope-border);
+  border-radius: 12px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+  padding: 6px;
+  z-index: 50;
+}
+
+/* Progress & Animations */
 .progress-bar-fill {
   transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -26,7 +628,146 @@
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-
 .animate-fade-in {
   animation: fadeIn 0.25s ease forwards;
+}
+
+/* ==========================================================================
+   Comprehensive Dark Mode Surface & Typography Overrides (Tailwind compat)
+   ========================================================================== */
+html[data-bs-theme="dark"] .bg-white,
+html[data-bs-theme="dark"] .bg-white\/95 {
+  background-color: var(--hope-surface) !important;
+}
+
+html[data-bs-theme="dark"] .bg-slate-50,
+html[data-bs-theme="dark"] .bg-slate-50\/70,
+html[data-bs-theme="dark"] .bg-slate-50\/50 {
+  background-color: var(--hope-surface-alt) !important;
+}
+
+html[data-bs-theme="dark"] .bg-slate-100 {
+  background-color: #2a314a !important;
+}
+
+html[data-bs-theme="dark"] .bg-gradient-to-r.from-emerald-50 {
+  background-image: linear-gradient(to right, #1b2d30, #1e2233, #192b33) !important;
+}
+
+html[data-bs-theme="dark"] .border-slate-200,
+html[data-bs-theme="dark"] .border-slate-200\/80,
+html[data-bs-theme="dark"] .border-slate-100,
+html[data-bs-theme="dark"] .border-slate-300,
+html[data-bs-theme="dark"] .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html[data-bs-theme="dark"] .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--hope-border) !important;
+}
+
+html[data-bs-theme="dark"] .border-emerald-200,
+html[data-bs-theme="dark"] .border-emerald-200\/80,
+html[data-bs-theme="dark"] .border-emerald-100 {
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html[data-bs-theme="dark"] .text-slate-900,
+html[data-bs-theme="dark"] .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html[data-bs-theme="dark"] .text-slate-700,
+html[data-bs-theme="dark"] .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html[data-bs-theme="dark"] .text-slate-500,
+html[data-bs-theme="dark"] .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html[data-bs-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-bs-theme="dark"] select,
+html[data-bs-theme="dark"] textarea {
+  background-color: #161a29 !important;
+  color: #f1f5f9 !important;
+  border-color: #363f5d !important;
+}
+
+html[data-bs-theme="dark"] .hover\:bg-slate-50:hover,
+html[data-bs-theme="dark"] .hover\:bg-white:hover {
+  background-color: #2a314a !important;
+}
+
+html[data-bs-theme="dark"] .bg-emerald-50,
+html[data-bs-theme="dark"] .bg-emerald-50\/70 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+html[data-bs-theme="dark"] .bg-blue-50,
+html[data-bs-theme="dark"] .bg-blue-50\/70 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+html[data-bs-theme="dark"] .bg-violet-50,
+html[data-bs-theme="dark"] .bg-violet-50\/70,
+html[data-bs-theme="dark"] .bg-indigo-50,
+html[data-bs-theme="dark"] .bg-indigo-50\/70 {
+  background-color: rgba(139, 92, 246, 0.15) !important;
+}
+html[data-bs-theme="dark"] .bg-amber-50,
+html[data-bs-theme="dark"] .bg-amber-50\/70 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+html[data-bs-theme="dark"] .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+
+html[data-bs-theme="dark"] .text-emerald-800,
+html[data-bs-theme="dark"] .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+html[data-bs-theme="dark"] .text-blue-800,
+html[data-bs-theme="dark"] .text-blue-700 {
+  color: #93c5fd !important;
+}
+html[data-bs-theme="dark"] .text-indigo-800,
+html[data-bs-theme="dark"] .text-violet-700 {
+  color: #c4b5fd !important;
+}
+html[data-bs-theme="dark"] .text-amber-800,
+html[data-bs-theme="dark"] .text-amber-700 {
+  color: #fcd34d !important;
+}
+html[data-bs-theme="dark"] .text-rose-700,
+html[data-bs-theme="dark"] .text-rose-600 {
+  color: #fda4af !important;
+}
+html[data-bs-theme="dark"] .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+}
+html[data-bs-theme="dark"] .bg-indigo-100 {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+}
+html[data-bs-theme="dark"] .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.22) !important;
+}
+html[data-bs-theme="dark"] .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+}
+html[data-bs-theme="dark"] .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.22) !important;
+}
+
+html[data-bs-theme="dark"] #aiCopilotDrawer {
+  background-color: #151824 !important;
+  border-color: var(--hope-border) !important;
+}
+
+/* Keep Banner White Text Crisp Even in Dark Mode */
+.hope-banner .text-white,
+.hope-banner h1,
+.hope-banner p {
+  color: #ffffff !important;
+}
+.hope-banner #storageBadge {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  color: #1e293b !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
 }

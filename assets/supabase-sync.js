@@ -19,7 +19,7 @@
     if (!el) return;
     el.textContent = message;
     el.className =
-      'text-[10px] font-semibold mt-1 ' +
+      'text-[11px] font-semibold ' +
       (kind === 'good' ? 'text-emerald-700' : kind === 'bad' ? 'text-rose-600' : 'text-slate-500');
   }
 
