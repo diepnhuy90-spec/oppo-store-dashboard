@@ -974,3 +974,211 @@ html[data-bs-theme="dark"] #aiCopilotDrawer {
   color: #1e293b !important;
   border-color: rgba(255, 255, 255, 0.4) !important;
 }
+
+/* ==========================================================================
+   HOPE UI CHRISTMAS 2026 SEASONAL THEME (html[data-hope-season="christmas"])
+   ========================================================================== */
+.hope-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+html[data-hope-season="christmas"] .hope-snow-canvas {
+  opacity: 1;
+}
+
+.hope-xmas-only,
+.hope-xmas-decor {
+  display: none !important;
+}
+
+html[data-hope-season="christmas"] .hope-xmas-only {
+  display: inline-flex !important;
+}
+
+html[data-hope-season="christmas"] .hope-xmas-decor {
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+/* Navbar Holiday Pill */
+.hope-season-pill {
+  background: #ffffff;
+  color: #475569;
+  border-color: #cbd5e1;
+  cursor: pointer;
+}
+.hope-season-pill:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+.hope-season-pill.active {
+  background: linear-gradient(135deg, #ecfdf5 0%, #fff1f2 100%);
+  color: #065f46;
+  border-color: rgba(16, 185, 129, 0.45);
+  box-shadow: 0 3px 10px -2px rgba(6, 95, 70, 0.16);
+}
+.hope-season-pill.active svg {
+  color: #dc2626;
+}
+html[data-bs-theme="dark"] .hope-season-pill {
+  background: #1e2233;
+  color: #cbd5e1;
+  border-color: #363f5d;
+}
+html[data-bs-theme="dark"] .hope-season-pill.active {
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.55) 0%, rgba(127, 29, 29, 0.45) 100%);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.45);
+}
+html[data-bs-theme="dark"] .hope-season-pill.active svg {
+  color: #fbbf24;
+}
+
+/* Seasonal Palette Tuning (keeps custom palettes functional if user chooses one) */
+html[data-hope-season="christmas"][data-hope-color="theme-color-default"] {
+  --hope-primary: #059669;
+  --hope-primary-hover: #047857;
+  --hope-primary-soft: rgba(5, 150, 105, 0.12);
+  --hope-primary-ring: rgba(5, 150, 105, 0.28);
+  --hope-banner-from: #064e3b;
+  --hope-banner-mid: #0f766e;
+  --hope-banner-to: #9f1239;
+}
+
+html[data-hope-season="christmas"] {
+  --hope-bg: #f3f7f5;
+  --hope-border: #dce7e2;
+  --hope-card-shadow: 0 10px 30px rgba(6, 78, 59, 0.06);
+}
+
+html[data-hope-season="christmas"][data-bs-theme="dark"] {
+  --hope-bg: #0f1722;
+  --hope-surface: #182232;
+  --hope-surface-alt: #1f2c40;
+  --hope-border: #28374d;
+  --hope-card-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+}
+
+/* Festive Banner & Twinkling String Lights */
+html[data-hope-season="christmas"] .hope-banner {
+  background: linear-gradient(125deg, var(--hope-banner-from) 0%, var(--hope-banner-mid) 48%, var(--hope-banner-to) 100%);
+  box-shadow: 0 14px 34px -12px rgba(159, 18, 57, 0.35);
+}
+
+html[data-hope-season="christmas"][data-bs-theme="dark"][data-hope-color="theme-color-default"] .hope-banner {
+  background: linear-gradient(125deg, #052e25 0%, #064e3b 45%, #7f1d1d 100%);
+}
+
+.hope-xmas-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  padding: 0 18px;
+  border-top: 2px solid rgba(254, 240, 138, 0.24);
+}
+
+.hope-xmas-bulb {
+  position: relative;
+  width: 8px;
+  height: 11px;
+  margin-top: 2px;
+  border-radius: 50% 50% 55% 55%;
+  animation: hopeXmasTwinkle 2.6s ease-in-out infinite;
+}
+.hope-xmas-bulb::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 2px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.hope-xmas-bulb.bulb-red {
+  background: #fda4af;
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.9);
+  animation-delay: 0s;
+}
+.hope-xmas-bulb.bulb-gold {
+  background: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.9);
+  animation-delay: 0.65s;
+}
+.hope-xmas-bulb.bulb-green {
+  background: #6ee7b7;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+  animation-delay: 1.3s;
+}
+.hope-xmas-bulb.bulb-ice {
+  background: #bae6fd;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+  animation-delay: 1.95s;
+}
+
+.hope-xmas-skyline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes hopeXmasTwinkle {
+  0%, 100% {
+    opacity: 0.55;
+    transform: translateY(0) scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.08);
+  }
+}
+
+/* Festive Brand Emblem Halo */
+html[data-hope-season="christmas"] .hope-brand-ring {
+  background: conic-gradient(from 0deg, #dc2626, #f59e0b, #10b981, #38bdf8, #dc2626);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
+}
+
+/* Subtle Frosted Card & Pill Polish */
+html[data-hope-season="christmas"] .hope-tab-card {
+  border-color: rgba(16, 185, 129, 0.18);
+  box-shadow: var(--hope-card-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html[data-hope-season="christmas"][data-bs-theme="dark"] .hope-tab-card {
+  border-color: rgba(52, 211, 153, 0.22);
+  box-shadow: var(--hope-card-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html[data-hope-season="christmas"] .hope-sidebar-link.active {
+  box-shadow: 0 8px 18px -6px rgba(5, 150, 105, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hope-xmas-bulb,
+  html[data-hope-season="christmas"] .hope-brand-ring,
+  html[data-hope-season="christmas"] .hope-brand-emblem,
+  html[data-hope-season="christmas"] .hope-brand-core::after {
+    animation: none !important;
+  }
+  .hope-snow-canvas {
+    display: none !important;
+  }
+}

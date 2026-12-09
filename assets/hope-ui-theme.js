@@ -11,7 +11,8 @@
   const DEFAULT_PREFS = {
     mode: 'light', // 'light' | 'dark' | 'auto'
     palette: 'theme-color-default',
-    sidebar: 'expanded' // 'expanded' | 'mini'
+    sidebar: 'expanded', // 'expanded' | 'mini'
+    season: 'christmas' // 'christmas' | 'none'
   };
 
   const I18N = {
@@ -67,6 +68,11 @@
       settings_sidebar: 'Kiểu thanh bên (Sidebar)',
       sidebar_expanded: 'Mở rộng',
       sidebar_mini: 'Thu gọn',
+      season_btn_label: 'Noel',
+      xmas_badge: 'Giáng Sinh 2026 • Merry Christmas',
+      settings_season: 'Chủ đề mùa lễ hội',
+      season_christmas: 'Giáng Sinh',
+      season_none: 'Tiêu chuẩn',
       btn_reset_theme: 'Khôi phục giao diện mặc định'
     },
     en: {
@@ -121,6 +127,11 @@
       settings_sidebar: 'Sidebar Style',
       sidebar_expanded: 'Expanded',
       sidebar_mini: 'Mini',
+      season_btn_label: 'Xmas',
+      xmas_badge: 'Christmas 2026 • Merry Christmas',
+      settings_season: 'Seasonal Theme',
+      season_christmas: 'Christmas',
+      season_none: 'Standard',
       btn_reset_theme: 'Reset Default Theme'
     },
     zh: {
@@ -175,12 +186,20 @@
       settings_sidebar: '侧边栏样式',
       sidebar_expanded: '展开',
       sidebar_mini: '收起',
+      season_btn_label: '圣诞',
+      xmas_badge: '2026 圣诞季 • Merry Christmas',
+      settings_season: '节日主题',
+      season_christmas: '圣诞主题',
+      season_none: '标准模式',
       btn_reset_theme: '恢复默认界面'
     }
   };
 
   let prefs = { ...DEFAULT_PREFS };
   let mediaQuery = null;
+  let snowRafId = null;
+  let snowFlakes = [];
+  let snowInitialized = false;
 
   function loadPrefs() {
     try {
@@ -192,7 +211,8 @@
           palette: /^theme-color-(default|green|purple|cyan|pink)$/.test(parsed.palette)
             ? parsed.palette
             : 'theme-color-default',
-          sidebar: parsed.sidebar === 'mini' ? 'mini' : 'expanded'
+          sidebar: parsed.sidebar === 'mini' ? 'mini' : 'expanded',
+          season: ['christmas', 'none'].includes(parsed.season) ? parsed.season : 'christmas'
         };
       }
     } catch (e) { /* ignore */ }
@@ -213,11 +233,112 @@
     return 'light';
   }
 
+  function stopSnowEffect() {
+    if (snowRafId !== null) {
+      cancelAnimationFrame(snowRafId);
+      snowRafId = null;
+    }
+    const canvas = document.getElementById('hopeSnowCanvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  function createFlake(width, height, spawnAtTop) {
+    return {
+      x: Math.random() * width,
+      y: spawnAtTop ? -12 - Math.random() * 40 : Math.random() * height,
+      r: 1.5 + Math.random() * 2.6,
+      vy: 0.45 + Math.random() * 0.85,
+      phase: Math.random() * Math.PI * 2,
+      driftAmp: 0.25 + Math.random() * 0.45,
+      alpha: 0.48 + Math.random() * 0.42
+    };
+  }
+
+  function syncSnowEffect() {
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefs.season !== 'christmas' || document.hidden || reduced) {
+      stopSnowEffect();
+      return;
+    }
+    const canvas = document.getElementById('hopeSnowCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      const w = window.innerWidth || 1280;
+      const h = window.innerHeight || 800;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const targetCount = w < 768 ? 22 : 36;
+      if (!snowFlakes.length || Math.abs(snowFlakes.length - targetCount) > 6) {
+        snowFlakes = Array.from({ length: targetCount }, () => createFlake(w, h, false));
+      }
+    };
+
+    if (!snowInitialized) {
+      snowInitialized = true;
+      window.addEventListener('resize', () => {
+        if (prefs.season === 'christmas') resize();
+      });
+      document.addEventListener('visibilitychange', syncSnowEffect);
+    }
+    resize();
+
+    if (snowRafId !== null) return;
+    const renderFrame = () => {
+      if (prefs.season !== 'christmas' || document.hidden) {
+        stopSnowEffect();
+        return;
+      }
+      const w = window.innerWidth || 1280;
+      const h = window.innerHeight || 800;
+      const isDark = resolveEffectiveTheme(prefs.mode) === 'dark';
+      ctx.clearRect(0, 0, w, h);
+
+      for (let i = 0; i < snowFlakes.length; i += 1) {
+        const f = snowFlakes[i];
+        f.phase += 0.018;
+        f.y += f.vy;
+        f.x += Math.sin(f.phase) * f.driftAmp;
+        if (f.y > h + 14) {
+          snowFlakes[i] = createFlake(w, h, true);
+          continue;
+        }
+        if (f.x < -12) f.x = w + 10;
+        if (f.x > w + 12) f.x = -10;
+
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = isDark
+          ? `rgba(224, 242, 254, ${f.alpha.toFixed(2)})`
+          : `rgba(186, 230, 253, ${(f.alpha * 0.9).toFixed(2)})`;
+        ctx.fill();
+
+        if (f.r > 2.1) {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r * 0.52, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.12).toFixed(2)})`;
+          ctx.fill();
+        }
+      }
+      snowRafId = requestAnimationFrame(renderFrame);
+    };
+    snowRafId = requestAnimationFrame(renderFrame);
+  }
+
   function applyTheme(refreshCharts = false) {
     const effective = resolveEffectiveTheme(prefs.mode);
+    const isChristmas = prefs.season === 'christmas';
     const html = document.documentElement;
     html.setAttribute('data-bs-theme', effective);
     html.setAttribute('data-hope-color', prefs.palette);
+    html.setAttribute('data-hope-season', prefs.season);
 
     document.body.classList.toggle('sidebar-mini', prefs.sidebar === 'mini');
 
@@ -231,6 +352,15 @@
     document.querySelectorAll('[data-hope-sidebar]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-hope-sidebar') === prefs.sidebar);
     });
+    document.querySelectorAll('[data-hope-season]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-hope-season') === prefs.season);
+    });
+
+    const seasonQuickBtn = document.getElementById('hopeSeasonToggleBtn');
+    if (seasonQuickBtn) {
+      seasonQuickBtn.classList.toggle('active', isChristmas);
+      seasonQuickBtn.setAttribute('aria-pressed', String(isChristmas));
+    }
 
     // Sync Quick Theme Toggle icon in top navbar (replace <i> cleanly so Lucide re-renders SVG)
     const quickBtn = document.getElementById('hopeThemeQuickToggle');
@@ -250,6 +380,7 @@
     if (refreshCharts && typeof window.refreshDashboardCharts === 'function') {
       window.refreshDashboardCharts();
     }
+    syncSnowEffect();
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -391,6 +522,19 @@
       });
     });
 
+    // Quick Festive Season Toggle (Giáng Sinh / Tiêu chuẩn)
+    document.getElementById('hopeSeasonToggleBtn')?.addEventListener('click', () => {
+      prefs.season = prefs.season === 'christmas' ? 'none' : 'christmas';
+      savePrefs();
+      applyTheme(true);
+      window.showToast?.(
+        prefs.season === 'christmas'
+          ? 'Đã bật giao diện mùa Giáng Sinh 2026.'
+          : 'Đã chuyển về giao diện tiêu chuẩn.',
+        'info'
+      );
+    });
+
     // Quick Light/Dark Toggle in Top Navbar
     document.getElementById('hopeThemeQuickToggle')?.addEventListener('click', () => {
       const eff = resolveEffectiveTheme(prefs.mode);
@@ -405,6 +549,15 @@
     document.getElementById('hopeSettingsBackdrop')?.addEventListener('click', closeSettingsDrawer);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeSettingsDrawer();
+    });
+
+    document.querySelectorAll('[data-hope-season]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextSeason = btn.getAttribute('data-hope-season') === 'none' ? 'none' : 'christmas';
+        prefs.season = nextSeason;
+        savePrefs();
+        applyTheme(true);
+      });
     });
 
     document.querySelectorAll('[data-hope-mode]').forEach((btn) => {
@@ -442,8 +595,15 @@
     setOppoLanguage('vi');
   }
 
+  function setSeason(nextSeason) {
+    prefs.season = nextSeason === 'none' ? 'none' : 'christmas';
+    savePrefs();
+    applyTheme(true);
+  }
+
   window.HopeUI = {
     applyTheme,
+    setSeason,
     activateTab,
     setOppoLanguage,
     openSettingsDrawer,
