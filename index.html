@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261209-4" />
+  <link rel="stylesheet" href="assets/style.css?v=20261209-5" />
   <script>
     tailwind.config = {
       theme: {
@@ -392,7 +392,7 @@
                TAB 1: OVERVIEW
                =============================================================== -->
           <section id="tab-overview" class="tab-content space-y-6">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="heroKpiCards"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" id="heroKpiCards"></div>
 
             <!-- 4 Dynamic Daily Trend Sparklines -->
             <div id="sparklineTrendRow" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -488,6 +488,23 @@
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="categoryProgressGrid"></div>
             </div>
+
+            <!-- Inventory Summary & Strategy Panel (Promoted near top of Overview tab) -->
+            <section id="overviewInventorySection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-bold text-slate-900" data-i18n="card_inventory">Chiến Lược Bán Hàng &amp; Quản Trị Tồn Kho</h3>
+                    <span id="overviewInvQuickBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700">Dữ liệu tự quản lý</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">Đối chiếu tồn hiện tại, IMEI lưu kho trên 60 ngày và doanh số bán ra.</p>
+                </div>
+                <button id="overviewGoInventoryUploadBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition shrink-0">
+                  <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Nạp / Cập nhật tồn kho
+                </button>
+              </div>
+              <div id="mgInventoryPanel"></div>
+            </section>
 
             <!-- MoM Same-Period Comparison (Số lượng & Doanh thu so với cùng thời điểm tháng trước) -->
             <section id="momComparisonSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
@@ -651,17 +668,6 @@
                 </div>
               </div>
               <div id="mgOverviewInsights" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
-            </section>
-
-            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
-                <div>
-                  <h3 class="text-base font-bold text-slate-900" data-i18n="card_inventory">Chiến Lược Bán Hàng &amp; Quản Trị Tồn Kho</h3>
-                  <p class="text-xs text-slate-500 mt-1">Đối chiếu tồn hiện tại, IMEI lưu kho trên 60 ngày và doanh số bán ra.</p>
-                </div>
-                <span class="text-xs rounded-full bg-amber-50 text-amber-700 px-3 py-1 font-semibold">Dữ liệu tự quản lý</span>
-              </div>
-              <div id="mgInventoryPanel"></div>
             </section>
 
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -895,9 +901,10 @@
 
             <!-- Row 2: Inventory Upload & Rule.csv Editor -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <div id="invUploadCard" class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
                 <h3 class="font-bold">Quản Lý Tồn Kho Trực Tiếp</h3>
-                <p class="text-xs text-slate-500">Nạp trực tiếp file CSV/Excel tồn kho từ máy của bạn (lưu trong trình duyệt) mà không phụ thuộc repository khác.</p>
+                <p class="text-xs text-slate-500">Nạp trực tiếp file CSV/Excel tồn kho từ máy của bạn (lưu trong trình duyệt &amp; đồng bộ Cloud).</p>
+                <div id="mgInvUploadSummary" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-medium text-slate-600">Chưa nạp file tồn kho.</div>
                 <div class="space-y-3">
                   <label class="block rounded-xl border border-dashed border-slate-300 p-3 cursor-pointer hover:bg-slate-50">
                     <span class="block text-xs font-semibold text-slate-700">1. File Tồn kho Center (.csv / .xlsx)</span>
@@ -1412,19 +1419,19 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261209-4"></script>
-  <script src="data/default-data.js?v=20261209-4"></script>
-  <script src="data/promotions-t12.js?v=20261209-4"></script>
-  <script src="data/promotions-phone-t12.js?v=20261209-4"></script>
-  <script src="assets/store.js?v=20261209-4"></script>
-  <script src="assets/rule-engine.js?v=20261209-4"></script>
-  <script src="assets/admin-lock.js?v=20261209-4"></script>
-  <script src="assets/supabase-auth.js?v=20261209-4"></script>
-  <script src="assets/supabase-sync.js?v=20261209-4"></script>
-  <script src="assets/app.js?v=20261209-4"></script>
-  <script src="assets/gemini-copilot.js?v=20261209-4"></script>
-  <script src="assets/phone-promotions.js?v=20261209-4"></script>
-  <script src="assets/promotions.js?v=20261209-4"></script>
-  <script src="assets/hope-ui-theme.js?v=20261209-4"></script>
+  <script src="assets/config.js?v=20261209-5"></script>
+  <script src="data/default-data.js?v=20261209-5"></script>
+  <script src="data/promotions-t12.js?v=20261209-5"></script>
+  <script src="data/promotions-phone-t12.js?v=20261209-5"></script>
+  <script src="assets/store.js?v=20261209-5"></script>
+  <script src="assets/rule-engine.js?v=20261209-5"></script>
+  <script src="assets/admin-lock.js?v=20261209-5"></script>
+  <script src="assets/supabase-auth.js?v=20261209-5"></script>
+  <script src="assets/supabase-sync.js?v=20261209-5"></script>
+  <script src="assets/app.js?v=20261209-5"></script>
+  <script src="assets/gemini-copilot.js?v=20261209-5"></script>
+  <script src="assets/phone-promotions.js?v=20261209-5"></script>
+  <script src="assets/promotions.js?v=20261209-5"></script>
+  <script src="assets/hope-ui-theme.js?v=20261209-5"></script>
 </body>
 </html>
