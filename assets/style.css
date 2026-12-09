@@ -266,18 +266,23 @@ body.sidebar-mini .hope-sidebar-toggle svg {
 }
 
 .hope-avatar-circle {
-  width: 38px;
-  height: 38px;
-  border-radius: 9999px;
+  min-width: 40px;
+  max-width: 86px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
   background: var(--hope-primary-soft);
   color: var(--hope-primary);
   font-weight: 800;
-  font-size: 0.72rem;
-  display: flex;
+  font-size: 0.68rem;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Mini Sidebar State (Desktop) */
@@ -306,6 +311,11 @@ body.sidebar-mini .hope-sidebar-toggle svg {
   body.sidebar-mini .hope-sidebar-footer {
     display: flex;
     justify-content: center;
+  }
+  body.sidebar-mini .hope-avatar-circle {
+    max-width: 54px;
+    padding: 0 4px;
+    font-size: 0.6rem;
   }
   body.sidebar-mini .hope-main {
     margin-left: var(--hope-sidebar-mini-width);
