@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-bs-theme="light" data-hope-color="theme-color-default">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OPPO Experience & Service Store Bạc Liêu — Sales & Inventory Dashboard</title>
+  <title>OPPO Experience &amp; Service Store Bạc Liêu — Hope UI Dashboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -23,804 +23,1141 @@
     };
   </script>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+<body class="hope-body font-sans antialiased selection:bg-blue-100 selection:text-blue-900">
 
-  <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between py-3.5 gap-3.5">
-        <!-- Brand & Shop Title -->
-        <div class="flex items-center gap-3 min-w-0">
-          <div id="brandBadgeText" class="min-w-11 h-11 px-2.5 shrink-0 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-800 flex items-center justify-center text-white font-extrabold text-xs tracking-wide shadow-md shadow-emerald-900/15 ring-1 ring-emerald-500/20">
-            VN001002
-          </div>
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 id="shopTitle" class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
-                OPPO Experience & Service Store Bạc Liêu
-              </h1>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-100">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Self-Managed
-              </span>
-            </div>
-            <p id="shopSubtitle" class="text-[11px] text-slate-500">Sales, KPI & Inventory Management Dashboard</p>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-500 mt-0.5">
-              <span class="inline-flex items-center gap-1.5 min-w-0">
-                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 shrink-0 text-emerald-600"></i>
-                <span id="currentFileName" class="truncate">Chưa có dữ liệu upload</span>
-              </span>
-              <span class="hidden sm:inline text-slate-300">|</span>
-              <span class="inline-flex items-center gap-1.5">
-                <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-400"></i>
-                <span id="lastUpdatedText">Khởi tạo mới</span>
-              </span>
-            </div>
-          </div>
-        </div>
+  <!-- Hidden Shared Sales Upload Inputs (triggered by Sidebar & Top Navbar buttons) -->
+  <input id="mgCenterFile" type="file" accept=".xlsx,.xls" class="hidden" />
+  <input id="mgGcsmFile" type="file" accept=".xlsx,.xls" class="hidden" />
 
-        <!-- Upload & Control Bar -->
-        <div class="flex flex-wrap items-stretch gap-2 xl:justify-end">
-          <div class="min-w-[175px] flex-1 sm:flex-none rounded-xl border border-violet-100 bg-violet-50/70 px-3 py-2 hover:border-violet-200 transition">
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-700">
-                <i data-lucide="layers" class="w-3.5 h-3.5"></i> GCSM SO
-              </span>
-              <span id="mgGcsmStatus" class="text-[10px] text-slate-500 max-w-24 truncate">0 dòng</span>
-            </div>
-            <label for="mgGcsmFile" class="cursor-pointer inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-white border border-violet-200 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-600 hover:text-white transition shadow-sm">
-              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
-              <span>Upload GCSM</span>
-              <input id="mgGcsmFile" type="file" accept=".xlsx,.xls" class="hidden" />
-            </label>
-          </div>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="hopeSidebarBackdrop" class="hope-sidebar-backdrop" aria-hidden="true"></div>
 
-          <div class="min-w-[175px] flex-1 sm:flex-none rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 hover:border-blue-200 transition">
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-blue-700">
-                <i data-lucide="store" class="w-3.5 h-3.5"></i> Center SO
-              </span>
-              <span id="mgCenterStatus" class="text-[10px] text-slate-500 max-w-24 truncate">0 dòng</span>
-            </div>
-            <label for="mgCenterFile" class="cursor-pointer inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-white border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition shadow-sm">
-              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
-              <span>Upload Center</span>
-              <input id="mgCenterFile" type="file" accept=".xlsx,.xls" class="hidden" />
-            </label>
-          </div>
-
-          <div class="flex flex-col justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 min-w-[155px]">
-            <div class="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Trạng thái đồng bộ</div>
-            <div id="syncStatusText" class="text-[10px] font-semibold text-slate-500 mt-1">Chế độ cục bộ (LocalStorage)</div>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <div id="authAccountSlot" class="inline-flex items-center"></div>
-            <button id="adminLockToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-600 border border-slate-200 text-xs font-semibold hover:bg-slate-50 transition">
-              <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Mở tự do</span>
-            </button>
-            <button id="loadDemoBtn" type="button" title="Nạp dữ liệu Demo kiểm thử" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition">
-              <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Demo</span>
-            </button>
-            <button id="resetStorageBtn" type="button" title="Xóa dữ liệu về trạng thái trống ban đầu" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Reset</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Navigation Tabs -->
-      <nav class="flex space-x-1 overflow-x-auto pt-1 pb-0 border-t border-slate-100" aria-label="Tabs">
-        <button data-tab="overview" class="tab-btn active px-4 py-2.5 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 whitespace-nowrap flex items-center gap-1.5">
-          <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Tổng quan điều hành
-        </button>
-        <button data-tab="sales" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-1.5">
-          <i data-lucide="trending-up" class="w-4 h-4"></i> Phân tích bán hàng
-        </button>
-        <button data-tab="transactions" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-1.5">
-          <i data-lucide="table" class="w-4 h-4"></i> Đối soát đơn hàng
-        </button>
-        <button data-tab="promotions" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-1.5">
-          <i data-lucide="tags" class="w-4 h-4"></i> Tiện ích khuyến mãi
-        </button>
-        <button data-tab="management" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-1.5">
-          <i data-lucide="sliders" class="w-4 h-4"></i> Quản lý dữ liệu & Cài đặt
-        </button>
-      </nav>
-    </div>
-  </header>
-
-  <!-- Toast Notification -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
-
-  <!-- Main Content -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-
-    <!-- Supabase Auth Protected-Route Gate (Login / Pending Role / Admin-Only Guard) -->
-    <section id="authGateView" class="hidden"></section>
-
-    <!-- Protected Dashboard Shell -->
-    <div id="dashboardMainShell" class="space-y-6">
-
-    <!-- Optimistic Concurrency Conflict Banner (chống ghi đè đồng thời) -->
-    <div id="syncConflictBanner" class="hidden"></div>
-
-    <!-- Per-Account Workspace & Personal Target Bar (hiển thị khi đăng nhập Supabase) -->
-    <section id="workspaceBar" class="hidden bg-gradient-to-r from-emerald-50 via-white to-teal-50 rounded-xl border border-emerald-200/80 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div class="flex flex-wrap items-center gap-3">
-        <label class="inline-flex items-center gap-2 font-semibold text-slate-700">
-          <i data-lucide="folder-lock" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-          <span>Không gian dữ liệu:</span>
-          <select id="workspaceSelect" class="border border-emerald-200 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"></select>
-        </label>
-        <label class="inline-flex items-center gap-2 font-semibold text-slate-700">
-          <i data-lucide="target" class="w-4 h-4 text-teal-600 shrink-0"></i>
-          <span>Target đang áp dụng:</span>
-          <select id="targetModeSelect" class="border border-slate-200 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800">
-            <option value="personal">Target riêng của tài khoản</option>
-            <option value="shared">Target chung cửa hàng</option>
-          </select>
-        </label>
-      </div>
-      <div class="flex items-center gap-2">
-        <span id="workspaceAccessBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Đang ghi độc lập
-        </span>
-      </div>
-    </section>
-
-    <!-- Storage Status Bar -->
-    <div class="bg-white rounded-xl border border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 shadow-sm">
-      <div class="flex items-center gap-2">
-        <span id="storageBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-          <i data-lucide="database" class="w-3.5 h-3.5"></i> Khởi tạo
-        </span>
-        <span>Upload riêng Center SO và GCSM SO; tùy chỉnh Target, Rule.csv, Tồn kho & Supabase trong tab Quản lý dữ liệu.</span>
-      </div>
-      <div class="font-medium text-slate-500" id="recordCountSummary">0 giao dịch GCSM SO • 0 đơn Center SO</div>
+  <!-- =======================================================================
+       HOPE UI LEFT SIDEBAR
+       ======================================================================= -->
+  <aside id="hopeSidebar" class="hope-sidebar" aria-label="Điều hướng chính">
+    <div class="hope-sidebar-header">
+      <a href="#overview" class="hope-logo-link" data-sidebar-home="true">
+        <svg class="hope-logo-svg" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="-0.757324" y="19.2427" width="28" height="4" rx="2" transform="rotate(-45 -0.757324 19.2427)" fill="currentColor"/>
+          <rect x="7.72803" y="27.728" width="28" height="4" rx="2" transform="rotate(-45 7.72803 27.728)" fill="currentColor"/>
+          <rect x="10.5366" y="16.3945" width="16" height="4" rx="2" transform="rotate(45 10.5366 16.3945)" fill="currentColor"/>
+          <rect x="10.5562" y="-0.556152" width="28" height="4" rx="2" transform="rotate(45 10.5562 -0.556152)" fill="currentColor"/>
+        </svg>
+        <span class="hope-logo-title">OPPO Service</span>
+      </a>
+      <button id="hopeSidebarToggle" type="button" class="hope-sidebar-toggle" title="Thu gọn / Mở rộng Sidebar" aria-label="Thu gọn Sidebar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H5"></path>
+          <path d="M12 19l-7-7 7-7"></path>
+        </svg>
+      </button>
     </div>
 
-    <!-- Global Filters -->
-    <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-end gap-3">
-      <div>
-        <label class="block text-xs font-semibold mb-1" for="dashFrom">Từ ngày</label>
-        <input id="dashFrom" type="date" class="border rounded-lg px-3 py-2 text-sm">
-      </div>
-      <div>
-        <label class="block text-xs font-semibold mb-1" for="dashTo">Đến ngày</label>
-        <input id="dashTo" type="date" class="border rounded-lg px-3 py-2 text-sm">
-      </div>
-      <div>
-        <label class="block text-xs font-semibold mb-1" for="dashStaff">Nhân viên</label>
-        <select id="dashStaff" class="border rounded-lg px-3 py-2 text-sm">
-          <option value="ALL">Tất cả nhân viên</option>
-        </select>
-      </div>
-      <button id="dashClearFilters" type="button" class="border rounded-lg px-3 py-2 text-sm hover:bg-slate-50">Xóa bộ lọc</button>
-      <p class="text-xs text-slate-500">Khoảng ngày áp dụng toàn trang; lọc nhân viên áp dụng cho các bảng phân tích chi tiết (giữ nguyên KPI tổng cửa hàng).</p>
-    </section>
+    <div class="hope-sidebar-body">
+      <div class="hope-sidebar-section-label"><span class="label-full">OPPO Bạc Liêu</span></div>
+      <ul class="hope-nav-list" id="hopeSidebarMenu">
+        <li>
+          <a href="#overview" data-sidebar-tab="overview" class="hope-nav-link active">
+            <span class="hope-nav-icon"><i data-lucide="layout-dashboard" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_overview">Tổng quan điều hành</span>
+          </a>
+        </li>
+        <li>
+          <a href="#sales" data-sidebar-tab="sales" class="hope-nav-link">
+            <span class="hope-nav-icon"><i data-lucide="bar-chart-3" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_sales">Phân tích bán hàng</span>
+          </a>
+        </li>
+        <li>
+          <a href="#transactions" data-sidebar-tab="transactions" class="hope-nav-link">
+            <span class="hope-nav-icon"><i data-lucide="file-check" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_transactions">Đối soát đơn hàng</span>
+          </a>
+        </li>
+        <li>
+          <a href="#promotions" data-sidebar-tab="promotions" class="hope-nav-link">
+            <span class="hope-nav-icon"><i data-lucide="tags" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_promotions">Tiện ích khuyến mãi</span>
+          </a>
+        </li>
+        <li>
+          <a href="#management" data-sidebar-tab="management" class="hope-nav-link">
+            <span class="hope-nav-icon"><i data-lucide="sliders" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_management">Quản lý dữ liệu</span>
+          </a>
+        </li>
+        <li>
+          <a href="#guide" data-sidebar-tab="guide" class="hope-nav-link">
+            <span class="hope-nav-icon"><i data-lucide="book-open" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_guide">Hướng dẫn sử dụng</span>
+          </a>
+        </li>
+      </ul>
 
-    <!-- TAB 1: OVERVIEW -->
-    <section id="tab-overview" class="tab-content space-y-6">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="heroKpiCards"></div>
+      <hr class="hope-nav-divider" />
 
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">Tiến Độ Hoàn Thành Điểm Theo Nhóm Hàng</h2>
-            <p class="text-xs text-slate-500">So sánh Điểm thực tế đạt được so với Target tháng từng danh mục</p>
-          </div>
-          <div class="flex items-center gap-3 text-xs">
-            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Đạt Target (≥100%)</span>
-            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Cận đích (80-99%)</span>
-            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Cần đẩy mạnh (&lt;80%)</span>
+      <div class="hope-sidebar-section-label"><span class="label-full" data-i18n="nav_quick_actions">Thao tác nhanh</span></div>
+      <ul class="hope-nav-list">
+        <li>
+          <label for="mgCenterFile" class="hope-nav-link" title="Tải lên file Excel Center SO">
+            <span class="hope-nav-icon text-blue-600"><i data-lucide="store" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="nav_upload_center">Tải lên Center SO</span>
+            <span id="mgCenterStatus" class="hope-nav-pill text-[10px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold max-w-[74px] truncate">0 dòng</span>
+          </label>
+        </li>
+        <li>
+          <label for="mgGcsmFile" class="hope-nav-link" title="Tải lên file Excel GCSM SO">
+            <span class="hope-nav-icon text-violet-600"><i data-lucide="layers" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="nav_upload_gcsm">Tải lên GCSM SO</span>
+            <span id="mgGcsmStatus" class="hope-nav-pill text-[10px] px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700 font-semibold max-w-[74px] truncate">0 dòng</span>
+          </label>
+        </li>
+        <li>
+          <button id="sidebarOpenAiBtn" type="button" class="hope-nav-link" title="Mở Trợ lý AI Gemini">
+            <span class="hope-nav-icon text-emerald-600"><i data-lucide="sparkles" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="nav_ai_copilot">Trợ lý AI Gemini</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <div class="hope-sidebar-footer">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="brandBadgeText" class="hope-avatar-circle" title="Mã cửa hàng">VN001002</div>
+        <div class="hope-sidebar-footer-meta min-w-0">
+          <div class="text-xs font-bold text-slate-800 truncate">OPPO Service Store</div>
+          <div class="text-[11px] text-slate-500 truncate">Bản quyền • Oppo Bạc Liêu</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =======================================================================
+       MAIN CONTENT SHELL (Top Navbar + Hope UI Banner + Content + Footer)
+       ======================================================================= -->
+  <div class="hope-main">
+
+    <!-- Top Navigation Bar -->
+    <nav class="hope-navbar" aria-label="Thanh công cụ trên cùng">
+      <div class="flex items-center gap-2.5 flex-1 min-w-0">
+        <!-- Mobile Sidebar Trigger -->
+        <button id="hopeMobileMenuBtn" type="button" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition" aria-label="Mở menu">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+
+        <!-- Hope UI Global Quick Search -->
+        <div class="hope-search-box">
+          <i data-lucide="search" class="w-4 h-4 hope-search-icon"></i>
+          <input id="globalQuickSearch" type="search" data-i18n-placeholder="search_placeholder" placeholder="Tìm nhanh đơn hàng, sản phẩm, nhân viên..." />
+        </div>
+      </div>
+
+      <!-- Right Action Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="mgCenterFile" class="cursor-pointer hope-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-sm">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+          <span>Center SO</span>
+        </label>
+        <label for="mgGcsmFile" class="cursor-pointer hope-btn-outline inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
+          <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+          <span>GCSM SO</span>
+        </label>
+
+        <!-- Language Switcher (VI / EN / ZH) -->
+        <div class="hope-dropdown">
+          <button id="langDropdownBtn" type="button" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition" aria-expanded="false">
+            <i data-lucide="globe" class="w-3.5 h-3.5 text-slate-500"></i>
+            <span id="currentLangBadge">VI</span>
+            <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
+          </button>
+          <div id="langDropdownMenu" class="hope-dropdown-menu hidden">
+            <button type="button" class="lang-option w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50" data-lang="vi">
+              <span>Tiếng Việt</span>
+              <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">VI</span>
+            </button>
+            <button type="button" class="lang-option w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50" data-lang="en">
+              <span>English</span>
+              <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">EN</span>
+            </button>
+            <button type="button" class="lang-option w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50" data-lang="zh">
+              <span>中文</span>
+              <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">ZH</span>
+            </button>
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="categoryProgressGrid"></div>
+
+        <!-- Quick Light / Dark Toggle -->
+        <button id="hopeThemeQuickToggle" type="button" title="Chuyển nhanh Sáng / Tối" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition" aria-label="Chuyển chế độ Sáng Tối">
+          <i id="hopeThemeQuickIcon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Supabase Auth Account Slot & Utilities -->
+        <div id="authAccountSlot" class="inline-flex items-center"></div>
+        <button id="adminLockToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white text-slate-600 border border-slate-200 text-xs font-semibold hover:bg-slate-50 transition">
+          <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Mở tự do</span>
+        </button>
+        <button id="loadDemoBtn" type="button" title="Nạp dữ liệu Demo kiểm thử" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition">
+          <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Demo</span>
+        </button>
+        <button id="resetStorageBtn" type="button" title="Xóa dữ liệu về trạng thái trống ban đầu" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Reset</span>
+        </button>
       </div>
+    </nav>
 
-      <!-- MoM Same-Period Comparison (Số lượng & Doanh thu so với cùng thời điểm tháng trước) -->
-      <section id="momComparisonSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                <i data-lucide="git-compare-arrows" class="w-4 h-4 text-emerald-600"></i>
-                <span>So Sánh Cùng Thời Điểm Tháng Trước (Số Lượng &amp; Doanh Thu)</span>
-              </h2>
-              <span id="momPeriodPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Chưa nạp dữ liệu tháng trước</span>
-            </div>
-            <p class="text-xs text-slate-500 mt-1">Tự động cắt dữ liệu tháng trước theo đúng mốc ngày tương ứng của tháng này (MTD) để đánh giá tăng trưởng số lượng &amp; doanh thu chính xác.</p>
+    <!-- Hope UI Curved Gradient Hero Banner -->
+    <header class="hope-banner">
+      <svg class="hope-banner-waves" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <radialGradient id="hopeOrb1" cx="18%" cy="20%" r="55%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="hopeOrb2" cx="84%" cy="15%" r="50%">
+            <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.5" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="240" cy="40" r="240" fill="url(#hopeOrb1)" />
+        <circle cx="1220" cy="30" r="260" fill="url(#hopeOrb2)" />
+        <path d="M0,190 C320,115 620,245 960,175 C1190,128 1340,152 1440,120 L1440,260 L0,260 Z" fill="rgba(255,255,255,0.16)" />
+        <path d="M0,225 C420,170 760,260 1120,200 C1280,175 1370,195 1440,180 L1440,260 L0,260 Z" fill="rgba(255,255,255,0.12)" />
+      </svg>
+
+      <div class="hope-banner-inner flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/15 text-white border border-white/25 backdrop-blur-sm">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> Hope UI • Cloud Multi-Account
+            </span>
           </div>
+          <h1 id="shopTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white leading-tight">
+            OPPO Experience &amp; Service Store Bạc Liêu
+          </h1>
+          <p id="shopSubtitle" class="text-xs sm:text-sm text-white/85 mt-1" data-i18n="banner_subtitle">
+            Quản lý bán hàng, KPI dịch vụ GCSM, tồn kho, so sánh tháng trước &amp; Trợ lý AI Gemini.
+          </p>
+        </div>
 
+        <div class="flex flex-col sm:items-end gap-1.5 text-xs text-white/90 shrink-0">
           <div class="flex flex-wrap items-center gap-2">
-            <select id="momCompareMode" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-white text-slate-700">
-              <option value="samePeriod">Cùng thời điểm tháng trước (MTD)</option>
-              <option value="fullMonth">So với toàn bộ tháng trước</option>
-            </select>
-            <label for="mgPrevCenterFile" class="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 px-3 py-1.5 text-xs font-bold transition">
-              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
-              <span>Center T-1</span>
-              <input id="mgPrevCenterFile" type="file" accept=".xlsx,.xls" class="hidden" />
-            </label>
-            <label for="mgPrevGcsmFile" class="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 px-3 py-1.5 text-xs font-bold transition">
-              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
-              <span>GCSM T-1</span>
-              <input id="mgPrevGcsmFile" type="file" accept=".xlsx,.xls" class="hidden" />
-            </label>
-            <button id="clearPrevMonthBtn" type="button" class="hidden rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 text-xs font-semibold transition">Xóa T-1</button>
+            <span id="storageBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 shadow-sm">
+              <i data-lucide="database" class="w-3.5 h-3.5"></i> Khởi tạo
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/85">
+            <span class="inline-flex items-center gap-1.5 min-w-0">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 shrink-0"></i>
+              <span id="currentFileName" class="truncate max-w-[260px]">Chưa có dữ liệu upload</span>
+            </span>
+            <span class="hidden sm:inline opacity-50">|</span>
+            <span class="inline-flex items-center gap-1.5">
+              <i data-lucide="clock" class="w-3.5 h-3.5 shrink-0"></i>
+              <span id="lastUpdatedText">Khởi tạo mới</span>
+            </span>
           </div>
         </div>
+      </div>
+    </header>
 
-        <div id="momPrevFileMeta" class="text-[11px] text-slate-500 hidden"></div>
+    <!-- Toast Notification -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
 
-        <!-- Empty state when no T-1 data uploaded -->
-        <div id="momEmptyState" class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <b>Chưa có dữ liệu tháng trước (T-1).</b>
-            <p class="text-slate-500 mt-0.5">Bấm nút <b>Center T-1</b> và/hoặc <b>GCSM T-1</b> ngay phía trên để nạp file Excel tháng trước (dữ liệu tự lưu đồng bộ lên Cloud theo từng không gian tài khoản), hoặc bấm <b>Demo</b> ở góc trên để xem mẫu.</p>
+    <!-- Main Overlapping Content Container -->
+    <main class="hope-content-inner">
+      <div class="hope-content-container space-y-5">
+
+        <!-- Supabase Auth Protected-Route Gate (Login / Pending Role / Viewer Guard) -->
+        <section id="authGateView" class="hidden"></section>
+
+        <!-- Protected Dashboard Shell -->
+        <div id="dashboardMainShell" class="space-y-5">
+
+          <!-- Hope UI Floating Pill Tab Navigation Card -->
+          <div class="hope-tab-card flex flex-wrap items-center justify-between gap-3">
+            <nav class="flex flex-wrap items-center gap-2" aria-label="Tabs">
+              <button type="button" data-tab="overview" class="tab-btn active">
+                <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_overview">Tổng quan điều hành</span>
+              </button>
+              <button type="button" data-tab="sales" class="tab-btn">
+                <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_sales">Phân tích bán hàng</span>
+              </button>
+              <button type="button" data-tab="transactions" class="tab-btn">
+                <i data-lucide="table" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_transactions">Đối soát đơn hàng</span>
+              </button>
+              <button type="button" data-tab="promotions" class="tab-btn">
+                <i data-lucide="tags" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_promotions">Tiện ích khuyến mãi</span>
+              </button>
+              <button type="button" data-tab="management" class="tab-btn">
+                <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_management">Quản lý dữ liệu</span>
+              </button>
+              <button type="button" data-tab="guide" class="tab-btn">
+                <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_guide">Hướng dẫn sử dụng</span>
+              </button>
+            </nav>
+
+            <!-- Live Sync & Record Counter Strip -->
+            <div class="flex flex-wrap items-center gap-3 text-xs border-t lg:border-t-0 pt-2 lg:pt-0 border-slate-100 w-full lg:w-auto justify-between lg:justify-end">
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">Cloud:</span>
+                <span id="syncStatusText" class="text-[11px] font-semibold text-slate-500">Chế độ cục bộ (LocalStorage)</span>
+              </div>
+              <span class="hidden sm:inline text-slate-300">•</span>
+              <div class="font-medium text-slate-500 text-[11px]" id="recordCountSummary">0 giao dịch GCSM SO • 0 đơn Center SO</div>
+            </div>
           </div>
-        </div>
 
-        <!-- Populated MoM Body -->
-        <div id="momContentWrap" class="hidden space-y-5">
-          <div id="momSummaryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <!-- Optimistic Concurrency Conflict Banner (chống ghi đè đồng thời) -->
+          <div id="syncConflictBanner" class="hidden"></div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div class="lg:col-span-5 rounded-xl border border-slate-200 p-4 flex flex-col">
-              <div class="flex items-center justify-between gap-2 mb-3">
+          <!-- Per-Account Workspace & Personal Target Bar (hiển thị khi đăng nhập Supabase) -->
+          <section id="workspaceBar" class="hidden bg-gradient-to-r from-emerald-50 via-white to-teal-50 rounded-2xl border border-emerald-200/80 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-2 font-semibold text-slate-700">
+                <i data-lucide="folder-lock" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                <span data-i18n="lbl_workspace">Không gian dữ liệu:</span>
+                <select id="workspaceSelect" class="border border-emerald-200 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"></select>
+              </label>
+              <label class="inline-flex items-center gap-2 font-semibold text-slate-700">
+                <i data-lucide="target" class="w-4 h-4 text-teal-600 shrink-0"></i>
+                <span data-i18n="lbl_target_mode">Target đang áp dụng:</span>
+                <select id="targetModeSelect" class="border border-slate-200 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800">
+                  <option value="personal">Target riêng của tài khoản</option>
+                  <option value="shared">Target chung cửa hàng</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="workspaceAccessBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Đang ghi độc lập
+              </span>
+            </div>
+          </section>
+
+          <!-- Global Filters -->
+          <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-end gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1" for="dashFrom" data-i18n="filter_from">Từ ngày</label>
+              <input id="dashFrom" type="date" class="border rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" for="dashTo" data-i18n="filter_to">Đến ngày</label>
+              <input id="dashTo" type="date" class="border rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" for="dashStaff" data-i18n="filter_staff">Nhân viên</label>
+              <select id="dashStaff" class="border rounded-lg px-3 py-2 text-sm">
+                <option value="ALL">Tất cả nhân viên</option>
+              </select>
+            </div>
+            <button id="dashClearFilters" type="button" class="border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-50 transition" data-i18n="filter_clear">Xóa bộ lọc</button>
+            <p class="text-xs text-slate-500">Khoảng ngày áp dụng toàn trang; lọc nhân viên áp dụng cho các bảng phân tích chi tiết (giữ nguyên KPI tổng cửa hàng).</p>
+          </section>
+
+          <!-- ===============================================================
+               TAB 1: OVERVIEW
+               =============================================================== -->
+          <section id="tab-overview" class="tab-content space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="heroKpiCards"></div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div>
-                  <h3 class="text-sm font-bold text-slate-900">Biểu Đồ Đối Chiếu Nhóm Hàng</h3>
-                  <p class="text-[11px] text-slate-500">Tháng này vs Tháng trước</p>
+                  <h2 class="text-base font-bold text-slate-900" data-i18n="card_kpi_progress">Tiến Độ Hoàn Thành Điểm Theo Nhóm Hàng</h2>
+                  <p class="text-xs text-slate-500">So sánh Điểm thực tế đạt được so với Target tháng từng danh mục</p>
                 </div>
-                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
-                  <button type="button" data-mom-metric="revenue" class="mom-metric-btn px-2.5 py-1 rounded-md bg-white text-emerald-700 shadow-sm">Doanh thu</button>
-                  <button type="button" data-mom-metric="qty" class="mom-metric-btn px-2.5 py-1 rounded-md text-slate-600">Số lượng</button>
+                <div class="flex items-center gap-3 text-xs">
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Đạt Target (≥100%)</span>
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Cận đích (80-99%)</span>
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Cần đẩy mạnh (&lt;80%)</span>
                 </div>
               </div>
-              <div class="relative flex-1 min-h-[260px]">
-                <canvas id="momComparisonChart"></canvas>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="categoryProgressGrid"></div>
+            </div>
+
+            <!-- MoM Same-Period Comparison (Số lượng & Doanh thu so với cùng thời điểm tháng trước) -->
+            <section id="momComparisonSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                      <i data-lucide="git-compare-arrows" class="w-4 h-4 text-emerald-600"></i>
+                      <span data-i18n="card_mom_title">So Sánh Cùng Thời Điểm Tháng Trước (Số Lượng &amp; Doanh Thu)</span>
+                    </h2>
+                    <span id="momPeriodPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Chưa nạp dữ liệu tháng trước</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">Tự động cắt dữ liệu tháng trước theo đúng mốc ngày tương ứng của tháng này (MTD) để đánh giá tăng trưởng số lượng &amp; doanh thu chính xác.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="momCompareMode" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-white text-slate-700">
+                    <option value="samePeriod">Cùng thời điểm tháng trước (MTD)</option>
+                    <option value="fullMonth">So với toàn bộ tháng trước</option>
+                  </select>
+                  <label for="mgPrevCenterFile" class="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 px-3 py-1.5 text-xs font-bold transition">
+                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+                    <span>Center T-1</span>
+                    <input id="mgPrevCenterFile" type="file" accept=".xlsx,.xls" class="hidden" />
+                  </label>
+                  <label for="mgPrevGcsmFile" class="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 px-3 py-1.5 text-xs font-bold transition">
+                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+                    <span>GCSM T-1</span>
+                    <input id="mgPrevGcsmFile" type="file" accept=".xlsx,.xls" class="hidden" />
+                  </label>
+                  <button id="clearPrevMonthBtn" type="button" class="hidden rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 text-xs font-semibold transition">Xóa T-1</button>
+                </div>
+              </div>
+
+              <div id="momPrevFileMeta" class="text-[11px] text-slate-500 hidden"></div>
+
+              <!-- Empty state when no T-1 data uploaded -->
+              <div id="momEmptyState" class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <b>Chưa có dữ liệu tháng trước (T-1).</b>
+                  <p class="text-slate-500 mt-0.5">Bấm nút <b>Center T-1</b> và/hoặc <b>GCSM T-1</b> ngay phía trên để nạp file Excel tháng trước (dữ liệu tự lưu đồng bộ lên Cloud theo từng không gian tài khoản), hoặc bấm <b>Demo</b> ở góc trên để xem mẫu.</p>
+                </div>
+              </div>
+
+              <!-- Populated MoM Body -->
+              <div id="momContentWrap" class="hidden space-y-5">
+                <div id="momSummaryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  <div class="lg:col-span-5 rounded-xl border border-slate-200 p-4 flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                      <div>
+                        <h3 class="text-sm font-bold text-slate-900">Biểu Đồ Đối Chiếu Nhóm Hàng</h3>
+                        <p class="text-[11px] text-slate-500">Tháng này vs Tháng trước</p>
+                      </div>
+                      <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+                        <button type="button" data-mom-metric="revenue" class="mom-metric-btn px-2.5 py-1 rounded-md bg-white text-emerald-700 shadow-sm">Doanh thu</button>
+                        <button type="button" data-mom-metric="qty" class="mom-metric-btn px-2.5 py-1 rounded-md text-slate-600">Số lượng</button>
+                      </div>
+                    </div>
+                    <div class="relative flex-1 min-h-[260px]">
+                      <canvas id="momComparisonChart"></canvas>
+                    </div>
+                  </div>
+
+                  <div class="lg:col-span-7 rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+                    <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                      <h3 class="text-sm font-bold text-slate-900">Chi Tiết Tăng Trưởng Theo Nhóm Hàng</h3>
+                      <span class="text-[11px] text-slate-500">Số lượng (SL) &amp; Doanh thu bán lẻ</span>
+                    </div>
+                    <div class="overflow-x-auto flex-1">
+                      <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50/70 text-[11px] text-slate-600 border-b">
+                          <tr>
+                            <th class="py-2 px-3">Nhóm hàng</th>
+                            <th class="py-2 px-2 text-right">SL Tháng này</th>
+                            <th class="py-2 px-2 text-right">SL T-1</th>
+                            <th class="py-2 px-2 text-right">+/- SL</th>
+                            <th class="py-2 px-2 text-right">DT Tháng này</th>
+                            <th class="py-2 px-2 text-right">DT T-1</th>
+                            <th class="py-2 px-3 text-right">+/- Doanh thu</th>
+                          </tr>
+                        </thead>
+                        <tbody id="momCategoryTableBody" class="divide-y divide-slate-100"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="rounded-xl border border-slate-200 overflow-hidden">
+                  <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900">Top Sản Phẩm / Model Biến Động Mạnh Nhất So Với Tháng Trước</h3>
+                    <span class="text-[11px] text-slate-500">Sắp xếp theo mức chênh lệch doanh thu</span>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                      <thead class="bg-slate-50/70 text-[11px] text-slate-600 border-b">
+                        <tr>
+                          <th class="py-2 px-3">Sản phẩm / Model</th>
+                          <th class="py-2 px-2">Nhóm</th>
+                          <th class="py-2 px-2 text-right">SL Tháng này</th>
+                          <th class="py-2 px-2 text-right">SL T-1</th>
+                          <th class="py-2 px-2 text-right">+/- SL</th>
+                          <th class="py-2 px-2 text-right">DT Tháng này</th>
+                          <th class="py-2 px-2 text-right">DT T-1</th>
+                          <th class="py-2 px-3 text-right">+/- Doanh thu</th>
+                        </tr>
+                      </thead>
+                      <tbody id="momProductTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="card_bar">Biểu Đồ So Sánh Target &amp; Thực Đạt</h3>
+                <p class="text-xs text-slate-500 mb-4">Điểm số quy đổi theo từng nhóm sản phẩm</p>
+                <div class="relative flex-1 min-h-[290px]">
+                  <canvas id="categoryBarChart"></canvas>
+                </div>
+              </div>
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <h3 class="font-bold mb-3" data-i18n="card_alerts">Cảnh Báo Quản Lý</h3>
+                <div id="mgAlerts" class="grid md:grid-cols-2 gap-3"></div>
               </div>
             </div>
 
-            <div class="lg:col-span-7 rounded-xl border border-slate-200 overflow-hidden flex flex-col">
-              <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
-                <h3 class="text-sm font-bold text-slate-900">Chi Tiết Tăng Trưởng Theo Nhóm Hàng</h3>
-                <span class="text-[11px] text-slate-500">Số lượng (SL) &amp; Doanh thu bán lẻ</span>
-              </div>
-              <div class="overflow-x-auto flex-1">
-                <table class="w-full text-left text-xs">
-                  <thead class="bg-slate-50/70 text-[11px] text-slate-600 border-b">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h3 class="font-bold mb-1">Đánh Giá Đóng Góp Doanh Số &amp; Điểm Theo Nhân Sự</h3>
+              <p class="text-xs text-slate-500 mb-3">Đối chiếu nhân viên giữa Center SO và GCSM SO</p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                  <thead class="bg-slate-50 text-xs">
                     <tr>
-                      <th class="py-2 px-3">Nhóm hàng</th>
-                      <th class="py-2 px-2 text-right">SL Tháng này</th>
-                      <th class="py-2 px-2 text-right">SL T-1</th>
-                      <th class="py-2 px-2 text-right">+/- SL</th>
-                      <th class="py-2 px-2 text-right">DT Tháng này</th>
-                      <th class="py-2 px-2 text-right">DT T-1</th>
-                      <th class="py-2 px-3 text-right">+/- Doanh thu</th>
+                      <th class="p-2">Nhân viên</th>
+                      <th class="p-2 text-right">Center SO</th>
+                      <th class="p-2 text-right">GCSM SO</th>
+                      <th class="p-2 text-right">Tổng điểm</th>
+                      <th class="p-2 text-right">Doanh thu</th>
+                      <th class="p-2 text-right">Tỷ trọng</th>
                     </tr>
                   </thead>
-                  <tbody id="momCategoryTableBody" class="divide-y divide-slate-100"></tbody>
+                  <tbody id="mgStaffBody" class="text-xs divide-y"></tbody>
                 </table>
               </div>
             </div>
-          </div>
 
-          <div class="rounded-xl border border-slate-200 overflow-hidden">
-            <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
-              <h3 class="text-sm font-bold text-slate-900">Top Sản Phẩm / Model Biến Động Mạnh Nhất So Với Tháng Trước</h3>
-              <span class="text-[11px] text-slate-500">Sắp xếp theo mức chênh lệch doanh thu</span>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50/70 text-[11px] text-slate-600 border-b">
-                  <tr>
-                    <th class="py-2 px-3">Sản phẩm / Model</th>
-                    <th class="py-2 px-2">Nhóm</th>
-                    <th class="py-2 px-2 text-right">SL Tháng này</th>
-                    <th class="py-2 px-2 text-right">SL T-1</th>
-                    <th class="py-2 px-2 text-right">+/- SL</th>
-                    <th class="py-2 px-2 text-right">DT Tháng này</th>
-                    <th class="py-2 px-2 text-right">DT T-1</th>
-                    <th class="py-2 px-3 text-right">+/- Doanh thu</th>
-                  </tr>
-                </thead>
-                <tbody id="momProductTableBody" class="divide-y divide-slate-100"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
-          <h3 class="text-base font-bold text-slate-900 mb-1">Biểu Đồ So Sánh Target & Thực Đạt</h3>
-          <p class="text-xs text-slate-500 mb-4">Điểm số quy đổi theo từng nhóm sản phẩm</p>
-          <div class="relative flex-1 min-h-[290px]">
-            <canvas id="categoryBarChart"></canvas>
-          </div>
-        </div>
-        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h3 class="font-bold mb-3">Cảnh Báo Quản Lý</h3>
-          <div id="mgAlerts" class="grid md:grid-cols-2 gap-3"></div>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="font-bold mb-1">Đánh Giá Đóng Góp Doanh Số & Điểm Theo Nhân Sự</h3>
-        <p class="text-xs text-slate-500 mb-3">Đối chiếu nhân viên giữa Center SO và GCSM SO</p>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left">
-            <thead class="bg-slate-50 text-xs">
-              <tr>
-                <th class="p-2">Nhân viên</th>
-                <th class="p-2 text-right">Center SO</th>
-                <th class="p-2 text-right">GCSM SO</th>
-                <th class="p-2 text-right">Tổng điểm</th>
-                <th class="p-2 text-right">Doanh thu</th>
-                <th class="p-2 text-right">Tỷ trọng</th>
-              </tr>
-            </thead>
-            <tbody id="mgStaffBody" class="text-xs divide-y"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Cảnh Báo & Đề Xuất Hành Động</h3>
-            <p class="text-xs text-slate-500 mt-1">Phân tích tự động theo tiến độ Target và dữ liệu bán hàng hiện tại.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <button id="aiOverviewAnalyzeBtn" type="button" class="inline-flex items-center gap-1.5 text-xs rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 font-semibold shadow-sm transition">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Phân tích sâu bằng AI
-            </button>
-            <span class="text-xs rounded-full bg-blue-50 text-blue-700 px-3 py-1 font-semibold">Tự động cập nhật</span>
-          </div>
-        </div>
-        <div id="mgOverviewInsights" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
-      </section>
-
-      <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Chiến Lược Bán Hàng & Quản Trị Tồn Kho</h3>
-            <p class="text-xs text-slate-500 mt-1">Đối chiếu tồn hiện tại, IMEI lưu kho trên 60 ngày và doanh số bán ra.</p>
-          </div>
-          <span class="text-xs rounded-full bg-amber-50 text-amber-700 px-3 py-1 font-semibold">Dữ liệu tự quản lý</span>
-        </div>
-        <div id="mgInventoryPanel"></div>
-      </section>
-
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="font-bold mb-1">Chi Tiết Doanh Số Theo Sản Phẩm</h3>
-        <p class="text-xs text-slate-500 mb-3">Tổng hợp hai nguồn, có lọc ngày và nhân viên</p>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left">
-            <thead class="bg-slate-50 text-xs">
-              <tr>
-                <th class="p-2">Sản phẩm / Model</th>
-                <th class="p-2">Nhóm</th>
-                <th class="p-2 text-right">SL</th>
-                <th class="p-2 text-right">Doanh thu</th>
-                <th class="p-2 text-right">Điểm</th>
-              </tr>
-            </thead>
-            <tbody id="mgProductBody" class="text-xs divide-y"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: SALES -->
-    <section id="tab-sales" class="tab-content hidden space-y-6">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h3 class="text-base font-bold text-slate-900">Xu Hướng Doanh Thu & Điểm Bán Theo Ngày</h3>
-          <p class="text-xs text-slate-500 mb-4">Tổng hợp từ dữ liệu bán hàng thực tế Center SO & GCSM SO</p>
-          <div class="relative h-[310px]">
-            <canvas id="dailyTrendChart"></canvas>
-          </div>
-        </div>
-        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
-          <h3 class="text-base font-bold text-slate-900 mb-1">Cơ Cấu Điểm Đạt Được</h3>
-          <p class="text-xs text-slate-500 mb-4">Tỷ trọng đóng góp điểm theo danh mục</p>
-          <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
-            <canvas id="categoryDoughnutChart"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="text-base font-bold text-slate-900 mb-1">Top 10 Sản Phẩm / Model Bán Chạy Nhất</h3>
-        <p class="text-xs text-slate-500 mb-4">Xếp hạng theo tổng điểm đóng góp và số lượng xuất bán</p>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th class="py-2.5 pr-2">#</th>
-                <th class="py-2.5 px-2">Tên sản phẩm / Model</th>
-                <th class="py-2.5 px-2">Nhóm</th>
-                <th class="py-2.5 px-2 text-right">Số lượng</th>
-                <th class="py-2.5 px-2 text-right">Doanh thu</th>
-                <th class="py-2.5 pl-2 text-right">Tổng điểm</th>
-              </tr>
-            </thead>
-            <tbody id="topProductsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Đánh Giá & Kế Hoạch Hành Động Theo Nhân Viên</h3>
-            <p class="text-xs text-slate-500 mt-1">Tự động tổng hợp kết quả Center SO và GCSM SO theo bộ lọc.</p>
-          </div>
-        </div>
-        <div id="mgStaffAssessment" class="space-y-4"></div>
-      </section>
-    </section>
-
-    <!-- TAB 3: TRANSACTIONS -->
-    <section id="tab-transactions" class="tab-content hidden space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Tra Cứu Chi Tiết Đơn Hàng</h3>
-            <p class="text-xs text-slate-500">Lọc nhanh theo nguồn dữ liệu, nhóm hàng, nhân viên hoặc tên sản phẩm</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="txSourceFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
-              <option value="ALL">Tất cả nguồn (Center SO + GCSM SO)</option>
-              <option value="CENTER">Center SO (Bán máy & IoT)</option>
-              <option value="GCSM">GCSM SO (Service & Phụ kiện)</option>
-            </select>
-            <select id="txTypeFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
-              <option value="ALL">Tất cả nhóm hàng</option>
-            </select>
-            <input id="txSearchInput" type="text" placeholder="Tìm mã đơn, sản phẩm, nhân viên..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-56" />
-          </div>
-        </div>
-
-        <div class="overflow-x-auto max-h-[540px]">
-          <table class="w-full text-left border-collapse">
-            <thead class="sticky top-0 bg-slate-100 z-10">
-              <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-                <th class="py-2.5 px-3">Nguồn</th>
-                <th class="py-2.5 px-3">Thời gian</th>
-                <th class="py-2.5 px-3">Mã đơn hàng</th>
-                <th class="py-2.5 px-3">Sản phẩm / Model</th>
-                <th class="py-2.5 px-3">Nhóm</th>
-                <th class="py-2.5 px-3">Nhân viên</th>
-                <th class="py-2.5 px-3 text-right">SL</th>
-                <th class="py-2.5 px-3 text-right">Doanh thu</th>
-                <th class="py-2.5 px-3 text-right">Điểm</th>
-              </tr>
-            </thead>
-            <tbody id="txTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-          </table>
-        </div>
-        <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-          <span id="txPaginationInfo">Hiển thị 0 giao dịch</span>
-          <span>Mỗi trang hiển thị tối đa 200 giao dịch mới nhất khớp bộ lọc</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: PROMOTIONS -->
-    <section id="tab-promotions" class="tab-content hidden space-y-5">
-      <div class="bg-gradient-to-r from-emerald-900 to-teal-800 rounded-2xl p-5 sm:p-7 text-white">
-        <div class="text-xs font-semibold tracking-wider uppercase text-emerald-100">Promotion & Sales Opportunity</div>
-        <h2 class="text-2xl font-extrabold mt-1">Tra Cứu Khuyến Mãi & Cơ Hội Bán Hàng</h2>
-        <p class="text-sm text-emerald-100 mt-2 max-w-3xl">Tra cứu giá bán lẻ, ưu đãi mua kèm, quà tặng và điều kiện trả góp. Hỗ trợ nạp file CSV mới trực tiếp trên trình duyệt.</p>
-      </div>
-      <div class="flex flex-wrap gap-2 mb-1" id="promotionModeTabs">
-        <button type="button" data-promo-mode="phone" class="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold">Khuyến mãi Điện thoại</button>
-        <button type="button" data-promo-mode="iot" class="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Khuyến mãi IoT & Phụ kiện</button>
-      </div>
-      <div id="promotionPhoneT12App"></div>
-      <div id="promotionT12App" class="hidden"></div>
-    </section>
-
-    <!-- TAB 5: MANAGEMENT & SETTINGS -->
-    <section id="tab-management" class="tab-content hidden space-y-6">
-      <!-- Row 1: Targets & Reports -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2"><i data-lucide="target" class="w-5 h-5 text-emerald-600"></i><h3 class="font-bold">Điều Chỉnh Target Tháng</h3></div>
-            <span id="mgTargetScopeTag" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Target cửa hàng</span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label class="block text-xs font-semibold">Tháng áp dụng
-              <input id="mgTargetMonth" type="month" class="block w-full border rounded-lg px-3 py-2 mt-1 text-sm font-normal">
-            </label>
-            <label id="mgTargetOwnerWrap" class="block text-xs font-semibold">Target áp dụng cho tài khoản
-              <select id="mgTargetOwner" class="block w-full border rounded-lg px-3 py-2 mt-1 text-sm font-normal bg-white">
-                <option value="SHARED">Target chung toàn cửa hàng</option>
-              </select>
-            </label>
-          </div>
-          <p id="mgTargetOwnerHint" class="text-[11px] text-slate-500">Mỗi tài khoản có thể thiết lập Target tháng riêng biệt mà không ảnh hưởng đến Target của người khác.</p>
-          <div id="mgTargetEditor" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
-          <div class="flex flex-wrap gap-2 pt-2">
-            <button id="mgSaveTargets" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold">Lưu Target</button>
-            <button id="mgResetTargets" type="button" class="rounded-lg border px-4 py-2 text-sm hover:bg-slate-50">Khôi phục gốc</button>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-          <div>
-            <h3 class="font-bold">Xuất Báo Cáo & Sao Lưu</h3>
-            <p class="text-xs text-slate-500 mt-1">Tạo báo cáo text gửi Zalo, xuất file Excel chi tiết theo ngày hoặc sao lưu toàn bộ cấu hình + dữ liệu ra JSON.</p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button id="mgExportExcel" type="button" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-sm font-semibold">Copy báo cáo gửi Zalo</button>
-            <button id="aiZaloReportBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold">
-              <i data-lucide="sparkles" class="w-4 h-4"></i> Soạn báo cáo Zalo bằng AI
-            </button>
-          </div>
-          <div class="border-t pt-3 space-y-2">
-            <label for="mgDailyDate" class="block text-xs font-semibold">Xuất báo cáo Excel theo ngày</label>
-            <div class="flex flex-wrap gap-2">
-              <input id="mgDailyDate" type="date" class="border rounded-lg px-3 py-2 text-sm">
-              <button id="mgExportDaily" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold">Xuất Excel ngày</button>
-            </div>
-          </div>
-          <div class="border-t pt-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="text-xs font-semibold">Dữ liệu Tháng trước (T-1) để so sánh cùng thời điểm</div>
-              <span id="mgPrevMgmtStatus" class="text-[11px] text-slate-500">Chưa có dữ liệu T-1</span>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <label for="mgPrevCenterFile" class="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 text-blue-700 px-3 py-1.5 text-xs font-semibold hover:bg-blue-100">Upload Center SO T-1</label>
-              <label for="mgPrevGcsmFile" class="cursor-pointer rounded-lg border border-violet-200 bg-violet-50 text-violet-700 px-3 py-1.5 text-xs font-semibold hover:bg-violet-100">Upload GCSM SO T-1</label>
-              <button id="mgClearPrevMonthBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Xóa dữ liệu T-1</button>
-            </div>
-          </div>
-          <div class="border-t pt-3 space-y-2">
-            <div class="text-xs font-semibold">Sao lưu & Khôi phục toàn bộ dự án (JSON)</div>
-            <div class="flex flex-wrap gap-2">
-              <button id="exportBackupBtn" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Tải file sao lưu (.json)</button>
-              <label class="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50">
-                Khôi phục từ .json
-                <input id="importBackupFile" type="file" accept=".json" class="hidden" />
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 2: Inventory Upload & Rule.csv Editor -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-          <h3 class="font-bold">Quản Lý Tồn Kho Trực Tiếp</h3>
-          <p class="text-xs text-slate-500">Nạp trực tiếp file CSV/Excel tồn kho từ máy của bạn (lưu trong trình duyệt) mà không phụ thuộc repository khác.</p>
-          <div class="space-y-3">
-            <label class="block rounded-xl border border-dashed border-slate-300 p-3 cursor-pointer hover:bg-slate-50">
-              <span class="block text-xs font-semibold text-slate-700">1. File Tồn kho Center (.csv / .xlsx)</span>
-              <span class="block text-[11px] text-slate-500 mt-0.5">Cần có cột "Tồn hiện tại", "Loại", "Hạng mục", "Imei"</span>
-              <input id="invStockUpload" type="file" accept=".csv,.xlsx,.xls" class="mt-2 text-xs block w-full" />
-            </label>
-            <label class="block rounded-xl border border-dashed border-slate-300 p-3 cursor-pointer hover:bg-slate-50">
-              <span class="block text-xs font-semibold text-slate-700">2. File Tồn kho trên 60 ngày (.csv / .xlsx)</span>
-              <span class="block text-[11px] text-slate-500 mt-0.5">Cần có cột "Số ngày lưu kho", "Product Details", "Imei"</span>
-              <input id="invAgedUpload" type="file" accept=".csv,.xlsx,.xls" class="mt-2 text-xs block w-full" />
-            </label>
-          </div>
-          <button id="fetchRemoteBtn" type="button" class="w-full rounded-lg border border-slate-300 py-2 text-xs font-semibold hover:bg-slate-50">Tải từ URL GitHub đã cấu hình (nếu có)</button>
-        </div>
-
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="font-bold">Quy Tắc Tính Điểm (Rule.csv)</h3>
-              <p class="text-xs text-slate-500">Thêm, sửa, xóa hoặc nạp lại Rule.csv. Thay đổi sẽ tính lại điểm cho đơn hàng hiện có.</p>
-            </div>
-            <span id="ruleCountText" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">0 quy tắc</span>
-          </div>
-
-          <form id="addRuleForm" class="flex flex-wrap gap-2">
-            <input id="newRuleModel" type="text" required placeholder="Tên Model / Sản phẩm..." class="flex-1 min-w-[160px] border rounded-lg px-3 py-1.5 text-xs" />
-            <input id="newRulePoints" type="number" step="0.5" min="0" required placeholder="Điểm" class="w-20 border rounded-lg px-2 py-1.5 text-xs text-right" />
-            <input id="newRuleType" type="text" placeholder="Nhóm (VD: PHONE)" class="w-36 border rounded-lg px-3 py-1.5 text-xs" />
-            <button type="submit" class="rounded-lg bg-emerald-600 text-white px-3 py-1.5 text-xs font-semibold hover:bg-emerald-700">Lưu Rule</button>
-          </form>
-
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <input id="ruleSearchInput" type="text" placeholder="Tìm nhanh model trong Rule..." class="border rounded-lg px-3 py-1.5 text-xs w-56" />
-            <div class="flex flex-wrap gap-2">
-              <label class="cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
-                Nạp Rule.csv
-                <input id="ruleCsvUpload" type="file" accept=".csv" class="hidden" />
-              </label>
-              <button id="ruleCsvDownload" type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Tải Rule.csv</button>
-              <button id="ruleResetDefaultBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Mặc định</button>
-            </div>
-          </div>
-
-          <div class="overflow-y-auto max-h-60 border rounded-xl">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 sticky top-0">
-                <tr class="border-b text-slate-500">
-                  <th class="py-2 px-2">Model</th>
-                  <th class="py-2 px-2 text-right">Điểm</th>
-                  <th class="py-2 px-2">Nhóm</th>
-                  <th class="py-2 px-2 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody id="ruleTableBody" class="divide-y divide-slate-100"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 2.5: Admin Per-Account Permissions & Individual Targets Manager -->
-      <div id="adminMembersCard" class="admin-only-panel bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <i data-lucide="users" class="w-5 h-5 text-emerald-600"></i>
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h3 class="font-bold">Quản Lý Tài Khoản, Phân Quyền &amp; Target Riêng</h3>
-                <span id="pendingMembersBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">0 chờ duyệt</span>
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900" data-i18n="card_insights">Cảnh Báo &amp; Đề Xuất Hành Động</h3>
+                  <p class="text-xs text-slate-500 mt-1">Phân tích tự động theo tiến độ Target và dữ liệu bán hàng hiện tại.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button id="aiOverviewAnalyzeBtn" type="button" class="inline-flex items-center gap-1.5 text-xs rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 font-semibold shadow-sm transition">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Phân tích sâu bằng AI
+                  </button>
+                  <span class="text-xs rounded-full bg-blue-50 text-blue-700 px-3 py-1 font-semibold">Tự động cập nhật</span>
+                </div>
               </div>
-              <p class="text-xs text-slate-500">Mỗi tài khoản <b>Staff</b> có không gian dữ liệu riêng &amp; Target riêng (không bao giờ ghi đè người khác). Nhân viên mới tự bấm <b>Đăng ký</b> trên trang đăng nhập sẽ hiện ở đây để Admin duyệt quyền 1-click.</p>
+              <div id="mgOverviewInsights" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+            </section>
+
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900" data-i18n="card_inventory">Chiến Lược Bán Hàng &amp; Quản Trị Tồn Kho</h3>
+                  <p class="text-xs text-slate-500 mt-1">Đối chiếu tồn hiện tại, IMEI lưu kho trên 60 ngày và doanh số bán ra.</p>
+                </div>
+                <span class="text-xs rounded-full bg-amber-50 text-amber-700 px-3 py-1 font-semibold">Dữ liệu tự quản lý</span>
+              </div>
+              <div id="mgInventoryPanel"></div>
+            </section>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h3 class="font-bold mb-1">Chi Tiết Doanh Số Theo Sản Phẩm</h3>
+              <p class="text-xs text-slate-500 mb-3">Tổng hợp hai nguồn, có lọc ngày và nhân viên</p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                  <thead class="bg-slate-50 text-xs">
+                    <tr>
+                      <th class="p-2">Sản phẩm / Model</th>
+                      <th class="p-2">Nhóm</th>
+                      <th class="p-2 text-right">SL</th>
+                      <th class="p-2 text-right">Doanh thu</th>
+                      <th class="p-2 text-right">Điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mgProductBody" class="text-xs divide-y"></tbody>
+                </table>
+              </div>
             </div>
-          </div>
-          <button id="refreshMembersBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Tải lại danh sách
-          </button>
-        </div>
+          </section>
 
-        <div class="overflow-x-auto border rounded-xl">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-slate-50 text-slate-600">
-              <tr class="border-b">
-                <th class="py-2.5 px-3">Tên hiển thị</th>
-                <th class="py-2.5 px-3">Email tài khoản</th>
-                <th class="py-2.5 px-3">Phân quyền</th>
-                <th class="py-2.5 px-3 text-right">Target tháng đang chọn</th>
-                <th class="py-2.5 px-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody id="membersTableBody" class="divide-y divide-slate-100">
-              <tr><td colspan="5" class="py-4 text-center text-slate-400">Kết nối Supabase Auth với quyền Admin để quản lý thành viên.</td></tr>
-            </tbody>
-          </table>
-        </div>
+          <!-- ===============================================================
+               TAB 2: SALES
+               =============================================================== -->
+          <section id="tab-sales" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <h3 class="text-base font-bold text-slate-900" data-i18n="card_trend">Xu Hướng Doanh Thu &amp; Điểm Bán Theo Ngày</h3>
+                <p class="text-xs text-slate-500 mb-4">Tổng hợp từ dữ liệu bán hàng thực tế Center SO &amp; GCSM SO</p>
+                <div class="relative h-[310px]">
+                  <canvas id="dailyTrendChart"></canvas>
+                </div>
+              </div>
+              <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="card_donut">Cơ Cấu Điểm Đạt Được</h3>
+                <p class="text-xs text-slate-500 mb-4">Tỷ trọng đóng góp điểm theo danh mục</p>
+                <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+                  <canvas id="categoryDoughnutChart"></canvas>
+                </div>
+              </div>
+            </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-slate-600">
-          <div class="rounded-lg bg-emerald-50/70 border border-emerald-100 p-2.5"><b class="text-emerald-800">Admin:</b> Toàn quyền dữ liệu chung, duyệt thành viên, giám sát &amp; giao Target riêng cho mọi tài khoản.</div>
-          <div class="rounded-lg bg-indigo-50/70 border border-indigo-100 p-2.5"><b class="text-indigo-800">Staff:</b> Có không gian upload &amp; Target tháng riêng biệt hoàn toàn; xem chỉ-đọc dữ liệu chung, không thể ghi đè người khác.</div>
-          <div class="rounded-lg bg-blue-50/70 border border-blue-100 p-2.5"><b class="text-blue-800">Viewer:</b> Chỉ xem báo cáo chung cửa hàng &amp; Target cá nhân được giao (không chỉnh sửa được dữ liệu).</div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="card_top_products">Top 10 Sản Phẩm / Model Bán Chạy Nhất</h3>
+              <p class="text-xs text-slate-500 mb-4">Xếp hạng theo tổng điểm đóng góp và số lượng xuất bán</p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th class="py-2.5 pr-2">#</th>
+                      <th class="py-2.5 px-2">Tên sản phẩm / Model</th>
+                      <th class="py-2.5 px-2">Nhóm</th>
+                      <th class="py-2.5 px-2 text-right">Số lượng</th>
+                      <th class="py-2.5 px-2 text-right">Doanh thu</th>
+                      <th class="py-2.5 pl-2 text-right">Tổng điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody id="topProductsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Đánh Giá &amp; Kế Hoạch Hành Động Theo Nhân Viên</h3>
+                  <p class="text-xs text-slate-500 mt-1">Tự động tổng hợp kết quả Center SO và GCSM SO theo bộ lọc.</p>
+                </div>
+              </div>
+              <div id="mgStaffAssessment" class="space-y-4"></div>
+            </section>
+          </section>
+
+          <!-- ===============================================================
+               TAB 3: TRANSACTIONS
+               =============================================================== -->
+          <section id="tab-transactions" class="tab-content hidden space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Tra Cứu Chi Tiết Đơn Hàng</h3>
+                  <p class="text-xs text-slate-500">Lọc nhanh theo nguồn dữ liệu, nhóm hàng, nhân viên hoặc tên sản phẩm</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="txSourceFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
+                    <option value="ALL">Tất cả nguồn (Center SO + GCSM SO)</option>
+                    <option value="CENTER">Center SO (Bán máy &amp; IoT)</option>
+                    <option value="GCSM">GCSM SO (Service &amp; Phụ kiện)</option>
+                  </select>
+                  <select id="txTypeFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
+                    <option value="ALL">Tất cả nhóm hàng</option>
+                  </select>
+                  <input id="txSearchInput" type="text" placeholder="Tìm mã đơn, sản phẩm, nhân viên..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-56" />
+                </div>
+              </div>
+
+              <div class="overflow-x-auto max-h-[540px]">
+                <table class="w-full text-left border-collapse">
+                  <thead class="sticky top-0 bg-slate-100 z-10">
+                    <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                      <th class="py-2.5 px-3">Nguồn</th>
+                      <th class="py-2.5 px-3">Thời gian</th>
+                      <th class="py-2.5 px-3">Mã đơn hàng</th>
+                      <th class="py-2.5 px-3">Sản phẩm / Model</th>
+                      <th class="py-2.5 px-3">Nhóm</th>
+                      <th class="py-2.5 px-3">Nhân viên</th>
+                      <th class="py-2.5 px-3 text-right">SL</th>
+                      <th class="py-2.5 px-3 text-right">Doanh thu</th>
+                      <th class="py-2.5 px-3 text-right">Điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody id="txTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+              </div>
+              <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+                <span id="txPaginationInfo">Hiển thị 0 giao dịch</span>
+                <span>Mỗi trang hiển thị tối đa 200 giao dịch mới nhất khớp bộ lọc</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===============================================================
+               TAB 4: PROMOTIONS
+               =============================================================== -->
+          <section id="tab-promotions" class="tab-content hidden space-y-5">
+            <div class="bg-gradient-to-r from-emerald-900 to-teal-800 rounded-2xl p-5 sm:p-7 text-white">
+              <div class="text-xs font-semibold tracking-wider uppercase text-emerald-100">Promotion &amp; Sales Opportunity</div>
+              <h2 class="text-2xl font-extrabold mt-1">Tra Cứu Khuyến Mãi &amp; Cơ Hội Bán Hàng</h2>
+              <p class="text-sm text-emerald-100 mt-2 max-w-3xl">Tra cứu giá bán lẻ, ưu đãi mua kèm, quà tặng và điều kiện trả góp. Hỗ trợ nạp file CSV mới trực tiếp trên trình duyệt.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 mb-1" id="promotionModeTabs">
+              <button type="button" data-promo-mode="phone" class="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold">Khuyến mãi Điện thoại</button>
+              <button type="button" data-promo-mode="iot" class="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Khuyến mãi IoT &amp; Phụ kiện</button>
+            </div>
+            <div id="promotionPhoneT12App"></div>
+            <div id="promotionT12App" class="hidden"></div>
+          </section>
+
+          <!-- ===============================================================
+               TAB 5: MANAGEMENT & SETTINGS
+               =============================================================== -->
+          <section id="tab-management" class="tab-content hidden space-y-6">
+            <!-- Row 1: Targets & Reports -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2"><i data-lucide="target" class="w-5 h-5 text-emerald-600"></i><h3 class="font-bold" data-i18n="card_target_edit">Điều Chỉnh Target Tháng</h3></div>
+                  <span id="mgTargetScopeTag" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Target cửa hàng</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label class="block text-xs font-semibold"><span data-i18n="lbl_select_month">Tháng áp dụng</span>
+                    <input id="mgTargetMonth" type="month" class="block w-full border rounded-lg px-3 py-2 mt-1 text-sm font-normal">
+                  </label>
+                  <label id="mgTargetOwnerWrap" class="block text-xs font-semibold">Target áp dụng cho tài khoản
+                    <select id="mgTargetOwner" class="block w-full border rounded-lg px-3 py-2 mt-1 text-sm font-normal bg-white">
+                      <option value="SHARED">Target chung toàn cửa hàng</option>
+                    </select>
+                  </label>
+                </div>
+                <p id="mgTargetOwnerHint" class="text-[11px] text-slate-500">Mỗi tài khoản có thể thiết lập Target tháng riêng biệt mà không ảnh hưởng đến Target của người khác.</p>
+                <div id="mgTargetEditor" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                <div class="flex flex-wrap gap-2 pt-2">
+                  <button id="mgSaveTargets" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold" data-i18n="btn_save_target">Lưu Target</button>
+                  <button id="mgResetTargets" type="button" class="rounded-lg border px-4 py-2 text-sm hover:bg-slate-50" data-i18n="btn_reset_target">Khôi phục gốc</button>
+                </div>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+                <div>
+                  <h3 class="font-bold">Xuất Báo Cáo &amp; Sao Lưu</h3>
+                  <p class="text-xs text-slate-500 mt-1">Tạo báo cáo text gửi Zalo, xuất file Excel chi tiết theo ngày hoặc sao lưu toàn bộ cấu hình + dữ liệu ra JSON.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button id="mgExportExcel" type="button" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-sm font-semibold">Copy báo cáo gửi Zalo</button>
+                  <button id="aiZaloReportBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i> Soạn báo cáo Zalo bằng AI
+                  </button>
+                </div>
+                <div class="border-t pt-3 space-y-2">
+                  <label for="mgDailyDate" class="block text-xs font-semibold">Xuất báo cáo Excel theo ngày</label>
+                  <div class="flex flex-wrap gap-2">
+                    <input id="mgDailyDate" type="date" class="border rounded-lg px-3 py-2 text-sm">
+                    <button id="mgExportDaily" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-semibold">Xuất Excel ngày</button>
+                  </div>
+                </div>
+                <div class="border-t pt-3 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-xs font-semibold">Dữ liệu Tháng trước (T-1) để so sánh cùng thời điểm</div>
+                    <span id="mgPrevMgmtStatus" class="text-[11px] text-slate-500">Chưa có dữ liệu T-1</span>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <label for="mgPrevCenterFile" class="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 text-blue-700 px-3 py-1.5 text-xs font-semibold hover:bg-blue-100">Upload Center SO T-1</label>
+                    <label for="mgPrevGcsmFile" class="cursor-pointer rounded-lg border border-violet-200 bg-violet-50 text-violet-700 px-3 py-1.5 text-xs font-semibold hover:bg-violet-100">Upload GCSM SO T-1</label>
+                    <button id="mgClearPrevMonthBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Xóa dữ liệu T-1</button>
+                  </div>
+                </div>
+                <div class="border-t pt-3 space-y-2">
+                  <div class="text-xs font-semibold">Sao lưu &amp; Khôi phục toàn bộ dự án (JSON)</div>
+                  <div class="flex flex-wrap gap-2">
+                    <button id="exportBackupBtn" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Tải file sao lưu (.json)</button>
+                    <label class="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50">
+                      Khôi phục từ .json
+                      <input id="importBackupFile" type="file" accept=".json" class="hidden" />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 2: Inventory Upload & Rule.csv Editor -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+                <h3 class="font-bold">Quản Lý Tồn Kho Trực Tiếp</h3>
+                <p class="text-xs text-slate-500">Nạp trực tiếp file CSV/Excel tồn kho từ máy của bạn (lưu trong trình duyệt) mà không phụ thuộc repository khác.</p>
+                <div class="space-y-3">
+                  <label class="block rounded-xl border border-dashed border-slate-300 p-3 cursor-pointer hover:bg-slate-50">
+                    <span class="block text-xs font-semibold text-slate-700">1. File Tồn kho Center (.csv / .xlsx)</span>
+                    <span class="block text-[11px] text-slate-500 mt-0.5">Cần có cột "Tồn hiện tại", "Loại", "Hạng mục", "Imei"</span>
+                    <input id="invStockUpload" type="file" accept=".csv,.xlsx,.xls" class="mt-2 text-xs block w-full" />
+                  </label>
+                  <label class="block rounded-xl border border-dashed border-slate-300 p-3 cursor-pointer hover:bg-slate-50">
+                    <span class="block text-xs font-semibold text-slate-700">2. File Tồn kho trên 60 ngày (.csv / .xlsx)</span>
+                    <span class="block text-[11px] text-slate-500 mt-0.5">Cần có cột "Số ngày lưu kho", "Product Details", "Imei"</span>
+                    <input id="invAgedUpload" type="file" accept=".csv,.xlsx,.xls" class="mt-2 text-xs block w-full" />
+                  </label>
+                </div>
+                <button id="fetchRemoteBtn" type="button" class="w-full rounded-lg border border-slate-300 py-2 text-xs font-semibold hover:bg-slate-50">Tải từ URL GitHub đã cấu hình (nếu có)</button>
+              </div>
+
+              <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-bold">Quy Tắc Tính Điểm (Rule.csv)</h3>
+                    <p class="text-xs text-slate-500">Thêm, sửa, xóa hoặc nạp lại Rule.csv. Thay đổi sẽ tính lại điểm cho đơn hàng hiện có.</p>
+                  </div>
+                  <span id="ruleCountText" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">0 quy tắc</span>
+                </div>
+
+                <form id="addRuleForm" class="flex flex-wrap gap-2">
+                  <input id="newRuleModel" type="text" required placeholder="Tên Model / Sản phẩm..." class="flex-1 min-w-[160px] border rounded-lg px-3 py-1.5 text-xs" />
+                  <input id="newRulePoints" type="number" step="0.5" min="0" required placeholder="Điểm" class="w-20 border rounded-lg px-2 py-1.5 text-xs text-right" />
+                  <input id="newRuleType" type="text" placeholder="Nhóm (VD: PHONE)" class="w-36 border rounded-lg px-3 py-1.5 text-xs" />
+                  <button type="submit" class="rounded-lg bg-emerald-600 text-white px-3 py-1.5 text-xs font-semibold hover:bg-emerald-700">Lưu Rule</button>
+                </form>
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <input id="ruleSearchInput" type="text" placeholder="Tìm nhanh model trong Rule..." class="border rounded-lg px-3 py-1.5 text-xs w-56" />
+                  <div class="flex flex-wrap gap-2">
+                    <label class="cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
+                      Nạp Rule.csv
+                      <input id="ruleCsvUpload" type="file" accept=".csv" class="hidden" />
+                    </label>
+                    <button id="ruleCsvDownload" type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Tải Rule.csv</button>
+                    <button id="ruleResetDefaultBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Mặc định</button>
+                  </div>
+                </div>
+
+                <div class="overflow-y-auto max-h-60 border rounded-xl">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 sticky top-0">
+                      <tr class="border-b text-slate-500">
+                        <th class="py-2 px-2">Model</th>
+                        <th class="py-2 px-2 text-right">Điểm</th>
+                        <th class="py-2 px-2">Nhóm</th>
+                        <th class="py-2 px-2 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody id="ruleTableBody" class="divide-y divide-slate-100"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 2.5: Admin Per-Account Permissions & Individual Targets Manager -->
+            <div id="adminMembersCard" class="admin-only-panel bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="users" class="w-5 h-5 text-emerald-600"></i>
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h3 class="font-bold">Quản Lý Tài Khoản, Phân Quyền &amp; Target Riêng</h3>
+                      <span id="pendingMembersBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">0 chờ duyệt</span>
+                    </div>
+                    <p class="text-xs text-slate-500">Mỗi tài khoản <b>Staff</b> có không gian dữ liệu riêng &amp; Target riêng (không bao giờ ghi đè người khác). Nhân viên mới tự bấm <b>Đăng ký</b> trên trang đăng nhập sẽ hiện ở đây để Admin duyệt quyền 1-click.</p>
+                  </div>
+                </div>
+                <button id="refreshMembersBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Tải lại danh sách
+                </button>
+              </div>
+
+              <div class="overflow-x-auto border rounded-xl">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50 text-slate-600">
+                    <tr class="border-b">
+                      <th class="py-2.5 px-3">Tên hiển thị</th>
+                      <th class="py-2.5 px-3">Email tài khoản</th>
+                      <th class="py-2.5 px-3">Phân quyền</th>
+                      <th class="py-2.5 px-3 text-right">Target tháng đang chọn</th>
+                      <th class="py-2.5 px-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody id="membersTableBody" class="divide-y divide-slate-100">
+                    <tr><td colspan="5" class="py-4 text-center text-slate-400">Kết nối Supabase Auth với quyền Admin để quản lý thành viên.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-slate-600">
+                <div class="rounded-lg bg-emerald-50/70 border border-emerald-100 p-2.5"><b class="text-emerald-800">Admin:</b> Toàn quyền dữ liệu chung, duyệt thành viên, giám sát &amp; giao Target riêng cho mọi tài khoản.</div>
+                <div class="rounded-lg bg-indigo-50/70 border border-indigo-100 p-2.5"><b class="text-indigo-800">Staff:</b> Có không gian upload &amp; Target tháng riêng biệt hoàn toàn; xem chỉ-đọc dữ liệu chung, không thể ghi đè người khác.</div>
+                <div class="rounded-lg bg-blue-50/70 border border-blue-100 p-2.5"><b class="text-blue-800">Viewer:</b> Chỉ xem báo cáo chung cửa hàng &amp; Target cá nhân được giao (không chỉnh sửa được dữ liệu).</div>
+              </div>
+            </div>
+
+            <!-- Row 3: Store Identity, Supabase & PIN Lock (Admin-only when Supabase Auth active) -->
+            <div id="systemSettingsCard" class="admin-only-panel bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <div class="flex items-center gap-2"><i data-lucide="settings" class="w-5 h-5 text-slate-700"></i><h3 class="font-bold">Cấu Hình Cửa Hàng, Bảo Mật PIN &amp; Supabase Riêng</h3></div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <label class="block font-semibold">Tên Cửa Hàng
+                  <input id="cfgShopName" type="text" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold">Phụ đề Header
+                  <input id="cfgSubtitle" type="text" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold">Mã cửa hàng / Logo (tối đa 12 ký tự)
+                  <input id="cfgBrandCode" type="text" maxlength="12" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal uppercase" />
+                </label>
+              </div>
+
+              <div id="supabaseSettingsAnchor" class="border-t pt-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-bold text-slate-900">Lưu Trữ Online &amp; Bảo Mật Tuyến Đường (Supabase Auth + Realtime)</div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Đồng bộ Đơn hàng, Target tháng, Tồn kho &amp; Rule.csv giữa nhiều máy. Chỉ dùng <b>Publishable Key</b> (<code>sb_publishable_...</code>), tuyệt đối không dán Secret / service_role key.</p>
+                  </div>
+                  <button id="sbCopySqlBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 text-xs font-semibold transition">
+                    <i data-lucide="database" class="w-3.5 h-3.5"></i> Copy SQL thiết lập
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <label class="block font-semibold">Supabase Project URL (tùy chọn)
+                    <input id="cfgSupabaseUrl" type="url" placeholder="https://xxxx.supabase.co" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                  </label>
+                  <label class="block font-semibold">Supabase Publishable Key / Anon Key (tùy chọn)
+                    <input id="cfgSupabaseKey" type="text" placeholder="sb_publishable_... hoặc anon key" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                  </label>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                    <input id="cfgRequireAuthAll" type="checkbox" class="rounded border-slate-300" />
+                    <span>Bắt buộc đăng nhập Supabase Auth để xem toàn bộ Dashboard (Protected Routes)</span>
+                  </label>
+                  <div class="flex flex-wrap gap-2">
+                    <button id="sbTestBtn" type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Kiểm tra kết nối</button>
+                    <button id="sbPullBtn" type="button" class="rounded-lg border border-blue-200 bg-blue-50 text-blue-800 px-3 py-1.5 text-xs font-semibold hover:bg-blue-100">Tải từ Cloud</button>
+                    <button id="sbPushBtn" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold">Đẩy lên Cloud ngay</button>
+                  </div>
+                </div>
+
+                <div id="supabaseTestOutput" class="hidden rounded-xl px-3 py-2 text-xs"></div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs border-t pt-4">
+                <label class="block font-semibold">GitHub Raw URL cho Rule.csv (tùy chọn)
+                  <input id="cfgRemoteRuleUrl" type="url" placeholder="https://raw.githubusercontent.com/..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold">GitHub Raw URL Tồn kho Center (tùy chọn)
+                  <input id="cfgRemoteInvUrl" type="url" placeholder="https://raw.githubusercontent.com/..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold">GitHub Raw URL Tồn kho &gt;60 ngày (tùy chọn)
+                  <input id="cfgRemoteAgeUrl" type="url" placeholder="https://raw.githubusercontent.com/..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-4 border-t pt-4 text-xs">
+                <div class="flex flex-wrap items-center gap-4">
+                  <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                    <input id="cfgRequirePin" type="checkbox" class="rounded border-slate-300" />
+                    <span>Bật khóa mã PIN cục bộ (dùng khi chưa kết nối Supabase Auth)</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 font-semibold">
+                    <span>Mã PIN quản trị:</span>
+                    <input id="cfgAdminPin" type="password" maxlength="12" class="w-28 border rounded-lg px-2.5 py-1.5 font-normal" />
+                  </label>
+                </div>
+                <button id="saveSettingsBtn" type="button" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 text-sm font-semibold">Lưu Cài Đặt Hệ Thống</button>
+              </div>
+            </div>
+
+            <!-- Row 4: Gemini API Copilot Configuration (Local-only key) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="sparkles" class="w-5 h-5 text-emerald-600"></i>
+                  <div>
+                    <h3 class="font-bold">Trợ Lý AI Cửa Hàng — Gemini API (Interactions API)</h3>
+                    <p class="text-xs text-slate-500">API Key chỉ lưu cục bộ trên trình duyệt này (KHÔNG đồng bộ lên Supabase, KHÔNG xuất ra file JSON sao lưu).</p>
+                  </div>
+                </div>
+                <button id="openAiFromSettingsBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-semibold">
+                  <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Mở Trợ lý AI
+                </button>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <label class="block font-semibold">Gemini API Key (cục bộ trình duyệt)
+                  <input id="cfgGeminiApiKey" type="password" placeholder="AIza..." autocomplete="off" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold">Model Gemini (Interactions API)
+                  <select id="cfgGeminiModel" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal bg-white">
+                    <option value="gemini-4-hydrogen">gemini-4-hydrogen (Khuyến nghị)</option>
+                    <option value="gemini-4-argon">gemini-4-argon (Suy luận nhanh)</option>
+                    <option value="gemini-4-neon">gemini-4-neon (Phân tích sâu)</option>
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhanh)</option>
+                  </select>
+                </label>
+                <label class="block font-semibold">Custom Proxy URL (tùy chọn, nếu dùng Edge Function)
+                  <input id="cfgGeminiProxyUrl" type="url" placeholder="https://xxxx.supabase.co/functions/v1/gemini" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="text-slate-500">Lấy khóa miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-semibold underline">Google AI Studio</a>.</span>
+                <div class="flex flex-wrap gap-2">
+                  <button id="clearGeminiKeyBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-2 text-xs font-semibold hover:bg-rose-50">Xóa Key cục bộ</button>
+                  <button id="saveGeminiSettingsBtn" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-semibold">Lưu Cấu Hình AI</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===============================================================
+               TAB 6: USER GUIDE (HOPE UI)
+               =============================================================== -->
+          <section id="tab-guide" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                  <span class="p-2 rounded-xl bg-blue-50 text-blue-600"><i data-lucide="layout-dashboard" class="w-5 h-5"></i></span>
+                  <h3 class="text-base font-bold text-slate-900">1. Tổng Quan 6 Khu Vực Chức Năng</h3>
+                </div>
+                <ul class="space-y-2.5 text-xs text-slate-600 leading-relaxed">
+                  <li><b class="text-slate-800">Tổng quan điều hành:</b> Xem 3 thẻ KPI chủ chốt, tiến độ hoàn thành từng nhóm hàng, <b>So sánh cùng thời điểm tháng trước (T-1)</b>, biểu đồ Target vs Thực đạt, bảng nhân sự, cảnh báo &amp; tồn kho &gt;60 ngày.</li>
+                  <li><b class="text-slate-800">Phân tích bán hàng:</b> Theo dõi biểu đồ xu hướng theo ngày, cơ cấu điểm, Top 10 model bán chạy và kế hoạch hành động chi tiết cho từng nhân viên.</li>
+                  <li><b class="text-slate-800">Đối soát đơn hàng:</b> Tra cứu chi tiết từng giao dịch từ cả Center SO và GCSM SO theo nguồn, nhóm hàng hoặc tìm nhanh từ thanh tìm kiếm trên cùng.</li>
+                  <li><b class="text-slate-800">Tiện ích khuyến mãi:</b> Tra cứu giá bán lẻ, ưu đãi mua kèm, quà tặng Điện thoại &amp; IoT T12 (hỗ trợ nạp CSV mới).</li>
+                  <li><b class="text-slate-800">Quản lý dữ liệu:</b> Chỉnh Target tháng chung/riêng, nạp file T-1, xuất báo cáo Zalo/Excel, quản lý Rule.csv, tồn kho, phân quyền thành viên &amp; Trợ lý AI Gemini.</li>
+                </ul>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                  <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600"><i data-lucide="upload-cloud" class="w-5 h-5"></i></span>
+                  <h3 class="text-base font-bold text-slate-900">2. Nạp Center SO, GCSM SO &amp; So Sánh T-1</h3>
+                </div>
+                <div class="rounded-xl bg-blue-50/70 border border-blue-100 p-3 text-xs text-blue-800">
+                  Hai nguồn hoạt động hoàn toàn độc lập: tải <b>Center SO</b> chỉ cập nhật Center SO, tải <b>GCSM SO</b> chỉ cập nhật GCSM SO — không bao giờ ghi đè chéo nhau.
+                </div>
+                <ol class="list-decimal pl-4 space-y-2 text-xs text-slate-600 leading-relaxed">
+                  <li>Bấm <b>Center SO</b> hoặc <b>GCSM SO</b> ở thanh trên cùng hoặc cột bên trái để nạp dữ liệu tháng hiện tại.</li>
+                  <li>Bấm <b>Center T-1</b> và <b>GCSM T-1</b> ngay mục <i>So Sánh Cùng Thời Điểm Tháng Trước</i> để hệ thống tự cắt đúng mốc ngày MTD (ví dụ <code>01/12–08/12</code> vs <code>01/11–08/11</code>).</li>
+                  <li><b>Quy tắc lọc chuẩn:</b> Center SO chỉ tính đơn xuất bán <i>Hiệu lực</i>; GCSM SO chỉ tính đơn <i>Completed</i> và tự chấm điểm theo <code>Rule.csv</code>.</li>
+                </ol>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                  <span class="p-2 rounded-xl bg-indigo-50 text-indigo-600"><i data-lucide="shield-check" class="w-5 h-5"></i></span>
+                  <h3 class="text-base font-bold text-slate-900">3. Đa Tài Khoản Supabase, Chống Ghi Đè &amp; Target Riêng</h3>
+                </div>
+                <ul class="space-y-2.5 text-xs text-slate-600 leading-relaxed">
+                  <li><b class="text-slate-800">Phân quyền rõ ràng:</b> Nhân viên mới tự bấm <i>Đăng ký</i> ở màn hình đăng nhập; Admin duyệt quyền 1-click (<code>Admin</code> / <code>Staff</code> / <code>Viewer</code>) tại Tab 5.</li>
+                  <li><b class="text-slate-800">Không gian độc lập &amp; chống ghi đè:</b> Mỗi tài khoản <b>Staff</b> có không gian dữ liệu riêng và Target tháng riêng. Cơ chế kiểm tra phiên bản (<code>version</code>) tự cảnh báo nếu 2 thiết bị sửa đồng thời.</li>
+                  <li><b class="text-slate-800">Chuyển đổi tức thì:</b> Dùng thanh <i>Không gian dữ liệu</i> &amp; <i>Target đang áp dụng</i> ngay phía trên bộ lọc để xem dữ liệu chung cửa hàng hoặc số liệu/Target cá nhân.</li>
+                </ul>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                  <span class="p-2 rounded-xl bg-amber-50 text-amber-600"><i data-lucide="sparkles" class="w-5 h-5"></i></span>
+                  <h3 class="text-base font-bold text-slate-900">4. Giao Diện Hope UI, Đa Ngôn Ngữ &amp; Trợ Lý AI</h3>
+                </div>
+                <ul class="space-y-2.5 text-xs text-slate-600 leading-relaxed">
+                  <li><b class="text-slate-800">Tìm kiếm nhanh:</b> Gõ mã đơn, tên sản phẩm hoặc tên nhân viên vào ô tìm kiếm trên thanh trên cùng để nhảy thẳng sang bảng <i>Đối soát đơn hàng</i>.</li>
+                  <li><b class="text-slate-800">Đa ngôn ngữ (VI / EN / ZH):</b> Bấm nút quả cầu góc phải để đổi ngôn ngữ hiển thị (tự trở về Tiếng Việt khi tải lại trang).</li>
+                  <li><b class="text-slate-800">Tùy chỉnh Hope UI:</b> Bấm nút <b>bánh răng màu cam</b> ở cạnh phải màn hình để chuyển Sáng / Tối / Tự động, chọn 5 bảng màu chủ đạo và bật/tắt Sidebar thu gọn.</li>
+                  <li><b class="text-slate-800">Trợ lý AI Gemini:</b> Bấm nút <b>Trợ lý AI</b> ở góc dưới bên phải để phân tích KPI, tăng/giảm so với tháng trước, tồn kho &gt;60 ngày hoặc soạn báo cáo Zalo tự động.</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
         </div>
       </div>
+    </main>
 
-      <!-- Row 3: Store Identity, Supabase & PIN Lock (Admin-only when Supabase Auth active) -->
-      <div id="systemSettingsCard" class="admin-only-panel bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <div class="flex items-center gap-2"><i data-lucide="settings" class="w-5 h-5 text-slate-700"></i><h3 class="font-bold">Cấu Hình Cửa Hàng, Bảo Mật PIN & Supabase Riêng</h3></div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <label class="block font-semibold">Tên Cửa Hàng
-            <input id="cfgShopName" type="text" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-          <label class="block font-semibold">Phụ đề Header
-            <input id="cfgSubtitle" type="text" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-          <label class="block font-semibold">Mã cửa hàng / Logo (tối đa 12 ký tự)
-            <input id="cfgBrandCode" type="text" maxlength="12" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal uppercase" />
-          </label>
-        </div>
-
-        <div id="supabaseSettingsAnchor" class="border-t pt-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-bold text-slate-900">Lưu Trữ Online & Bảo Mật Tuyến Đường (Supabase Auth + Realtime)</div>
-              <p class="text-[11px] text-slate-500 mt-0.5">Đồng bộ Đơn hàng, Target tháng, Tồn kho &amp; Rule.csv giữa nhiều máy. Chỉ dùng <b>Publishable Key</b> (<code>sb_publishable_...</code>), tuyệt đối không dán Secret / service_role key.</p>
-            </div>
-            <button id="sbCopySqlBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 text-xs font-semibold transition">
-              <i data-lucide="database" class="w-3.5 h-3.5"></i> Copy SQL thiết lập
-            </button>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <label class="block font-semibold">Supabase Project URL (tùy chọn)
-              <input id="cfgSupabaseUrl" type="url" placeholder="https://xxxx.supabase.co" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-            </label>
-            <label class="block font-semibold">Supabase Publishable Key / Anon Key (tùy chọn)
-              <input id="cfgSupabaseKey" type="text" placeholder="sb_publishable_... hoặc anon key" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-            </label>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
-              <input id="cfgRequireAuthAll" type="checkbox" class="rounded border-slate-300" />
-              <span>Bắt buộc đăng nhập Supabase Auth để xem toàn bộ Dashboard (Protected Routes)</span>
-            </label>
-            <div class="flex flex-wrap gap-2">
-              <button id="sbTestBtn" type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Kiểm tra kết nối</button>
-              <button id="sbPullBtn" type="button" class="rounded-lg border border-blue-200 bg-blue-50 text-blue-800 px-3 py-1.5 text-xs font-semibold hover:bg-blue-100">Tải từ Cloud</button>
-              <button id="sbPushBtn" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold">Đẩy lên Cloud ngay</button>
-            </div>
-          </div>
-
-          <div id="supabaseTestOutput" class="hidden rounded-xl px-3 py-2 text-xs"></div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs border-t pt-4">
-          <label class="block font-semibold">GitHub Raw URL cho Rule.csv (tùy chọn)
-            <input id="cfgRemoteRuleUrl" type="url" placeholder="https://raw.githubusercontent.com/..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-          <label class="block font-semibold">GitHub Raw URL Tồn kho Center (tùy chọn)
-            <input id="cfgRemoteInvUrl" type="url" placeholder="https://raw.githubusercontent.com/..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-          <label class="block font-semibold">GitHub Raw URL Tồn kho &gt;60 ngày (tùy chọn)
-            <input id="cfgRemoteAgeUrl" type="url" placeholder="https://raw.githubusercontent.com/..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-4 border-t pt-4 text-xs">
-          <div class="flex flex-wrap items-center gap-4">
-            <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
-              <input id="cfgRequirePin" type="checkbox" class="rounded border-slate-300" />
-              <span>Bật khóa mã PIN cục bộ (dùng khi chưa kết nối Supabase Auth)</span>
-            </label>
-            <label class="inline-flex items-center gap-2 font-semibold">
-              <span>Mã PIN quản trị:</span>
-              <input id="cfgAdminPin" type="password" maxlength="12" class="w-28 border rounded-lg px-2.5 py-1.5 font-normal" />
-            </label>
-          </div>
-          <button id="saveSettingsBtn" type="button" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 text-sm font-semibold">Lưu Cài Đặt Hệ Thống</button>
-        </div>
+    <!-- Hope UI Footer -->
+    <footer class="hope-footer">
+      <div class="hope-content-container flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div class="font-semibold">OPPO Experience &amp; Service Store Bạc Liêu</div>
+        <div>© <span id="hopeFooterYear">2026</span> Bảng điều khiển OPPO Bạc Liêu • Hope UI • Supabase Cloud &amp; Gemini AI</div>
       </div>
+    </footer>
+  </div>
 
-      <!-- Row 4: Gemini API Copilot Configuration (Local-only key) -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <i data-lucide="sparkles" class="w-5 h-5 text-emerald-600"></i>
-            <div>
-              <h3 class="font-bold">Trợ Lý AI Cửa Hàng — Gemini API (Interactions API)</h3>
-              <p class="text-xs text-slate-500">API Key chỉ lưu cục bộ trên trình duyệt này (KHÔNG đồng bộ lên Supabase, KHÔNG xuất ra file JSON sao lưu).</p>
-            </div>
-          </div>
-          <button id="openAiFromSettingsBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-semibold">
-            <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Mở Trợ lý AI
-          </button>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <label class="block font-semibold">Gemini API Key (cục bộ trình duyệt)
-            <input id="cfgGeminiApiKey" type="password" placeholder="AIza..." autocomplete="off" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-          <label class="block font-semibold">Model Gemini (Interactions API)
-            <select id="cfgGeminiModel" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal bg-white">
-              <option value="gemini-4-hydrogen">gemini-4-hydrogen (Khuyến nghị)</option>
-              <option value="gemini-4-argon">gemini-4-argon (Suy luận nhanh)</option>
-              <option value="gemini-4-neon">gemini-4-neon (Phân tích sâu)</option>
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhanh)</option>
-            </select>
-          </label>
-          <label class="block font-semibold">Custom Proxy URL (tùy chọn, nếu dùng Edge Function)
-            <input id="cfgGeminiProxyUrl" type="url" placeholder="https://xxxx.supabase.co/functions/v1/gemini" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-          </label>
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="text-slate-500">Lấy khóa miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-semibold underline">Google AI Studio</a>.</span>
-          <div class="flex flex-wrap gap-2">
-            <button id="clearGeminiKeyBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-2 text-xs font-semibold hover:bg-rose-50">Xóa Key cục bộ</button>
-            <button id="saveGeminiSettingsBtn" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-semibold">Lưu Cấu Hình AI</button>
-          </div>
-        </div>
+  <!-- =======================================================================
+       HOPE UI FLOATING SETTINGS GEAR BUTTON & THEME CUSTOMIZER DRAWER
+       ======================================================================= -->
+  <button id="hopeSettingsBtn" type="button" class="hope-setting-fab" title="Cài đặt giao diện Hope UI" aria-label="Cài đặt giao diện Hope UI">
+    <svg width="20" height="20" viewBox="0 0 24 24" class="hope-spin-slow" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+  </button>
+
+  <div id="hopeSettingsBackdrop" class="hope-drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="hopeSettingsDrawer" class="hope-settings-drawer" aria-label="Cài đặt giao diện Hope UI">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <i data-lucide="palette" class="w-5 h-5 text-amber-500"></i>
+        <h3 class="text-base font-extrabold" data-i18n="menu_settings">Cài đặt giao diện</h3>
       </div>
-    </section>
+      <button id="hopeSettingsClose" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 transition" aria-label="Đóng">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
     </div>
-  </main>
 
+    <div class="flex-1 overflow-y-auto p-5 space-y-6">
+      <!-- Color Mode -->
+      <div>
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3" data-i18n="settings_color_mode">Chế độ màu</h4>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" class="hope-option-btn" data-hope-mode="auto">
+            <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
+            <span data-i18n="mode_auto">Tự động</span>
+          </button>
+          <button type="button" class="hope-option-btn" data-hope-mode="dark">
+            <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+            <span data-i18n="mode_dark">Tối</span>
+          </button>
+          <button type="button" class="hope-option-btn active" data-hope-mode="light">
+            <i data-lucide="sun" class="w-3.5 h-3.5"></i>
+            <span data-i18n="mode_light">Sáng</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Theme Palette -->
+      <div class="border-t border-slate-200 pt-5">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3" data-i18n="settings_theme_color">Màu chủ đạo</h4>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" class="hope-option-btn active justify-start" data-hope-palette="theme-color-default">
+            <span class="w-4 h-4 rounded-full shrink-0" style="background: linear-gradient(135deg,#003893,#3a57e8)"></span>
+            <span data-i18n="color_default">Mặc định (Xanh)</span>
+          </button>
+          <button type="button" class="hope-option-btn justify-start" data-hope-palette="theme-color-green">
+            <span class="w-4 h-4 rounded-full shrink-0" style="background: linear-gradient(135deg,#064e3b,#059669)"></span>
+            <span data-i18n="color_green">OPPO Xanh lá</span>
+          </button>
+          <button type="button" class="hope-option-btn justify-start" data-hope-palette="theme-color-purple">
+            <span class="w-4 h-4 rounded-full shrink-0" style="background: linear-gradient(135deg,#4c1d95,#7c3aed)"></span>
+            <span data-i18n="color_purple">Tím Royal</span>
+          </button>
+          <button type="button" class="hope-option-btn justify-start" data-hope-palette="theme-color-cyan">
+            <span class="w-4 h-4 rounded-full shrink-0" style="background: linear-gradient(135deg,#0c4a6e,#0284c7)"></span>
+            <span data-i18n="color_cyan">Xanh Đại dương</span>
+          </button>
+          <button type="button" class="hope-option-btn justify-start col-span-2" data-hope-palette="theme-color-pink">
+            <span class="w-4 h-4 rounded-full shrink-0" style="background: linear-gradient(135deg,#881337,#e11d48)"></span>
+            <span data-i18n="color_pink">Hồng Ruby</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sidebar Layout -->
+      <div class="border-t border-slate-200 pt-5">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3" data-i18n="settings_sidebar">Kiểu thanh bên (Sidebar)</h4>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="hope-option-btn active" data-hope-sidebar="expanded">
+            <i data-lucide="panel-left" class="w-3.5 h-3.5"></i>
+            <span data-i18n="sidebar_expanded">Mở rộng</span>
+          </button>
+          <button type="button" class="hope-option-btn" data-hope-sidebar="mini">
+            <i data-lucide="panel-left-close" class="w-3.5 h-3.5"></i>
+            <span data-i18n="sidebar_mini">Thu gọn</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-200 pt-4">
+        <button id="hopeResetThemeBtn" type="button" class="w-full rounded-xl border border-slate-300 py-2 text-xs font-semibold hover:bg-slate-50 transition" data-i18n="btn_reset_theme">
+          Khôi phục giao diện mặc định
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Core Scripts -->
   <script src="assets/config.js"></script>
   <script src="data/default-data.js"></script>
   <script src="data/promotions-t12.js"></script>
@@ -834,5 +1171,6 @@
   <script src="assets/gemini-copilot.js"></script>
   <script src="assets/phone-promotions.js"></script>
   <script src="assets/promotions.js"></script>
+  <script src="assets/hope-ui-theme.js"></script>
 </body>
 </html>
