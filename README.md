@@ -8,7 +8,7 @@ Dashboard quản trị bán hàng, điểm KPI, tồn kho, đánh giá nhân s�
 
 1. **Báo cáo KPI, bán hàng & tồn kho chuẩn hóa:**
    - Lọc đơn `Hiệu lực`, đồng bộ bộ lọc ngày trên toàn giao diện, thống nhất quy tắc doanh thu bán lẻ giữa `Center SO` và `GCSM SO`.
-   - Upload trực tiếp file **Tồn kho Center (.csv/.xlsx)**, **Tồn kho >60 ngày (.csv/.xlsx)**, trình quản lý **Rule.csv** và **Sao lưu / Khôi phục JSON**.
+   - Upload trực tiếp file **Tồn kho Center (.csv/.xlsx)** (hỗ trợ cả file xuất `Storage_*.csv` lẫn bảng chuẩn hóa), trình quản lý **Rule.csv** và **Sao lưu / Khôi phục JSON**.
 2. **Supabase Auth, Protected Routes & Đồng bộ Cloud trọn bộ:**
    - Bảo vệ tuyến đường (`#overview`, `#sales`, `#transactions`, `#promotions`, `#management`) bằng đăng nhập Email/Mật khẩu qua **Supabase Auth** (`getUser()` xác thực phía máy chủ).
    - Phân quyền database-level qua bảng `public.store_members` (`admin` được ghi/cấu hình; `viewer` chỉ xem báo cáo) + **Row Level Security (RLS)** bảo vệ bảng `public.dashboard_state`.
@@ -16,7 +16,7 @@ Dashboard quản trị bán hàng, điểm KPI, tồn kho, đánh giá nhân s�
    - Hỗ trợ chế độ Offline (`LocalStorage`) + khóa PIN cục bộ khi chưa cấu hình Supabase.
 3. **Trợ lý AI Vận Hành Cửa Hàng (Gemini Interactions API):**
    - Dùng `gemini-4-hydrogen` (cùng tùy chọn `gemini-4-argon`, `gemini-4-neon`, `gemini-3.5-flash-lite`) qua `@google/genai` Interactions API (streaming + hội thoại nhiều lượt).
-   - Tự động đọc KPI, hụt Target, tồn >60 ngày, xếp hạng nhân sự và khuyến mãi đang lọc; có sẵn 4 nút tác vụ nhanh (**Phân tích hụt Target**, **Xả tồn >60 ngày**, **Coaching nhân sự**, **Viết báo cáo Zalo**).
+   - Tự động đọc KPI, hụt Target, chi tiết model tồn kho, xếp hạng nhân sự và khuyến mãi đang lọc; có sẵn 4 nút tác vụ nhanh (**Phân tích hụt Target**, **Chiến lược đẩy bán tồn kho**, **Coaching nhân sự**, **Viết báo cáo Zalo**).
    - Gemini API Key chỉ lưu cục bộ trên trình duyệt của người dùng (không đồng bộ Supabase, không xuất trong file backup JSON).
 
 ---
