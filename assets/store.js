@@ -11,6 +11,7 @@
     BASE_TARGETS: 'my_oppo_dashboard_base_targets_v1',
     RULES: 'my_oppo_dashboard_rules_v1',
     INVENTORY: 'my_oppo_dashboard_inventory_v1',
+    BRANDING: 'my_oppo_dashboard_branding_v1',
     CONFIG: 'my_oppo_dashboard_config_v1',
     CLIENT_ID: 'my_oppo_dashboard_client_id_v1',
     PIN_UNLOCKED: 'my_oppo_dashboard_pin_unlocked_session',
@@ -139,6 +140,110 @@
     return `${KEYS.PERSONAL_TARGETS}::${String(userId || 'local')}`;
   }
 
+  function extractRegionName(shopName, explicitRegion) {
+    const cleanExplicit = String(explicitRegion || '').trim();
+    if (cleanExplicit) return cleanExplicit;
+    const raw = String(shopName || '').trim();
+    const m = raw.match(/^OPPO\s+(?:Experience\s*&\s*Service\s*Store|Service\s*Store|Store|Shop)\s+(.+)$/i);
+    if (m && m[1]) return m[1].trim();
+    const m2 = raw.match(/^OPPO\s+(.+)$/i);
+    if (m2 && m2[1]) return m2[1].trim();
+    return 'Bạc Liêu';
+  }
+
+  function getActiveBranding() {
+    const cfg = getConfig();
+    const meta = state.data?.meta || {};
+    const savedLocal = loadJson(scopedKey(KEYS.BRANDING), null);
+
+    let src = null;
+    if (meta.customBranding && meta.shopName) {
+      src = meta;
+    } else if (savedLocal && savedLocal.shopName) {
+      src = savedLocal;
+    } else if (state.workspaceScope === 'shared') {
+      src = {
+        shopName: cfg.shopName || meta.shopName || 'OPPO Experience & Service Store Bạc Liêu',
+        regionName: cfg.regionName || '',
+        subtitle: cfg.subtitle || 'Sales, KPI & Inventory Management Dashboard',
+        brandCode: cfg.brandCode || 'VN001002'
+      };
+    } else {
+      src = {
+        shopName: meta.shopName || cfg.shopName || 'OPPO Experience & Service Store Bạc Liêu',
+        regionName: meta.regionName || cfg.regionName || '',
+        subtitle: meta.subtitle || cfg.subtitle || 'Sales, KPI & Inventory Management Dashboard',
+        brandCode: meta.brandCode || cfg.brandCode || 'VN001002'
+      };
+    }
+
+    const shopName = String(src.shopName || 'OPPO Experience & Service Store Bạc Liêu').trim();
+    const regionName = extractRegionName(shopName, src.regionName);
+    const subtitle = String(src.subtitle || cfg.subtitle || 'Sales, KPI & Inventory Management Dashboard').trim();
+    const brandCode = String(src.brandCode || cfg.brandCode || 'VN001002').trim().slice(0, 12).toUpperCase();
+    return {
+      shopName,
+      regionName,
+      subtitle,
+      brandCode,
+      customBranding: Boolean(meta.customBranding || savedLocal?.customBranding)
+    };
+  }
+
+  function saveWorkspaceBranding(branding, options = {}) {
+    const prev = getActiveBranding();
+    const regionName = String(branding?.regionName ?? prev.regionName ?? '').trim();
+    const shopName =
+      String(branding?.shopName || '').trim() ||
+      (regionName ? `OPPO Experience & Service Store ${regionName}` : prev.shopName);
+    const finalRegion = extractRegionName(shopName, regionName);
+    const subtitle = String(branding?.subtitle ?? prev.subtitle ?? 'Sales, KPI & Inventory Management Dashboard').trim();
+    const brandCode = String(branding?.brandCode ?? prev.brandCode ?? 'VN001002').trim().slice(0, 12).toUpperCase() || 'VN001002';
+
+    const cleanBranding = {
+      regionName: finalRegion,
+      shopName,
+      subtitle,
+      brandCode,
+      customBranding: true
+    };
+
+    saveJson(scopedKey(KEYS.BRANDING), cleanBranding);
+
+    if (state.data) {
+      if (!state.data.meta || typeof state.data.meta !== 'object') {
+        state.data.meta = {};
+      }
+      state.data.meta.regionName = finalRegion;
+      state.data.meta.shopName = shopName;
+      state.data.meta.subtitle = subtitle;
+      state.data.meta.brandCode = brandCode;
+      state.data.meta.customBranding = true;
+    }
+
+    if (state.workspaceScope === 'shared' || !window.SupabaseAuth?.isConfigured?.()) {
+      saveConfig({ regionName: finalRegion, shopName, subtitle, brandCode });
+    }
+
+    if (options.persist !== false) {
+      persistData({ source: 'local', sync: options.sync !== false });
+      if (options.immediateSync && window.StoreSync?.syncNowQuietly) {
+        window.StoreSync.syncNowQuietly();
+      }
+    }
+    return cleanBranding;
+  }
+
+  function applyBrandingToMeta(targetData, branding) {
+    if (!targetData || !branding || !branding.customBranding) return;
+    if (!targetData.meta || typeof targetData.meta !== 'object') targetData.meta = {};
+    targetData.meta.regionName = branding.regionName;
+    targetData.meta.shopName = branding.shopName;
+    targetData.meta.subtitle = branding.subtitle;
+    targetData.meta.brandCode = branding.brandCode;
+    targetData.meta.customBranding = true;
+  }
+
   function loadWorkspaceFromLocal(wsId = state.workspaceId) {
     const saved = loadJson(scopedKey(KEYS.DATA, wsId), null);
     if (saved && Array.isArray(saved.categories) && Array.isArray(saved.centerRecords) && Array.isArray(saved.gcsmRecords)) {
@@ -150,9 +255,17 @@
     }
     state.targets = loadJson(scopedKey(KEYS.TARGETS, wsId), {});
     state.inventory = loadJson(scopedKey(KEYS.INVENTORY, wsId), null);
-    const cfg = getConfig();
-    if (cfg.shopName && state.data.meta) {
-      state.data.meta.shopName = cfg.shopName;
+    const savedBranding = loadJson(scopedKey(KEYS.BRANDING, wsId), null);
+    if (savedBranding && savedBranding.customBranding) {
+      applyBrandingToMeta(state.data, savedBranding);
+    } else if (wsId === 'main') {
+      const cfg = getConfig();
+      if (cfg.shopName && state.data.meta) {
+        state.data.meta.shopName = cfg.shopName;
+        if (cfg.regionName) state.data.meta.regionName = cfg.regionName;
+        if (cfg.subtitle) state.data.meta.subtitle = cfg.subtitle;
+        if (cfg.brandCode) state.data.meta.brandCode = cfg.brandCode;
+      }
     }
     return state.data;
   }
@@ -314,21 +427,21 @@
   }
 
   function resetToDefault(sync = true) {
+    const activeBranding = getActiveBranding();
     try {
       localStorage.removeItem(scopedKey(KEYS.DATA));
     } catch (e) { /* ignore */ }
     state.data = clone(window.DEFAULT_SHOP_DATA);
-    const cfg = getConfig();
-    if (cfg.shopName && state.data.meta) state.data.meta.shopName = cfg.shopName;
+    applyBrandingToMeta(state.data, activeBranding);
     state.storageSource = 'default';
     if (sync && window.StoreSync) window.StoreSync.queueSave();
     return state.data;
   }
 
   function loadDemoData(sync = false) {
+    const activeBranding = getActiveBranding();
     state.data = clone(window.DEMO_SHOP_DATA);
-    const cfg = getConfig();
-    if (cfg.shopName && state.data.meta) state.data.meta.shopName = cfg.shopName;
+    applyBrandingToMeta(state.data, activeBranding);
     state.storageSource = 'demo';
     saveJson(scopedKey(KEYS.DATA), state.data);
     if (sync && window.StoreSync) window.StoreSync.queueSave();
@@ -407,6 +520,9 @@
     saveJson,
     getConfig,
     saveConfig,
+    extractRegionName,
+    getActiveBranding,
+    saveWorkspaceBranding,
     clearLocalSupabaseOverride,
     hasLocalSupabaseOverride,
     getSupabaseKey,

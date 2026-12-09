@@ -106,11 +106,12 @@
   }
 
   function buildSystemInstruction() {
+    const branding = window.AppStore?.getActiveBranding ? window.AppStore.getActiveBranding() : null;
     const cfg = window.AppStore ? window.AppStore.getConfig() : {};
     const snapshot = typeof window.getDashboardContextSnapshot === 'function' ? window.getDashboardContextSnapshot() : null;
 
     const lines = [
-      `Bạn là Trợ lý AI Vận Hành Cửa Hàng chuyên nghiệp của "${cfg.shopName || 'OPPO Experience & Service Store Bạc Liêu'}".`,
+      `Bạn là Trợ lý AI Vận Hành Cửa Hàng chuyên nghiệp của "${branding?.shopName || cfg.shopName || 'OPPO Experience & Service Store Bạc Liêu'}".`,
       'Trả lời bằng tiếng Việt súc tích, thực tế, bám sát số liệu cửa hàng dưới đây. Không bịa đặt số liệu nếu dữ liệu trống; nếu dữ liệu trống hãy nhắc người dùng tải file Center SO / GCSM SO hoặc bấm Demo.',
       'Khi đưa ra đề xuất, ưu tiên hành động cụ thể theo nhóm hàng, model, nhân viên và khuyến mãi hiện có.',
       ''

@@ -95,6 +95,15 @@
     window.AppStore.state.data = row.data;
     window.AppStore.state.storageSource = 'supabase';
     window.AppStore.saveJson(window.AppStore.scopedKey(window.AppStore.KEYS.DATA), row.data);
+    if (row.data.meta && row.data.meta.customBranding && row.data.meta.shopName) {
+      window.AppStore.saveJson(window.AppStore.scopedKey(window.AppStore.KEYS.BRANDING), {
+        regionName: row.data.meta.regionName || window.AppStore.extractRegionName(row.data.meta.shopName),
+        shopName: row.data.meta.shopName,
+        subtitle: row.data.meta.subtitle || '',
+        brandCode: row.data.meta.brandCode || '',
+        customBranding: true
+      });
+    }
 
     if (row.targets && typeof row.targets === 'object') {
       window.AppStore.saveJson(window.AppStore.scopedKey(window.AppStore.KEYS.TARGETS), row.targets);
@@ -437,6 +446,19 @@
     saveTimer = setTimeout(() => saveNow(false, false), 800);
   }
 
+  function syncNowQuietly() {
+    const client = getClient();
+    const authState = window.SupabaseAuth ? window.SupabaseAuth.getState() : { canWritePersonal: false, isAdmin: false };
+    const ws = window.AppStore.state;
+    const canWrite =
+      !ws.workspaceReadOnly &&
+      (ws.workspaceScope === 'shared' ? authState.isAdmin : authState.canWritePersonal && ws.workspaceOwnerId === authState.user?.id);
+    if (!client || !remoteReady || !canWrite || conflictInfo) return;
+    clearTimeout(saveTimer);
+    pending = true;
+    return saveNow(false, false);
+  }
+
   async function pushNow() {
     if (!isConfigured()) {
       window.showToast?.('Chưa cấu hình Supabase URL & Publishable Key.', 'error');
@@ -657,6 +679,7 @@
     reconnect,
     switchWorkspace,
     queueSave,
+    syncNowQuietly,
     pushNow,
     pullNow,
     loadUserTargets,

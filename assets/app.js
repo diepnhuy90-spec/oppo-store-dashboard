@@ -87,7 +87,7 @@
 
   function updateHeaderAndBadges() {
     const data = window.AppStore.state.data;
-    const cfg = window.AppStore.getConfig();
+    const branding = window.AppStore.getActiveBranding();
     const titleEl = document.getElementById('shopTitle');
     const subEl = document.getElementById('shopSubtitle');
     const brandEl = document.getElementById('brandBadgeText');
@@ -96,9 +96,29 @@
     const countEl = document.getElementById('recordCountSummary');
     const badgeEl = document.getElementById('storageBadge');
 
-    if (titleEl) titleEl.textContent = cfg.shopName || data.meta?.shopName || 'Store Dashboard';
-    if (subEl) subEl.textContent = cfg.subtitle || 'Sales, KPI & Inventory Management Dashboard';
-    if (brandEl) brandEl.textContent = (cfg.brandCode || 'VN001002').slice(0, 12).toUpperCase();
+    if (titleEl) titleEl.textContent = branding.shopName;
+    if (subEl) subEl.textContent = branding.subtitle;
+    if (brandEl) brandEl.textContent = branding.brandCode;
+    document.title = `${branding.shopName} — Hope UI Dashboard`;
+
+    const sideRegionEl = document.getElementById('sidebarRegionLabel');
+    const sideFootTitleEl = document.getElementById('sidebarFooterTitle');
+    const sideFootSubEl = document.getElementById('sidebarFooterSub');
+    const footStoreEl = document.getElementById('hopeFooterStore');
+    const footRegionEl = document.getElementById('hopeFooterRegion');
+    const homeLinkEl = document.querySelector('[data-sidebar-home="true"]');
+
+    if (sideRegionEl) sideRegionEl.textContent = `OPPO ${branding.regionName}`;
+    if (sideFootTitleEl) sideFootTitleEl.textContent = `OPPO Service ${branding.regionName}`;
+    if (sideFootSubEl) sideFootSubEl.textContent = `Khu vực • OPPO ${branding.regionName}`;
+    if (footStoreEl) footStoreEl.textContent = branding.shopName;
+    if (footRegionEl) footRegionEl.textContent = `OPPO ${branding.regionName}`;
+    if (homeLinkEl) homeLinkEl.setAttribute('title', branding.shopName);
+
+    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false, canWritePersonal: true };
+    const canEditRegion = !window.AppStore.state.workspaceReadOnly && (!auth.configured || auth.canWritePersonal);
+    document.getElementById('editRegionBtn')?.classList.toggle('hidden', !canEditRegion);
+
     if (fileEl) fileEl.textContent = data.meta?.fileName || 'Chưa có dữ liệu upload';
     if (updatedEl) updatedEl.textContent = data.meta?.uploadedAt || '';
 
@@ -1922,13 +1942,41 @@
 
   function populateSettingsForm() {
     const cfg = window.AppStore.getConfig();
+    const branding = window.AppStore.getActiveBranding();
     const setVal = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.value = val || '';
     };
-    setVal('cfgShopName', cfg.shopName);
-    setVal('cfgSubtitle', cfg.subtitle);
-    setVal('cfgBrandCode', cfg.brandCode);
+    setVal('cfgRegionName', branding.regionName);
+    setVal('cfgShopName', branding.shopName);
+    setVal('cfgSubtitle', branding.subtitle);
+    setVal('cfgBrandCode', branding.brandCode);
+
+    const wsState = window.AppStore.state;
+    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false, canWritePersonal: true };
+    const readOnly = Boolean(wsState.workspaceReadOnly || (auth.configured && !auth.canWritePersonal));
+    const scopeBadge = document.getElementById('brandingScopeBadge');
+    if (scopeBadge) {
+      if (readOnly) {
+        scopeBadge.textContent = 'Chỉ đọc (không sửa được)';
+        scopeBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+      } else if (wsState.workspaceScope === 'personal') {
+        scopeBadge.textContent = `Riêng tài khoản (${auth.displayName || auth.user?.email || 'Cá nhân'})`;
+        scopeBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700';
+      } else if (auth.configured) {
+        scopeBadge.textContent = 'Dữ liệu chung toàn cửa hàng';
+        scopeBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700';
+      } else {
+        scopeBadge.textContent = 'Lưu cục bộ trình duyệt';
+        scopeBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700';
+      }
+    }
+    document.getElementById('brandingReadOnlyNote')?.classList.toggle('hidden', !readOnly);
+    ['cfgRegionName', 'cfgShopName', 'cfgBrandCode', 'cfgSubtitle', 'saveBrandingBtn'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = readOnly;
+    });
+
     setVal('cfgSupabaseUrl', cfg.supabaseUrl);
     setVal('cfgSupabaseKey', window.AppStore.getSupabaseKey(cfg));
     setVal('cfgRemoteRuleUrl', cfg.remoteRuleCsvUrl);
@@ -2033,9 +2081,9 @@
     const fmtLines = (arr) =>
       arr.length ? arr.map((x) => `• ${x.name}: ${fmtNumber(x.actual)} / ${fmtNumber(x.target)} điểm (${fmtPercent(x.actual / x.target)})`) : ['• Không có hạng mục nào'];
 
-    const cfg = window.AppStore.getConfig();
+    const branding = window.AppStore.getActiveBranding();
     const report = [
-      `📊 BÁO CÁO KPI — ${cfg.shopName || 'STORE DASHBOARD'}`,
+      `📊 BÁO CÁO KPI — ${branding.shopName || 'STORE DASHBOARD'}`,
       `🎯 1. TỔNG QUAN ĐIỂM & TARGET`,
       `• Tổng điểm: ${fmtNumber(total.actual)} / ${fmtNumber(total.target)} điểm` + (total.target > 0 ? ` (đạt ${fmtPercent(total.actual / total.target)})` : ''),
       '',
@@ -2610,7 +2658,105 @@
       await window.StoreSync?.pushNow();
     });
 
-    // Save Store & Supabase & PIN Configuration (chỉ Admin)
+    // Per-Account Region & Store Branding (Tab 5 + Quick Modal on Banner)
+    function bindRegionAutoSync(regionId, shopId) {
+      const regionEl = document.getElementById(regionId);
+      const shopEl = document.getElementById(shopId);
+      if (!regionEl || !shopEl) return;
+      regionEl.addEventListener('input', () => {
+        const reg = regionEl.value.trim();
+        const curShop = shopEl.value.trim();
+        if (!curShop || /^OPPO\s+Experience\s*&\s*Service\s*Store\b/i.test(curShop)) {
+          shopEl.value = reg ? `OPPO Experience & Service Store ${reg}` : 'OPPO Experience & Service Store';
+        }
+      });
+    }
+    bindRegionAutoSync('cfgRegionName', 'cfgShopName');
+    bindRegionAutoSync('modalRegionName', 'modalShopName');
+
+    function handleSaveBranding(regionVal, shopVal, brandVal, subVal) {
+      if (!ensureAdminAccess('Đổi tên khu vực & cửa hàng')) return false;
+      const cleanRegion = String(regionVal || '').trim();
+      const cleanShop =
+        String(shopVal || '').trim() ||
+        (cleanRegion ? `OPPO Experience & Service Store ${cleanRegion}` : 'OPPO Experience & Service Store Bạc Liêu');
+      const saved = window.AppStore.saveWorkspaceBranding(
+        {
+          regionName: cleanRegion,
+          shopName: cleanShop,
+          brandCode: String(brandVal || '').trim() || 'VN001002',
+          subtitle: String(subVal || '').trim() || 'Sales, KPI & Inventory Management Dashboard'
+        },
+        { immediateSync: true }
+      );
+      renderDashboard();
+      showToast(`Đã cập nhật khu vực "${saved.regionName}" (${saved.shopName}).`);
+      return true;
+    }
+
+    document.getElementById('saveBrandingBtn')?.addEventListener('click', () => {
+      handleSaveBranding(
+        document.getElementById('cfgRegionName')?.value,
+        document.getElementById('cfgShopName')?.value,
+        document.getElementById('cfgBrandCode')?.value,
+        document.getElementById('cfgSubtitle')?.value
+      );
+    });
+
+    document.getElementById('brandingSwitchPersonalBtn')?.addEventListener('click', async () => {
+      const auth = window.SupabaseAuth?.getState();
+      if (auth?.isAuthenticated && auth.user?.id && window.StoreSync?.switchWorkspace) {
+        await window.StoreSync.switchWorkspace(`user:${auth.user.id}`);
+        showToast('Đã chuyển sang không gian riêng của bạn để chỉnh sửa tên khu vực.');
+      }
+    });
+
+    function openRegionModal() {
+      const modal = document.getElementById('regionBrandingModal');
+      if (!modal) return;
+      if (!ensureAdminAccess('Đổi tên khu vực & cửa hàng')) return;
+      const branding = window.AppStore.getActiveBranding();
+      const wsLabel = window.AppStore.state.workspaceLabel || 'Không gian hiện tại';
+      const hintEl = document.getElementById('regionModalScopeHint');
+      if (hintEl) hintEl.textContent = `Đang áp dụng cho: ${wsLabel}`;
+      const setM = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || '';
+      };
+      setM('modalRegionName', branding.regionName);
+      setM('modalShopName', branding.shopName);
+      setM('modalBrandCode', branding.brandCode);
+      setM('modalSubtitle', branding.subtitle);
+      modal.classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+      document.getElementById('modalRegionName')?.focus();
+    }
+
+    function closeRegionModal() {
+      document.getElementById('regionBrandingModal')?.classList.add('hidden');
+    }
+
+    document.getElementById('editRegionBtn')?.addEventListener('click', openRegionModal);
+    document.getElementById('modalCloseBrandingBtn')?.addEventListener('click', closeRegionModal);
+    document.getElementById('modalCancelBrandingBtn')?.addEventListener('click', closeRegionModal);
+    document.getElementById('regionBrandingModal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeRegionModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeRegionModal();
+    });
+    document.getElementById('regionBrandingForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ok = handleSaveBranding(
+        document.getElementById('modalRegionName')?.value,
+        document.getElementById('modalShopName')?.value,
+        document.getElementById('modalBrandCode')?.value,
+        document.getElementById('modalSubtitle')?.value
+      );
+      if (ok) closeRegionModal();
+    });
+
+    // Save Supabase & PIN System Configuration (chỉ Admin)
     document.getElementById('saveSettingsBtn')?.addEventListener('click', async () => {
       if (window.SupabaseAuth?.isConfigured()) {
         if (!window.SupabaseAuth.requireSystemAdmin('Lưu cài đặt hệ thống')) return;
@@ -2626,10 +2772,7 @@
         return;
       }
 
-      const next = window.AppStore.saveConfig({
-        shopName: document.getElementById('cfgShopName').value.trim() || 'OPPO Experience & Service Store Bạc Liêu',
-        subtitle: document.getElementById('cfgSubtitle').value.trim() || 'Sales, KPI & Inventory Management Dashboard',
-        brandCode: document.getElementById('cfgBrandCode').value.trim() || 'VN001002',
+      window.AppStore.saveConfig({
         supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
         supabasePublishableKey: sbKey,
         supabaseAnonKey: sbKey,
@@ -2640,13 +2783,10 @@
         adminPin: document.getElementById('cfgAdminPin').value.trim() || '1234',
         requirePinForAdmin: document.getElementById('cfgRequirePin').checked
       });
-      if (window.AppStore.state.data?.meta) {
-        window.AppStore.state.data.meta.shopName = next.shopName;
-      }
       if (window.SupabaseAuth) await window.SupabaseAuth.reconnect();
       if (window.StoreSync) await window.StoreSync.reconnect();
       renderDashboard();
-      showToast('Đã lưu cài đặt cửa hàng, Supabase Auth & đồng bộ.');
+      showToast('Đã lưu cài đặt hệ thống, Supabase Auth & đồng bộ.');
     });
 
     // Gemini API Settings (cục bộ trình duyệt)

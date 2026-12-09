@@ -413,7 +413,7 @@
           </div>
           <div>
             <h2 class="text-base font-extrabold text-slate-900">${modeTitle}</h2>
-            <p class="text-xs text-slate-500">${esc(cfg.shopName || 'OPPO Store Dashboard')} • Phân quyền đa tài khoản</p>
+            <p class="text-xs text-slate-500">${esc(window.AppStore?.getActiveBranding?.().shopName || cfg.shopName || 'OPPO Store Dashboard')} • Phân quyền đa tài khoản</p>
           </div>
         </div>
 
