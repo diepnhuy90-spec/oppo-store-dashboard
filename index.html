@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261209-2" />
+  <link rel="stylesheet" href="assets/style.css?v=20261209-3" />
   <script>
     tailwind.config = {
       theme: {
@@ -379,7 +379,13 @@
               </select>
             </div>
             <button id="dashClearFilters" type="button" class="border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-50 transition" data-i18n="filter_clear">Xóa bộ lọc</button>
-            <p class="text-xs text-slate-500">Khoảng ngày áp dụng toàn trang; lọc nhân viên áp dụng cho các bảng phân tích chi tiết (giữ nguyên KPI tổng cửa hàng).</p>
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn nhanh khoảng ngày">
+              <button type="button" data-date-preset="today" class="date-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition">Hôm nay</button>
+              <button type="button" data-date-preset="7d" class="date-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition">7 ngày</button>
+              <button type="button" data-date-preset="month" class="date-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition">Tháng này</button>
+              <button type="button" data-date-preset="all" class="date-preset-btn px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition">Tất cả</button>
+            </div>
+            <p class="text-xs text-slate-500">Khoảng ngày áp dụng toàn trang; lọc nhân viên áp dụng cho các bảng &amp; biểu đồ xu hướng chi tiết.</p>
           </section>
 
           <!-- ===============================================================
@@ -387,6 +393,86 @@
                =============================================================== -->
           <section id="tab-overview" class="tab-content space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="heroKpiCards"></div>
+
+            <!-- 4 Dynamic Daily Trend Sparklines -->
+            <div id="sparklineTrendRow" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-xs font-semibold text-slate-500" data-i18n="spark_points">Xu hướng Điểm KPI / ngày</span>
+                  <span id="sparkDeltaPoints" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">—</span>
+                </div>
+                <div id="sparkValPoints" class="text-lg font-extrabold text-slate-900 mb-2">0 điểm</div>
+                <div class="relative h-[68px]"><canvas id="sparkChartPoints"></canvas></div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-xs font-semibold text-slate-500" data-i18n="spark_rev">Xu hướng Doanh thu / ngày</span>
+                  <span id="sparkDeltaRev" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">—</span>
+                </div>
+                <div id="sparkValRev" class="text-lg font-extrabold text-slate-900 mb-2">0 ₫</div>
+                <div class="relative h-[68px]"><canvas id="sparkChartRev"></canvas></div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-xs font-semibold text-slate-500" data-i18n="spark_center">Nhịp đơn Center SO</span>
+                  <span id="sparkDeltaCenter" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">—</span>
+                </div>
+                <div id="sparkValCenter" class="text-lg font-extrabold text-slate-900 mb-2">0 đơn</div>
+                <div class="relative h-[68px]"><canvas id="sparkChartCenter"></canvas></div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-xs font-semibold text-slate-500" data-i18n="spark_gcsm">Nhịp đơn Dịch vụ GCSM</span>
+                  <span id="sparkDeltaGcsm" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">—</span>
+                </div>
+                <div id="sparkValGcsm" class="text-lg font-extrabold text-slate-900 mb-2">0 đơn</div>
+                <div class="relative h-[68px]"><canvas id="sparkChartGcsm"></canvas></div>
+              </div>
+            </div>
+
+            <!-- Interactive Multi-Mode Trend & Cumulative Target Pace Hub -->
+            <section id="overviewTrendSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                <div class="xl:col-span-8 flex flex-col">
+                  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                    <div>
+                      <h2 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                        <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
+                        <span data-i18n="card_dynamic_trend">Biểu Đồ Xu Hướng &amp; Tiến Độ Target Động</span>
+                      </h2>
+                      <p id="overviewTrendSub" class="text-xs text-slate-500 mt-0.5">Đối chiếu lũy kế thực tế với đường mục tiêu chuẩn &amp; dữ liệu cùng kỳ T-1</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+                        <button type="button" data-trend-view="pace" class="trend-view-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm">Lũy kế Target</button>
+                        <button type="button" data-trend-view="daily" class="trend-view-btn px-2.5 py-1.5 rounded-lg text-slate-600">Theo ngày</button>
+                        <button type="button" data-trend-view="weekday" class="trend-view-btn px-2.5 py-1.5 rounded-lg text-slate-600">Theo Thứ</button>
+                        <button type="button" data-trend-view="category" class="trend-view-btn px-2.5 py-1.5 rounded-lg text-slate-600">Nhóm hàng</button>
+                      </div>
+                      <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+                        <button type="button" data-trend-metric="points" class="trend-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-emerald-700 shadow-sm">Điểm</button>
+                        <button type="button" data-trend-metric="revenue" class="trend-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600">Doanh thu</button>
+                        <button type="button" data-trend-metric="qty" class="trend-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600">Số lượng</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="relative flex-1 min-h-[300px]">
+                    <canvas id="overviewDynamicTrendChart"></canvas>
+                  </div>
+                </div>
+
+                <div class="xl:col-span-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                      <h3 class="text-sm font-bold text-slate-900">Nhịp Chạy &amp; Dự Báo Tháng</h3>
+                      <span id="paceStatusPill" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Đang tính</span>
+                    </div>
+                    <div id="overviewPaceSummary" class="space-y-2.5 text-xs"></div>
+                  </div>
+                  <div id="overviewPaceTip" class="rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-[11px] text-slate-600 leading-relaxed"></div>
+                </div>
+              </div>
+            </section>
 
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
@@ -616,6 +702,27 @@
                 <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
                   <canvas id="categoryDoughnutChart"></canvas>
                 </div>
+              </div>
+            </div>
+
+            <!-- Dynamic Staff Daily Trend Chart -->
+            <div id="staffTrendSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                    <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                    <span data-i18n="card_staff_trend">Xu Hướng Đóng Góp Nhân Sự Theo Ngày</span>
+                  </h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Theo dõi nhịp bán hàng mỗi ngày của Top 5 nhân viên (hoặc nhân viên đang lọc)</p>
+                </div>
+                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <button type="button" data-staff-metric="points" class="staff-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm">Điểm KPI</button>
+                  <button type="button" data-staff-metric="revenue" class="staff-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600">Doanh thu</button>
+                  <button type="button" data-staff-metric="qty" class="staff-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600">Số lượng</button>
+                </div>
+              </div>
+              <div class="relative h-[290px]">
+                <canvas id="staffTrendChart"></canvas>
               </div>
             </div>
 
@@ -1243,19 +1350,19 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261209-2"></script>
-  <script src="data/default-data.js?v=20261209-2"></script>
-  <script src="data/promotions-t12.js?v=20261209-2"></script>
-  <script src="data/promotions-phone-t12.js?v=20261209-2"></script>
-  <script src="assets/store.js?v=20261209-2"></script>
-  <script src="assets/rule-engine.js?v=20261209-2"></script>
-  <script src="assets/admin-lock.js?v=20261209-2"></script>
-  <script src="assets/supabase-auth.js?v=20261209-2"></script>
-  <script src="assets/supabase-sync.js?v=20261209-2"></script>
-  <script src="assets/app.js?v=20261209-2"></script>
-  <script src="assets/gemini-copilot.js?v=20261209-2"></script>
-  <script src="assets/phone-promotions.js?v=20261209-2"></script>
-  <script src="assets/promotions.js?v=20261209-2"></script>
-  <script src="assets/hope-ui-theme.js?v=20261209-2"></script>
+  <script src="assets/config.js?v=20261209-3"></script>
+  <script src="data/default-data.js?v=20261209-3"></script>
+  <script src="data/promotions-t12.js?v=20261209-3"></script>
+  <script src="data/promotions-phone-t12.js?v=20261209-3"></script>
+  <script src="assets/store.js?v=20261209-3"></script>
+  <script src="assets/rule-engine.js?v=20261209-3"></script>
+  <script src="assets/admin-lock.js?v=20261209-3"></script>
+  <script src="assets/supabase-auth.js?v=20261209-3"></script>
+  <script src="assets/supabase-sync.js?v=20261209-3"></script>
+  <script src="assets/app.js?v=20261209-3"></script>
+  <script src="assets/gemini-copilot.js?v=20261209-3"></script>
+  <script src="assets/phone-promotions.js?v=20261209-3"></script>
+  <script src="assets/promotions.js?v=20261209-3"></script>
+  <script src="assets/hope-ui-theme.js?v=20261209-3"></script>
 </body>
 </html>
