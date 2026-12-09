@@ -211,6 +211,54 @@
     return { ok: true };
   }
 
+  async function deleteMember(userId) {
+    if (!client || !getState().isAdmin) {
+      return { ok: false, error: 'Chỉ tài khoản Admin mới có quyền xóa tài khoản.' };
+    }
+    if (!userId) {
+      return { ok: false, error: 'Thiếu mã tài khoản cần xóa.' };
+    }
+    if (userId === state.user?.id) {
+      return { ok: false, error: 'Không thể tự xóa tài khoản Admin đang đăng nhập.' };
+    }
+    const target = (state.members || []).find((m) => m.user_id === userId);
+    if (target && target.role === 'admin') {
+      const adminCount = (state.members || []).filter((m) => m.role === 'admin').length;
+      if (adminCount <= 1) {
+        return { ok: false, error: 'Không thể xóa tài khoản Admin cuối cùng của cửa hàng.' };
+      }
+    }
+
+    try {
+      const { data, error } = await client.rpc('admin_delete_member', {
+        target_user_id: userId
+      });
+      if (error) {
+        const msg = String(error.message || '');
+        const missingRpc =
+          error.code === 'PGRST202' ||
+          error.code === '42883' ||
+          /admin_delete_member|schema cache|does not exist/i.test(msg);
+        if (missingRpc) {
+          return {
+            ok: false,
+            needsSqlSetup: true,
+            error:
+              'Cơ sở dữ liệu Supabase chưa cài đặt hàm xóa tài khoản (admin_delete_member). Hãy bấm "Copy SQL kích hoạt" và chạy trong Supabase SQL Editor.'
+          };
+        }
+        return { ok: false, error: msg || 'Không thể xóa tài khoản.' };
+      }
+
+      state.members = (state.members || []).filter((m) => m.user_id !== userId);
+      await listMembers();
+      notify();
+      return { ok: true, data };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Lỗi kết nối khi xóa tài khoản.' };
+    }
+  }
+
   async function verifyUser() {
     if (!client) {
       state.configured = false;
@@ -869,6 +917,7 @@
     requireSystemAdmin,
     listMembers,
     updateMember,
+    deleteMember,
     updateRegionBranding,
     verifyUser,
     signInWithPassword,

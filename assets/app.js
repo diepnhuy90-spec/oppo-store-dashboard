@@ -1918,6 +1918,7 @@
             <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
               <button type="button" data-save-member="${esc(m.user_id)}" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-semibold">Lưu quyền</button>
               <button type="button" data-edit-member-target="${esc(m.user_id)}" class="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 px-2.5 py-1 text-[11px] font-semibold">Sửa Target</button>
+              <button type="button" data-delete-member="${esc(m.user_id)}" ${isSelf ? 'disabled title="Không thể tự xóa tài khoản Admin đang đăng nhập"' : ''} class="rounded-lg border border-rose-200 bg-rose-50 text-rose-700 px-2.5 py-1 text-[11px] font-semibold ${isSelf ? 'opacity-40 cursor-not-allowed' : 'hover:bg-rose-100'}">Xóa</button>
             </td>
           </tr>`;
       })
@@ -3255,6 +3256,112 @@
       showToast('Đã cập nhật danh sách tài khoản & phân quyền.', 'info');
     });
 
+    let pendingDeleteMember = null;
+
+    function openDeleteMemberModal(member) {
+      const modal = document.getElementById('deleteMemberModal');
+      if (!modal || !member) return;
+      pendingDeleteMember = member;
+      const roleMeta = window.SupabaseAuth?.ROLE_META?.[member.role];
+      const nameEl = document.getElementById('deleteMemberNameText');
+      const emailEl = document.getElementById('deleteMemberEmailText');
+      const roleEl = document.getElementById('deleteMemberRoleText');
+      const errEl = document.getElementById('deleteMemberErrorBox');
+      const sqlBox = document.getElementById('deleteMemberSqlBox');
+      const confirmBtn = document.getElementById('deleteMemberConfirmBtn');
+
+      if (nameEl) nameEl.textContent = member.display_name || 'Chưa đặt tên';
+      if (emailEl) emailEl.textContent = member.email || '—';
+      if (roleEl) roleEl.textContent = roleMeta ? `${roleMeta.label} (${member.role})` : member.role || '—';
+      if (errEl) {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+      if (sqlBox) sqlBox.classList.add('hidden');
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa vĩnh viễn tài khoản';
+      }
+      modal.classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeDeleteMemberModal() {
+      pendingDeleteMember = null;
+      document.getElementById('deleteMemberModal')?.classList.add('hidden');
+    }
+
+    document.getElementById('deleteMemberCloseBtn')?.addEventListener('click', closeDeleteMemberModal);
+    document.getElementById('deleteMemberCancelBtn')?.addEventListener('click', closeDeleteMemberModal);
+    document.getElementById('deleteMemberModal')?.addEventListener('click', (e) => {
+      if (e.target?.id === 'deleteMemberModal') closeDeleteMemberModal();
+    });
+
+    document.getElementById('copyDeleteMemberSqlBtn')?.addEventListener('click', () => {
+      const sql = window.StoreSync?.getDeleteAccountMigrationSql ? window.StoreSync.getDeleteAccountMigrationSql() : '';
+      if (!sql) return;
+      navigator.clipboard?.writeText(sql)
+        .then(() => showToast('Đã sao chép SQL kích hoạt xóa tài khoản! Dán vào Supabase SQL Editor và Run.'))
+        .catch(() => window.prompt('Nhấn Ctrl+C để sao chép SQL kích hoạt:', sql));
+    });
+
+    document.getElementById('deleteMemberConfirmBtn')?.addEventListener('click', async () => {
+      if (!pendingDeleteMember) return;
+      if (!window.SupabaseAuth?.requireSystemAdmin('Xóa tài khoản thành viên')) return;
+
+      const uid = pendingDeleteMember.user_id;
+      const deletedLabel = pendingDeleteMember.display_name || pendingDeleteMember.email || uid;
+      const confirmBtn = document.getElementById('deleteMemberConfirmBtn');
+      const errEl = document.getElementById('deleteMemberErrorBox');
+      const sqlBox = document.getElementById('deleteMemberSqlBox');
+
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Đang xóa tài khoản…';
+      }
+      if (errEl) errEl.classList.add('hidden');
+
+      const res = await window.SupabaseAuth.deleteMember(uid);
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa vĩnh viễn tài khoản';
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      if (!res.ok) {
+        if (errEl) {
+          errEl.textContent = res.error || 'Không thể xóa tài khoản.';
+          errEl.classList.remove('hidden');
+        }
+        if (res.needsSqlSetup && sqlBox) {
+          sqlBox.classList.remove('hidden');
+        }
+        showToast(res.error || 'Không thể xóa tài khoản.', 'error');
+        return;
+      }
+
+      closeDeleteMemberModal();
+      delete targetEditorCache[uid];
+      delete memberMonthTargetsCache[uid];
+
+      const curWsId = window.AppStore.state.workspaceId;
+      if (curWsId === `user:${uid}` && window.StoreSync?.switchWorkspace) {
+        const sharedId = window.AppStore.getConfig().supabaseRowId || 'main';
+        await window.StoreSync.switchWorkspace(sharedId);
+      }
+
+      const ownerSel = document.getElementById('mgTargetOwner');
+      if (ownerSel && ownerSel.value === `USER:${uid}`) {
+        ownerSel.value = 'SHARED';
+      }
+
+      await renderAdminMembersTable(false);
+      populateTargetOwnerSelect();
+      await renderTargetEditorInputs();
+      renderWorkspaceBar();
+      showToast(`Đã xóa vĩnh viễn tài khoản ${deletedLabel}.`);
+    });
+
     document.getElementById('membersTableBody')?.addEventListener('click', async (e) => {
       const saveBtn = e.target.closest('[data-save-member]');
       if (saveBtn) {
@@ -3291,6 +3398,24 @@
           ownerSel.scrollIntoView({ behavior: 'smooth', block: 'center' });
           showToast('Đã mở khung chỉnh sửa Target riêng của thành viên đã chọn.', 'info');
         }
+        return;
+      }
+
+      const deleteBtn = e.target.closest('[data-delete-member]');
+      if (deleteBtn) {
+        if (!window.SupabaseAuth?.requireSystemAdmin('Xóa tài khoản thành viên')) return;
+        const uid = deleteBtn.getAttribute('data-delete-member');
+        const auth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : {};
+        if (uid === auth.user?.id) {
+          showToast('Không thể tự xóa tài khoản Admin đang đăng nhập.', 'error');
+          return;
+        }
+        const member = (auth.members || []).find((m) => m.user_id === uid);
+        if (!member) {
+          showToast('Không tìm thấy thông tin tài khoản để xóa. Hãy tải lại danh sách.', 'error');
+          return;
+        }
+        openDeleteMemberModal(member);
       }
     });
 
@@ -3451,11 +3576,18 @@
     });
 
     // Supabase Cloud Controls (Test / Push / Pull / Copy SQL)
-    document.getElementById('sbCopySqlBtn')?.addEventListener('click', () => {
-      const sql = window.StoreSync?.getSetupSql ? window.StoreSync.getSetupSql() : '';
+    document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
+      let sql = '';
+      try {
+        const resp = await fetch('supabase-setup.sql?v=20261209-4', { cache: 'no-store' });
+        if (resp.ok) sql = await resp.text();
+      } catch (e) { /* fallback below */ }
+      if (!sql || !sql.trim()) {
+        sql = window.StoreSync?.getSetupSql ? window.StoreSync.getSetupSql() : '';
+      }
       if (!sql) return;
       navigator.clipboard?.writeText(sql)
-        .then(() => showToast('Đã sao chép SQL thiết lập Supabase (Auth + RLS + Realtime)!'))
+        .then(() => showToast('Đã sao chép toàn bộ SQL thiết lập Supabase (bao gồm Xóa tài khoản, Auth, RLS & Realtime)!'))
         .catch(() => window.prompt('Nhấn Ctrl+C để sao chép SQL:', sql));
     });
 
@@ -3670,7 +3802,10 @@
       if (e.target === e.currentTarget) closeRegionModal();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeRegionModal();
+      if (e.key === 'Escape') {
+        closeRegionModal();
+        closeDeleteMemberModal();
+      }
     });
     document.getElementById('regionBrandingForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();

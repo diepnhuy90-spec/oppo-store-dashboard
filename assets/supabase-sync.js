@@ -657,6 +657,26 @@
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'store_members' },
+        async (payload) => {
+          const curAuth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : null;
+          const changedUid = payload.new?.user_id || payload.old?.user_id;
+          if (curAuth?.user?.id && changedUid === curAuth.user.id) {
+            const removedOrLocked = payload.eventType === 'DELETE' || payload.new?.role === 'pending';
+            if (removedOrLocked) {
+              await window.SupabaseAuth.verifyUser();
+              await reconnect();
+              return;
+            }
+          }
+          if (curAuth?.isAdmin && window.SupabaseAuth?.listMembers) {
+            await window.SupabaseAuth.listMembers();
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
+          }
+        }
+      )
       .subscribe();
   }
 
@@ -710,8 +730,107 @@
     }
   }
 
+  function getDeleteAccountMigrationSql() {
+    return `-- Kích hoạt chức năng Xóa tài khoản (chạy 1 lần trong Supabase -> SQL Editor)
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+GRANT SELECT, UPDATE, DELETE ON TABLE public.store_members TO authenticated;
+DROP POLICY IF EXISTS "store_members_admin_delete" ON public.store_members;
+CREATE POLICY "store_members_admin_delete"
+  ON public.store_members
+  FOR DELETE
+  TO authenticated
+  USING (
+    (SELECT private.is_store_admin())
+    AND user_id <> (SELECT auth.uid())
+  );
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.dashboard_state TO authenticated;
+DROP POLICY IF EXISTS "dashboard_state_delete_scoped" ON public.dashboard_state;
+CREATE POLICY "dashboard_state_delete_scoped"
+  ON public.dashboard_state
+  FOR DELETE
+  TO authenticated
+  USING (
+    scope = 'personal'
+    AND owner_id IS NOT NULL
+    AND (
+      (owner_id = (SELECT auth.uid()) AND (SELECT private.can_write_personal()))
+      OR (SELECT private.is_store_admin())
+    )
+  );
+
+CREATE OR REPLACE FUNCTION private.delete_store_member_by_admin(target_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller_id uuid := (SELECT auth.uid());
+  v_target_email text;
+  v_target_role text;
+  v_admin_count int;
+BEGIN
+  IF v_caller_id IS NULL THEN
+    RAISE EXCEPTION 'Phiên đăng nhập không hợp lệ.' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.store_members WHERE user_id = v_caller_id AND role = 'admin'
+  ) THEN
+    RAISE EXCEPTION 'Chỉ tài khoản Admin mới có quyền xóa tài khoản.' USING ERRCODE = '42501';
+  END IF;
+  IF target_user_id IS NULL THEN
+    RAISE EXCEPTION 'Thiếu mã tài khoản cần xóa.' USING ERRCODE = '22023';
+  END IF;
+  IF target_user_id = v_caller_id THEN
+    RAISE EXCEPTION 'Không thể tự xóa tài khoản Admin đang đăng nhập.' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT email, role INTO v_target_email, v_target_role
+  FROM public.store_members WHERE user_id = target_user_id;
+
+  IF v_target_role = 'admin' THEN
+    SELECT count(*)::int INTO v_admin_count FROM public.store_members WHERE role = 'admin';
+    IF v_admin_count <= 1 THEN
+      RAISE EXCEPTION 'Không thể xóa tài khoản Admin cuối cùng của cửa hàng.' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  DELETE FROM public.user_targets WHERE user_id = target_user_id;
+  DELETE FROM public.dashboard_state WHERE scope = 'personal' AND owner_id = target_user_id;
+  DELETE FROM public.store_members WHERE user_id = target_user_id;
+  DELETE FROM auth.sessions WHERE user_id = target_user_id;
+  DELETE FROM auth.users WHERE id = target_user_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'deleted_user_id', target_user_id,
+    'email', COALESCE(v_target_email, '')
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.delete_store_member_by_admin(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.delete_store_member_by_admin(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_delete_member(target_user_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT private.delete_store_member_by_admin(target_user_id);
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_delete_member(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_delete_member(uuid) TO authenticated;`;
+  }
+
   function getSetupSql() {
-    return `-- Mở file supabase-setup.sql trong dự án để copy toàn bộ script v2 (Phân quyền đa tài khoản + Chống ghi đè version + Target riêng user_targets).\n-- Đường dẫn file: supabase-setup.sql`;
+    return getDeleteAccountMigrationSql();
   }
 
   window.StoreSync = {
@@ -727,6 +846,7 @@
     loadAllMemberTargets,
     testConnection,
     getSetupSql,
+    getDeleteAccountMigrationSql,
     isConfigured,
     isReady: () => remoteReady,
     getVersion: () => lastKnownVersion
