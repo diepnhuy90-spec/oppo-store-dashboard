@@ -50,6 +50,17 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
 
+  // Tách ranh giới chữ-số (VD: 'Buds2' -> 'buds 2', 'Air5s' -> 'air 5 s') để so khớp linh hoạt hơn
+  const tokenizeRuleKey = (v) =>
+    normKey(v)
+      .replace(/([a-z])(\d)/g, '$1 $2')
+      .replace(/(\d)([a-z])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const stripBrandPrefix = (k) => k.replace(/^oppo\s+/, '').trim();
+  const compactTokens = (k) => k.replace(/\s+/g, '');
+
   const normStaff = (v) =>
     String(v || '')
       .normalize('NFD')
@@ -108,19 +119,50 @@
   }
 
   let ruleMap = new Map();
+  let tokenRuleMap = new Map();
+  let compactRuleMap = new Map();
+  let strippedTokenRuleMap = new Map();
+  let tokenRulesSorted = [];
 
   function buildRuleMap(list) {
     const next = new Map();
+    const nextTok = new Map();
+    const nextCompact = new Map();
+    const nextStrippedTok = new Map();
+    const sorted = [];
+
     list.forEach((item) => {
       const model = toText(item.model);
       if (!model) return;
-      next.set(normKey(model), {
+      const entry = {
         model,
         points: toNum(item.points),
         type: toText(item.type).toUpperCase()
-      });
+      };
+      next.set(normKey(model), entry);
+
+      const tok = tokenizeRuleKey(model);
+      if (tok) {
+        if (!nextTok.has(tok)) nextTok.set(tok, entry);
+        const cmp = compactTokens(tok);
+        if (cmp && !nextCompact.has(cmp)) nextCompact.set(cmp, entry);
+
+        const stripped = stripBrandPrefix(tok);
+        if (stripped && stripped !== tok && stripped.split(' ').length >= 2 && !nextStrippedTok.has(stripped)) {
+          nextStrippedTok.set(stripped, entry);
+        }
+        if (tok.split(' ').length >= 2) {
+          sorted.push({ tok, stripped, entry });
+        }
+      }
     });
+
+    sorted.sort((a, b) => b.tok.length - a.tok.length);
     ruleMap = next;
+    tokenRuleMap = nextTok;
+    compactRuleMap = nextCompact;
+    strippedTokenRuleMap = nextStrippedTok;
+    tokenRulesSorted = sorted;
   }
 
   function initRules() {
@@ -161,7 +203,42 @@
   }
 
   function ruleFor(model) {
-    return ruleMap.get(normKey(model)) || null;
+    const raw = normKey(model);
+    if (!raw) return null;
+
+    // 1. Khớp chính xác theo normKey
+    const exact = ruleMap.get(raw);
+    if (exact) return exact;
+
+    // 2. Khớp theo token chuẩn hóa (xử lý 'Buds2 Pro' <-> 'Buds 2 Pro') & bỏ tiền tố 'OPPO ' của sản phẩm
+    const tok = tokenizeRuleKey(model);
+    const strippedTok = stripBrandPrefix(tok);
+    if (tokenRuleMap.has(tok)) return tokenRuleMap.get(tok);
+    if (strippedTok && tokenRuleMap.has(strippedTok)) return tokenRuleMap.get(strippedTok);
+
+    // 3. Khớp gọn bỏ toàn bộ khoảng trắng (VD: 'Enco Air 5s' <-> 'Enco Air5s')
+    const cmp = compactTokens(tok);
+    const strippedCmp = compactTokens(strippedTok);
+    if (compactRuleMap.has(cmp)) return compactRuleMap.get(cmp);
+    if (strippedCmp && compactRuleMap.has(strippedCmp)) return compactRuleMap.get(strippedCmp);
+
+    // 4. Khớp ngược nếu Rule có chữ 'OPPO ' phía trước nhưng sản phẩm không ghi (VD: 'Watch X2')
+    if (strippedTok && strippedTokenRuleMap.has(strippedTok)) {
+      return strippedTokenRuleMap.get(strippedTok);
+    }
+
+    // 5. Khớp tiền tố theo ranh giới từ cho tên có kèm màu/biến thể phía sau (VD: 'OPPO Enco Buds2 Pro Đen')
+    for (let i = 0; i < tokenRulesSorted.length; i++) {
+      const r = tokenRulesSorted[i];
+      if (tok === r.tok || tok.startsWith(`${r.tok} `) || strippedTok === r.tok || strippedTok.startsWith(`${r.tok} `)) {
+        return r.entry;
+      }
+      if (r.stripped && r.stripped.split(' ').length >= 2 && (strippedTok === r.stripped || strippedTok.startsWith(`${r.stripped} `))) {
+        return r.entry;
+      }
+    }
+
+    return null;
   }
 
   function centerRuleModel(product) {
@@ -214,27 +291,46 @@
   }
 
   function applyRulesToData(data, persist = false) {
-    if (!data) return;
+    if (!data) return 0;
+    let updatedCount = 0;
     const applyCenterList = (rows) => {
       (rows || []).forEach((r) => {
         const model = centerRuleModel(r.product);
         const rule = ruleFor(model);
         if (rule) {
-          r.model = rule.model;
-          r.type = rule.type || r.type;
-          r.points = Number(rule.points) || 0;
+          const mult = toNum(r.qty) > 0 ? toNum(r.qty) : 1;
+          const nextPts = (Number(rule.points) || 0) * mult;
+          const nextType = rule.type || r.type;
+          if (r.model !== rule.model || r.type !== nextType || Number(r.points) !== nextPts) {
+            r.model = rule.model;
+            r.type = nextType;
+            r.points = nextPts;
+            updatedCount++;
+          }
         }
       });
     };
     const applyGcsmList = (rows) => {
       (rows || []).forEach((r) => {
         const ruleType = gcsmRuleType(r);
-        r.ruleType = ruleType;
         const rule = ruleFor(ruleType);
-        r.points = rule ? Number(rule.points) || 0 : 0;
-        if (rule) {
-          r.model = rule.model;
-          r.type = gcsmDashboardGroup(ruleType) || rule.type || r.type;
+        const mult = toNum(r.qty) > 0 ? toNum(r.qty) : 1;
+        const nextPts = rule ? (Number(rule.points) || 0) * mult : 0;
+        const nextModel = rule ? rule.model : r.model;
+        const nextType = rule ? gcsmDashboardGroup(ruleType) || rule.type || r.type : r.type;
+        if (
+          r.ruleType !== ruleType ||
+          Number(r.points) !== nextPts ||
+          r.model !== nextModel ||
+          r.type !== nextType
+        ) {
+          r.ruleType = ruleType;
+          r.points = nextPts;
+          if (rule) {
+            r.model = nextModel;
+            r.type = nextType;
+          }
+          updatedCount++;
         }
       });
     };
@@ -242,9 +338,10 @@
     applyGcsmList(data.gcsmRecords);
     applyCenterList(data.prevCenterRecords);
     applyGcsmList(data.prevGcsmRecords);
-    if (persist && window.AppStore) {
+    if (persist && updatedCount > 0 && window.AppStore) {
       window.AppStore.persistData();
     }
+    return updatedCount;
   }
 
   function parseRuleCsvText(text) {
@@ -425,6 +522,8 @@
         const kpi = toText(getField(row, headers, ['Name KPI 1', 'KPI staff', 'Nhân viên KPI']));
         const ruleModel = centerRuleModel(product);
         const rule = ruleFor(ruleModel);
+        const qtyVal = toNum(getField(row, headers, ['Số lượng', 'Quantity']));
+        const qtyMult = qtyVal > 0 ? qtyVal : 1;
 
         records.push({
           order_no: toText(getField(row, headers, ['Đơn hàng tổng', 'Order No', 'Order number'])) || toText(order),
@@ -433,16 +532,16 @@
           time: date,
           category: toText(getField(row, headers, ['Danh mục', 'Category'])),
           product,
-          qty: toNum(getField(row, headers, ['Số lượng', 'Quantity'])),
+          qty: qtyVal,
           retail_revenue: toNum(getField(row, headers, ['Doanh thu bán lẻ', 'Retail revenue'])),
           receivable: toNum(getField(row, headers, ['Phải thu khách hàng', 'Receivable'])),
           creator,
           kpi_staff: kpi || creator,
           export_type: toText(getField(row, headers, ['Loại xuất', 'Export type'])),
           status: toText(getField(row, headers, ['Trạng thái', 'Status'])),
-          model: ruleModel || product,
+          model: rule?.model || ruleModel || product,
           type: rule?.type || toText(getField(row, headers, ['Danh mục', 'Category', 'Type', 'Nhóm hàng'])).toUpperCase(),
-          points: rule ? Number(rule.points) || 0 : toNum(getField(row, headers, ['Điểm', 'Points']))
+          points: rule ? (Number(rule.points) || 0) * qtyMult : toNum(getField(row, headers, ['Điểm', 'Points']))
         });
       }
       if (!records.length) {
@@ -477,6 +576,8 @@
         const ruleType = gcsmRuleType({ status: statusValue, receivable, sales_type: salesType, level3, raw_type: rawType });
         const rule = ruleFor(ruleType);
         const specialGroup = gcsmDashboardGroup(ruleType);
+        const gcsmQty = toNum(getField(row, headers, ['Quantity', 'Qty']));
+        const gcsmMult = gcsmQty > 0 ? gcsmQty : 1;
 
         records.push({
           order_no: toText(order),
@@ -490,13 +591,13 @@
           receivable,
           retail_price: toNum(getField(row, headers, ['Retail price', 'Price'])),
           product,
-          qty: toNum(getField(row, headers, ['Quantity', 'Qty'])),
+          qty: gcsmQty,
           model,
           ruleType,
           level3,
           sales_type: salesType,
           type: (specialGroup || rule?.type || rawType || 'PHỤ KIỆN / KHÁC').toUpperCase(),
-          points: rule ? Number(rule.points) || 0 : 0
+          points: rule ? (Number(rule.points) || 0) * gcsmMult : 0
         });
       }
       if (!records.length) {

@@ -306,6 +306,9 @@
       } else {
         window.RuleEngine.resetRulesToDefault(false);
       }
+      if (typeof window.RuleEngine.applyRulesToData === 'function') {
+        window.RuleEngine.applyRulesToData(state.data, false);
+      }
     }
     return state.data;
   }

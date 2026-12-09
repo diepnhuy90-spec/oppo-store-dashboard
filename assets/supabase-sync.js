@@ -119,9 +119,20 @@
       window.RuleEngine.setRules(row.rules, false);
     }
 
+    let updatedRuleRows = 0;
+    if (window.RuleEngine && typeof window.RuleEngine.applyRulesToData === 'function') {
+      updatedRuleRows = window.RuleEngine.applyRulesToData(window.AppStore.state.data, false);
+      if (updatedRuleRows > 0) {
+        window.AppStore.saveJson(window.AppStore.scopedKey(window.AppStore.KEYS.DATA), window.AppStore.state.data);
+      }
+    }
+
     remoteReady = true;
     if (typeof window.renderDashboard === 'function') {
       window.renderDashboard();
+    }
+    if (updatedRuleRows > 0 && !window.AppStore.state.workspaceReadOnly) {
+      queueSave();
     }
 
     const when = row.updated_at ? new Date(row.updated_at).toLocaleString('vi-VN') : '';
