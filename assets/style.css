@@ -120,7 +120,7 @@ html[data-bs-theme="dark"] ::-webkit-scrollbar-thumb {
 
 .hope-sidebar-header {
   height: 68px;
-  padding: 0 18px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--hope-border);
   display: flex;
   align-items: center;
@@ -146,33 +146,80 @@ html[data-bs-theme="dark"] .hope-mobile-logo {
   opacity: 0.85;
 }
 
+@keyframes hopeBrandHaloSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes hopeBrandFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.5px) scale(1.04); }
+}
+
+@keyframes hopeBrandShine {
+  0%, 62% { transform: translateX(-140%) rotate(18deg); opacity: 0; }
+  74% { opacity: 0.9; }
+  90%, 100% { transform: translateX(140%) rotate(18deg); opacity: 0; }
+}
+
 .hope-brand-emblem {
+  position: relative;
   width: 48px;
   height: 48px;
-  border-radius: 14px;
-  padding: 5px;
+  border-radius: 9999px;
+  padding: 2.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.1), rgba(5, 150, 105, 0.12), rgba(124, 58, 237, 0.1));
-  border: 1px solid rgba(37, 99, 235, 0.18);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.2), 0 0 10px rgba(245, 158, 11, 0.16);
   flex-shrink: 0;
-  transition: width 0.22s ease, height 0.22s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  transition: width 0.22s ease, height 0.22s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
+
+.hope-brand-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, #1d4ed8, #06b6d4, #f59e0b, #fb923c, #2563eb, #1d4ed8);
+  animation: hopeBrandHaloSpin 5.5s linear infinite;
+}
+
+.hope-brand-core {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  padding: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f1f7ff 72%, #fff7ed 100%);
+  z-index: 1;
+}
+
+.hope-brand-shine {
+  position: absolute;
+  inset: -35%;
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.78) 50%, transparent 64%);
+  animation: hopeBrandShine 4.2s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
 .hope-logo-link:hover .hope-brand-emblem,
 .hope-mobile-logo:hover .hope-brand-emblem-sm {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.18);
+  transform: scale(1.06);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28), 0 0 14px rgba(245, 158, 11, 0.24);
 }
-html[data-bs-theme="dark"] .hope-brand-emblem,
-html[data-bs-theme="dark"] .hope-brand-emblem-sm {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(16, 185, 129, 0.18), rgba(139, 92, 246, 0.18));
-  border-color: rgba(96, 165, 250, 0.28);
+
+html[data-bs-theme="dark"] .hope-brand-core {
+  background: radial-gradient(circle at 35% 30%, #1e293b 0%, #0f172a 88%);
 }
+
 html[data-bs-theme="dark"] .hope-brand-logo,
 html[data-bs-theme="dark"] .hope-brand-logo-sm {
-  filter: brightness(1.38) saturate(1.28);
+  filter: brightness(1.14) saturate(1.16) drop-shadow(0 1px 4px rgba(56, 189, 248, 0.35));
 }
 
 .hope-brand-logo,
@@ -181,20 +228,76 @@ html[data-bs-theme="dark"] .hope-brand-logo-sm {
   height: 100%;
   object-fit: contain;
   display: block;
+  position: relative;
+  z-index: 1;
+  animation: hopeBrandFloat 3.4s ease-in-out infinite;
+}
+
+.hope-brand-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.hope-brand-title,
+.hope-mobile-brand-text {
+  font-size: 0.94rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, #1d4ed8 0%, #0284c7 52%, #d97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+}
+
+.hope-brand-sub {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--hope-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+html[data-bs-theme="dark"] .hope-brand-title,
+html[data-bs-theme="dark"] .hope-mobile-brand-text {
+  background: linear-gradient(90deg, #60a5fa 0%, #38bdf8 52%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .hope-mobile-logo {
   display: inline-flex;
   align-items: center;
+  gap: 7px;
   color: #111827;
   text-decoration: none;
+}
+
+.hope-mobile-brand-text {
+  font-size: 0.82rem;
 }
 
 .hope-brand-emblem-sm {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  padding: 4px;
+  padding: 2px;
+}
+
+.hope-brand-emblem-sm .hope-brand-core {
+  padding: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hope-brand-ring,
+  .hope-brand-logo,
+  .hope-brand-logo-sm,
+  .hope-brand-shine {
+    animation: none !important;
+  }
 }
 
 .hope-logo-svg {
@@ -355,11 +458,11 @@ body.sidebar-mini .hope-sidebar-toggle svg {
     justify-content: center;
   }
   body.sidebar-mini .hope-brand-emblem {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    padding: 4px;
+    width: 42px;
+    height: 42px;
+    padding: 2px;
   }
+  body.sidebar-mini .hope-brand-meta,
   body.sidebar-mini .hope-logo-title,
   body.sidebar-mini .hope-nav-text,
   body.sidebar-mini .hope-nav-pill,
