@@ -56,7 +56,7 @@
     </div>
 
     <div class="hope-sidebar-body">
-      <div class="hope-sidebar-section-label"><span class="label-full">OPPO Bạc Liêu</span></div>
+      <div class="hope-sidebar-section-label"><span id="sidebarRegionLabel" class="label-full">OPPO Bạc Liêu</span></div>
       <ul class="hope-nav-list" id="hopeSidebarMenu">
         <li>
           <a href="#overview" data-sidebar-tab="overview" class="hope-nav-link active">
@@ -127,8 +127,8 @@
       <div class="flex items-center gap-2.5 min-w-0">
         <div id="brandBadgeText" class="hope-avatar-circle" title="Mã cửa hàng">VN001002</div>
         <div class="hope-sidebar-footer-meta min-w-0">
-          <div class="text-xs font-bold text-slate-800 truncate">OPPO Service Store</div>
-          <div class="text-[11px] text-slate-500 truncate">Bản quyền • Oppo Bạc Liêu</div>
+          <div id="sidebarFooterTitle" class="text-xs font-bold text-slate-800 truncate">OPPO Service Store</div>
+          <div id="sidebarFooterSub" class="text-[11px] text-slate-500 truncate">Khu vực • OPPO Bạc Liêu</div>
         </div>
       </div>
     </div>
@@ -246,11 +246,18 @@
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> Hope UI • Cloud Multi-Account
             </span>
           </div>
-          <h1 id="shopTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white leading-tight">
-            OPPO Experience &amp; Service Store Bạc Liêu
-          </h1>
-          <p id="shopSubtitle" class="text-xs sm:text-sm text-white/85 mt-1" data-i18n="banner_subtitle">
-            Quản lý bán hàng, KPI dịch vụ GCSM, tồn kho, so sánh tháng trước &amp; Trợ lý AI Gemini.
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 id="shopTitle" class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white leading-tight">
+              OPPO Experience &amp; Service Store Bạc Liêu
+            </h1>
+            <button id="editRegionBtn" type="button" title="Chỉnh sửa tên khu vực / cửa hàng cho tài khoản này"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/30 backdrop-blur-sm transition shrink-0">
+              <i data-lucide="map-pin" class="w-3 h-3"></i>
+              <span>Đổi khu vực</span>
+            </button>
+          </div>
+          <p id="shopSubtitle" class="text-xs sm:text-sm text-white/85 mt-1">
+            Sales, KPI &amp; Inventory Management Dashboard
           </p>
         </div>
 
@@ -843,6 +850,43 @@
               </div>
             </div>
 
+            <!-- Row 2.4: Per-Account Region & Store Branding (Available to both Admin & Staff) -->
+            <div id="workspaceBrandingCard" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="map-pin" class="w-5 h-5 text-emerald-600"></i>
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h3 class="font-bold">Tên Khu Vực &amp; Cửa Hàng Theo Tài Khoản</h3>
+                      <span id="brandingScopeBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">Đang chỉnh theo tài khoản</span>
+                    </div>
+                    <p class="text-xs text-slate-500">Mỗi tài khoản tự đặt tên khu vực riêng (VD: <i>Bạc Liêu</i>, <i>Cà Mau</i>, <i>Sóc Trăng</i>, <i>Cần Thơ</i>…) và tự đồng bộ theo không gian Cloud riêng của mình.</p>
+                  </div>
+                </div>
+                <button id="saveBrandingBtn" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-semibold transition">Lưu Tên Khu Vực</button>
+              </div>
+
+              <div id="brandingReadOnlyNote" class="hidden rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span>Bạn đang xem ở chế độ <b>Chỉ đọc</b> nên chưa thể đổi tên khu vực của không gian này. Hãy chuyển về không gian riêng của bạn để chỉnh sửa.</span>
+                <button id="brandingSwitchPersonalBtn" type="button" class="rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-3 py-1 text-[11px] font-semibold">Về không gian của tôi</button>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                <label class="block font-semibold">Tên khu vực (VD: Cà Mau, Sóc Trăng...)
+                  <input id="cfgRegionName" type="text" placeholder="VD: Bạc Liêu" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold md:col-span-2">Tên hiển thị Banner cửa hàng
+                  <input id="cfgShopName" type="text" placeholder="OPPO Experience &amp; Service Store ..." class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+                <label class="block font-semibold">Mã cửa hàng / Huy hiệu (tối đa 12 ký tự)
+                  <input id="cfgBrandCode" type="text" maxlength="12" placeholder="VN001002" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal uppercase" />
+                </label>
+                <label class="block font-semibold md:col-span-2 lg:col-span-4">Phụ đề Banner
+                  <input id="cfgSubtitle" type="text" placeholder="Sales, KPI &amp; Inventory Management Dashboard" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
+                </label>
+              </div>
+            </div>
+
             <!-- Row 2.5: Admin Per-Account Permissions & Individual Targets Manager -->
             <div id="adminMembersCard" class="admin-only-panel bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -885,22 +929,11 @@
               </div>
             </div>
 
-            <!-- Row 3: Store Identity, Supabase & PIN Lock (Admin-only when Supabase Auth active) -->
+            <!-- Row 3: Supabase & PIN Lock (Admin-only when Supabase Auth active) -->
             <div id="systemSettingsCard" class="admin-only-panel bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-              <div class="flex items-center gap-2"><i data-lucide="settings" class="w-5 h-5 text-slate-700"></i><h3 class="font-bold">Cấu Hình Cửa Hàng, Bảo Mật PIN &amp; Supabase Riêng</h3></div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <label class="block font-semibold">Tên Cửa Hàng
-                  <input id="cfgShopName" type="text" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-                </label>
-                <label class="block font-semibold">Phụ đề Header
-                  <input id="cfgSubtitle" type="text" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" />
-                </label>
-                <label class="block font-semibold">Mã cửa hàng / Logo (tối đa 12 ký tự)
-                  <input id="cfgBrandCode" type="text" maxlength="12" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal uppercase" />
-                </label>
-              </div>
+              <div class="flex items-center gap-2"><i data-lucide="settings" class="w-5 h-5 text-slate-700"></i><h3 class="font-bold">Cấu Hình Hệ Thống, Bảo Mật PIN &amp; Supabase Riêng</h3></div>
 
-              <div id="supabaseSettingsAnchor" class="border-t pt-4 space-y-3">
+              <div id="supabaseSettingsAnchor" class="space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div class="text-xs font-bold text-slate-900">Lưu Trữ Online &amp; Bảo Mật Tuyến Đường (Supabase Auth + Realtime)</div>
@@ -1070,10 +1103,51 @@
     <!-- Hope UI Footer -->
     <footer class="hope-footer">
       <div class="hope-content-container flex flex-col sm:flex-row items-center justify-between gap-2">
-        <div class="font-semibold">OPPO Experience &amp; Service Store Bạc Liêu</div>
-        <div>© <span id="hopeFooterYear">2026</span> Bảng điều khiển OPPO Bạc Liêu • Hope UI • Supabase Cloud &amp; Gemini AI</div>
+        <div id="hopeFooterStore" class="font-semibold">OPPO Experience &amp; Service Store Bạc Liêu</div>
+        <div>© <span id="hopeFooterYear">2026</span> Bảng điều khiển <span id="hopeFooterRegion">OPPO Bạc Liêu</span> • Hope UI • Supabase Cloud &amp; Gemini AI</div>
       </div>
     </footer>
+  </div>
+
+  <!-- =======================================================================
+       QUICK REGION / STORE NAME MODAL (Per-Account Region Editor)
+       ======================================================================= -->
+  <div id="regionBrandingModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4" role="dialog" aria-modal="true" aria-labelledby="regionModalTitle">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
+          <div>
+            <h3 id="regionModalTitle" class="text-sm font-extrabold text-slate-900">Đổi Tên Khu Vực / Cửa Hàng</h3>
+            <p id="regionModalScopeHint" class="text-[11px] text-slate-500">Áp dụng riêng cho tài khoản &amp; không gian hiện tại</p>
+          </div>
+        </div>
+        <button id="modalCloseBrandingBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Đóng">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="regionBrandingForm" class="p-5 space-y-3.5 text-xs">
+        <label class="block font-semibold text-slate-700">Tên khu vực của bạn (VD: Cà Mau, Sóc Trăng, Cần Thơ...)
+          <input id="modalRegionName" type="text" required placeholder="VD: Bạc Liêu" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600" />
+        </label>
+        <label class="block font-semibold text-slate-700">Tên hiển thị Banner (tự động ghép hoặc tự sửa)
+          <input id="modalShopName" type="text" required placeholder="OPPO Experience &amp; Service Store ..." class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-normal focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600" />
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="block font-semibold text-slate-700">Mã cửa hàng
+            <input id="modalBrandCode" type="text" maxlength="12" placeholder="VN001002" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold uppercase" />
+          </label>
+          <label class="block font-semibold text-slate-700 sm:col-span-2">Phụ đề
+            <input id="modalSubtitle" type="text" placeholder="Sales, KPI &amp; Inventory Management Dashboard" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-normal" />
+          </label>
+        </div>
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button id="modalCancelBrandingBtn" type="button" class="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
+          <button id="modalSaveBrandingBtn" type="submit" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm">Lưu khu vực</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- =======================================================================
