@@ -9,7 +9,8 @@ window.DEFAULT_SHOP_DATA = {
     centerFileName: '',
     gcsmFileName: '',
     prevCenterFileName: '',
-    prevGcsmFileName: ''
+    prevGcsmFileName: '',
+    appliedRuleMigrations: ['sac-du-phong-3pt-20261209']
   },
   categories: [
     { key: 'TOTAL', name: 'Tổng Điểm', target: 417, actual: 0 },
@@ -39,7 +40,8 @@ window.DEMO_SHOP_DATA = {
     centerFileName: 'Demo_Center_SO.xlsx',
     gcsmFileName: 'Demo_GCSM_SO.xlsx',
     prevCenterFileName: 'Demo_Center_SO_ThangTruoc.xlsx',
-    prevGcsmFileName: 'Demo_GCSM_SO_ThangTruoc.xlsx'
+    prevGcsmFileName: 'Demo_GCSM_SO_ThangTruoc.xlsx',
+    appliedRuleMigrations: ['sac-du-phong-3pt-20261209']
   },
   categories: [
     { key: 'TOTAL', name: 'Tổng Điểm', target: 417, actual: 0 },
@@ -224,7 +226,7 @@ window.DEMO_SHOP_DATA = {
       sales_type: 'Accessory',
       level3: 'Power bank',
       type: 'SẠC DỰ PHÒNG',
-      points: 2
+      points: 3
     }
   ],
   prevCenterRecords: [
@@ -378,7 +380,7 @@ window.DEMO_SHOP_DATA = {
       sales_type: 'Accessory',
       level3: 'Power bank',
       type: 'SẠC DỰ PHÒNG',
-      points: 2
+      points: 3
     }
   ]
 };
