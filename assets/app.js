@@ -182,10 +182,17 @@
     }
   }
 
+  function normalizeInvCategoryGroup(rawCat) {
+    const c = String(rawCat || '').trim();
+    if (/phone/i.test(c)) return 'Phone';
+    if (/iot/i.test(c)) return 'IoT';
+    if (/accessor|phu kien|phụ kiện/i.test(c)) return 'Accessories';
+    return c || 'Khác';
+  }
+
   function computeInventoryStats(inv) {
     const toNum = window.RuleEngine.toNum;
     const stock = Array.isArray(inv?.stock) ? inv.stock : [];
-    const aged = Array.isArray(inv?.aged) ? inv.aged : [];
     const active = stock.filter((r) => toNum(r['Tồn hiện tại']) > 0);
     const sumCol = (rows) => rows.reduce((s, r) => s + toNum(r['Tồn hiện tại']), 0);
     const total = sumCol(active);
@@ -194,19 +201,77 @@
     const phone = sumCol(active.filter((r) => /phone/i.test(r['Hạng mục'] || '')));
     const iot = sumCol(active.filter((r) => /iot/i.test(r['Hạng mục'] || '')));
     const access = sumCol(active.filter((r) => /accessor/i.test(r['Hạng mục'] || '')));
+
+    const soldMap = {};
+    [...filterRecords('CENTER', false), ...filterRecords('GCSM', false)].forEach((r) => {
+      const qty = toNum(r.qty);
+      [r.model, r.product].forEach((label) => {
+        const k = window.RuleEngine.normKey(label);
+        if (k) soldMap[k] = (soldMap[k] || 0) + qty;
+      });
+    });
+
+    const modelsMap = new Map();
+    active.forEach((r) => {
+      const qty = toNum(r['Tồn hiện tại']);
+      const name = String(
+        r['Tên sản phẩm'] || r['Product'] || r['Product Details'] || r['Model'] || r['Tên hàng'] || r['Mã hàng'] || 'Chưa rõ'
+      ).trim();
+      const cat = normalizeInvCategoryGroup(r['Hạng mục'] || r['Category']);
+      const isDemo = String(r['Loại'] || '').toLowerCase() === 'demo';
+      const color = String(r['Màu'] || r['Color'] || '').trim();
+      const key = `${window.RuleEngine.normKey(name)}::${cat}`;
+      let item = modelsMap.get(key);
+      if (!item) {
+        item = {
+          name,
+          category: cat,
+          total: 0,
+          retail: 0,
+          demo: 0,
+          colorsSet: new Set()
+        };
+        modelsMap.set(key, item);
+      }
+      item.total += qty;
+      if (isDemo) item.demo += qty;
+      else item.retail += qty;
+      if (color) item.colorsSet.add(color);
+    });
+
+    const models = Array.from(modelsMap.values())
+      .map((m) => {
+        const normName = window.RuleEngine.normKey(m.name);
+        const mappedModel = window.RuleEngine.ruleFor(m.name)?.model;
+        const normMapped = mappedModel ? window.RuleEngine.normKey(mappedModel) : '';
+        const hasSold =
+          Object.prototype.hasOwnProperty.call(soldMap, normName) ||
+          (normMapped && Object.prototype.hasOwnProperty.call(soldMap, normMapped));
+        const sold = hasSold ? (soldMap[normName] || (normMapped ? soldMap[normMapped] : 0) || 0) : null;
+        return {
+          name: m.name,
+          category: m.category,
+          total: m.total,
+          retail: m.retail,
+          demo: m.demo,
+          colors: Array.from(m.colorsSet),
+          sold
+        };
+      })
+      .sort((a, b) => b.total - a.total || b.retail - a.retail || a.name.localeCompare(b.name, 'vi'));
+
     return {
-      hasAny: stock.length > 0 || aged.length > 0,
+      hasAny: stock.length > 0,
       hasStock: stock.length > 0,
-      hasAged: aged.length > 0,
       stock,
-      aged,
       active,
       total,
       retail,
       demo,
       phone,
       iot,
-      access
+      access,
+      models
     };
   }
 
@@ -262,8 +327,8 @@
             title: 'TỒN KHO HIỆN TẠI',
             value: `${fmtNumber(invStats.total)} SP`,
             sub: `Phone ${fmtNumber(invStats.phone)} • IoT ${fmtNumber(invStats.iot)} • PK ${fmtNumber(invStats.access)} • Demo ${fmtNumber(invStats.demo)}`,
-            badge: invStats.aged.length > 0 ? `>60N: ${fmtNumber(invStats.aged.length)} IMEI` : `Retailer ${fmtNumber(invStats.retail)}`,
-            badgeColor: invStats.aged.length > 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800',
+            badge: `${fmtNumber(invStats.models.length)} model • Retailer ${fmtNumber(invStats.retail)}`,
+            badgeColor: 'bg-amber-100 text-amber-800',
             icon: 'package',
             iconBg: 'bg-amber-50 text-amber-600'
           }
@@ -272,7 +337,7 @@
             action: 'upload-inventory',
             title: 'TỒN KHO HIỆN TẠI',
             value: 'Chưa nạp',
-            sub: 'Bấm để nạp file Tồn kho Center / >60 ngày',
+            sub: 'Bấm để nạp file Tồn kho Center (.csv / .xlsx)',
             badge: 'Nạp tồn kho →',
             badgeColor: 'bg-slate-100 text-slate-700',
             icon: 'package',
@@ -1642,6 +1707,65 @@
     document.getElementById('txPaginationInfo').textContent = `Hiển thị ${displayList.length} / ${filtered.length} giao dịch phù hợp`;
   }
 
+  let invModelCategoryFilter = 'ALL';
+  let invModelSearchQuery = '';
+
+  function renderInventoryModelsTable(stats) {
+    const tbody = document.getElementById('invModelsTableBody');
+    const pill = document.getElementById('invModelsCountPill');
+    if (!tbody || !stats) return;
+
+    const q = window.RuleEngine.normKey(invModelSearchQuery);
+    const filtered = (stats.models || []).filter((m) => {
+      if (invModelCategoryFilter === 'DEMO') {
+        if (m.demo <= 0) return false;
+      } else if (invModelCategoryFilter !== 'ALL') {
+        if (m.category !== invModelCategoryFilter) return false;
+      }
+      if (q) {
+        const hay = window.RuleEngine.normKey(`${m.name} ${m.category} ${m.colors.join(' ')}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const filteredUnits = filtered.reduce((s, m) => s + (invModelCategoryFilter === 'DEMO' ? m.demo : m.total), 0);
+    if (pill) {
+      pill.textContent = `${fmtNumber(filtered.length)} / ${fmtNumber(stats.models.length)} model • ${fmtNumber(filteredUnits)} SP`;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML =
+        '<tr><td colspan="7" class="py-6 text-center text-slate-400">Không có model tồn kho nào khớp bộ lọc hiện tại.</td></tr>';
+      return;
+    }
+
+    const catBadgeCls = (cat) => {
+      if (cat === 'Phone') return 'bg-blue-50 text-blue-700';
+      if (cat === 'IoT') return 'bg-violet-50 text-violet-700';
+      if (cat === 'Accessories') return 'bg-amber-50 text-amber-700';
+      return 'bg-slate-100 text-slate-600';
+    };
+
+    tbody.innerHTML = filtered
+      .map(
+        (m, idx) => `
+      <tr class="hover:bg-slate-50 border-t border-slate-100">
+        <td class="py-2 px-2.5 text-slate-400 font-medium">${idx + 1}</td>
+        <td class="py-2 px-2.5">
+          <div class="font-semibold text-slate-800">${esc(m.name)}</div>
+          ${m.colors.length ? `<div class="text-[10px] text-slate-400 mt-0.5">${esc(m.colors.slice(0, 6).join(' • '))}${m.colors.length > 6 ? ` (+${m.colors.length - 6})` : ''}</div>` : ''}
+        </td>
+        <td class="py-2 px-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${catBadgeCls(m.category)}">${esc(m.category)}</span></td>
+        <td class="py-2 px-2.5 text-right text-slate-600">${fmtNumber(m.retail)}</td>
+        <td class="py-2 px-2.5 text-right ${m.demo > 0 ? 'text-amber-600 font-semibold' : 'text-slate-400'}">${fmtNumber(m.demo)}</td>
+        <td class="py-2 px-2.5 text-right font-extrabold text-slate-900">${fmtNumber(m.total)}</td>
+        <td class="py-2 px-2.5 text-right">${m.sold === null ? '<span class="text-slate-300">—</span>' : `<span class="font-semibold text-emerald-700">${fmtNumber(m.sold)}</span>`}</td>
+      </tr>`
+      )
+      .join('');
+  }
+
   function renderInventoryPanel() {
     const root = document.getElementById('mgInventoryPanel');
     const quickBadge = document.getElementById('overviewInvQuickBadge');
@@ -1652,7 +1776,7 @@
     if (uploadSummaryEl) {
       if (stats.hasAny) {
         const at = inv?.loadedAt ? new Date(inv.loadedAt).toLocaleString('vi-VN') : 'Vừa nạp';
-        uploadSummaryEl.textContent = `Đã nạp: ${fmtNumber(stats.stock.length)} dòng Center (${fmtNumber(stats.total)} SP đang tồn) • ${fmtNumber(stats.aged.length)} IMEI >60 ngày • Lúc ${at}`;
+        uploadSummaryEl.textContent = `Đã nạp: ${fmtNumber(stats.stock.length)} dòng Center (${fmtNumber(stats.total)} SP • ${fmtNumber(stats.models.length)} model) • Lúc ${at}`;
         uploadSummaryEl.className = 'rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-medium text-emerald-800';
       } else {
         uploadSummaryEl.textContent = 'Chưa nạp file tồn kho nào vào không gian hiện tại.';
@@ -1662,10 +1786,8 @@
 
     if (quickBadge) {
       if (stats.hasAny) {
-        quickBadge.textContent = `${fmtNumber(stats.total)} SP đang tồn • ${fmtNumber(stats.aged.length)} IMEI >60N`;
-        quickBadge.className =
-          'px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' +
-          (stats.aged.length > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700');
+        quickBadge.textContent = `${fmtNumber(stats.total)} SP đang tồn • ${fmtNumber(stats.models.length)} model`;
+        quickBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700';
       } else {
         quickBadge.textContent = 'Chưa nạp dữ liệu';
         quickBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700';
@@ -1678,89 +1800,89 @@
         <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <strong>Chưa có dữ liệu tồn kho.</strong>
-            <p class="text-xs text-slate-500 mt-1">Vào tab <b>Quản Lý Dữ Liệu</b> để upload file <i>Tồn kho Center (.csv/.xlsx)</i> và <i>Tồn kho trên 60 ngày (.csv/.xlsx)</i> (hoặc cấu hình URL GitHub của riêng bạn).</p>
+            <p class="text-xs text-slate-500 mt-1">Vào tab <b>Quản Lý Dữ Liệu</b> để upload file <i>Tồn kho Center (.csv/.xlsx)</i> (hoặc cấu hình URL GitHub của riêng bạn).</p>
           </div>
           <button type="button" id="invEmptyGoMgmtBtn" class="shrink-0 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs font-semibold">Đi tới Quản Lý Dữ Liệu</button>
         </div>`;
       return;
     }
 
-    const toNum = window.RuleEngine.toNum;
-    const { active, aged, total, retail, demo, phone, iot, access } = stats;
-
-    const days = aged.map((r) => toNum(r['Số ngày lưu kho']));
-    const buckets = [
-      { name: '61–90 ngày', n: days.filter((x) => x >= 61 && x <= 90).length },
-      { name: '91–180 ngày', n: days.filter((x) => x >= 91 && x <= 180).length },
-      { name: '181–365 ngày', n: days.filter((x) => x >= 181 && x <= 365).length },
-      { name: 'Trên 365 ngày', n: days.filter((x) => x > 365).length }
-    ];
-
-    const ageBy = {};
-    aged.forEach((r) => {
-      const name = String(r['Product Details'] || r['Tên sản phẩm'] || 'Chưa rõ').trim();
-      const o = ageBy[name] || (ageBy[name] = { name, qty: 0, max: 0 });
-      o.qty++;
-      o.max = Math.max(o.max, toNum(r['Số ngày lưu kho']));
-    });
-
-    const soldMap = {};
-    [...filterRecords('CENTER', false), ...filterRecords('GCSM', false)].forEach((r) => {
-      const k = window.RuleEngine.normKey(r.model || r.product);
-      if (k) soldMap[k] = (soldMap[k] || 0) + toNum(r.qty);
-    });
-
-    const products = Object.values(ageBy)
-      .map((p) => {
-        const k = window.RuleEngine.normKey(p.name);
-        const matched = Object.prototype.hasOwnProperty.call(soldMap, k);
-        return { ...p, sold: matched ? soldMap[k] : null };
-      })
-      .sort((a, b) => b.max - a.max || b.qty - a.qty);
-
-    const matchedImeis = aged.filter((r) => active.some((s) => String(s.Imei || '') === String(r.Imei || ''))).length;
-    const pct = retail ? (aged.length / retail) * 100 : 0;
+    const { total, retail, demo, phone, iot, access, models } = stats;
+    const phoneModelsCount = models.filter((m) => m.category === 'Phone').length;
+    const iotModelsCount = models.filter((m) => m.category === 'IoT').length;
+    const accessModelsCount = models.filter((m) => m.category === 'Accessories').length;
     const card = (label, val, sub) =>
       `<div class="rounded-xl border border-slate-200 bg-white p-3"><div class="text-[11px] text-slate-500">${label}</div><div class="text-2xl font-extrabold text-slate-900 mt-1">${val}</div><div class="text-[11px] text-slate-500 mt-1">${sub}</div></div>`;
+
+    const breakdownBars = [
+      { label: 'Phone', val: phone, cls: 'bg-blue-500', base: total },
+      { label: 'IoT', val: iot, cls: 'bg-violet-500', base: total },
+      { label: 'Accessories (Phụ kiện)', val: access, cls: 'bg-amber-500', base: total },
+      { label: 'Demo trưng bày', val: demo, cls: 'bg-emerald-500', base: total }
+    ];
+
+    const filterButtons = [
+      { key: 'ALL', label: `Tất cả (${models.length})` },
+      { key: 'Phone', label: `Phone (${phoneModelsCount})` },
+      { key: 'IoT', label: `IoT (${iotModelsCount})` },
+      { key: 'Accessories', label: `Phụ kiện (${accessModelsCount})` },
+      { key: 'DEMO', label: `Demo (${models.filter((m) => m.demo > 0).length})` }
+    ];
 
     root.innerHTML =
       `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3">` +
       card('Tổng tồn hiện tại', fmtNumber(total), `Retailer ${fmtNumber(retail)} • Demo ${fmtNumber(demo)}`) +
-      card('Điện thoại', fmtNumber(phone), 'Đơn vị đang tồn') +
-      card('IoT', fmtNumber(iot), 'Đơn vị đang tồn') +
-      card('Phụ kiện', fmtNumber(access), 'Đơn vị đang tồn') +
+      card('Điện thoại', fmtNumber(phone), `${fmtNumber(phoneModelsCount)} model đang tồn`) +
+      card('IoT', fmtNumber(iot), `${fmtNumber(iotModelsCount)} model đang tồn`) +
+      card('Phụ kiện', fmtNumber(access), `${fmtNumber(accessModelsCount)} model đang tồn`) +
       `</div>` +
-      `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">` +
-      `<div class="rounded-xl border border-slate-200 p-4"><div class="font-semibold text-sm mb-3">Tuổi tồn trên 60 ngày</div>` +
-      `<div class="flex items-end gap-2 mb-3"><span class="text-3xl font-extrabold text-rose-600">${aged.length}</span><span class="text-xs text-slate-500 mb-1">IMEI / thiết bị • ${pct.toFixed(1)}% tồn Retailer</span></div>` +
-      buckets
-        .map(
-          (b) =>
-            `<div class="mb-2"><div class="flex justify-between text-xs mb-1"><span>${b.name}</span><b>${b.n}</b></div>` +
-            `<div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-amber-500 rounded-full" style="width:${aged.length ? (b.n / aged.length) * 100 : 0}%"></div></div></div>`
-        )
+      `<div class="mt-4 rounded-xl border border-slate-200 p-4">` +
+      `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">` +
+      `<div class="font-semibold text-sm text-slate-900">Cơ cấu tồn kho theo nhóm hàng</div>` +
+      `<span class="text-[11px] text-slate-500">Cập nhật lúc: ${esc(inv.loadedAt ? new Date(inv.loadedAt).toLocaleString('vi-VN') : 'Vừa nạp')}</span></div>` +
+      `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">` +
+      breakdownBars
+        .map((b) => {
+          const share = b.base > 0 ? (b.val / b.base) * 100 : 0;
+          return (
+            `<div><div class="flex justify-between text-xs mb-1"><span class="text-slate-600">${b.label}</span><b>${fmtNumber(b.val)} (${share.toFixed(1)}%)</b></div>` +
+            `<div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${b.cls} rounded-full" style="width:${Math.min(100, share)}%"></div></div></div>`
+          );
+        })
         .join('') +
-      `<div class="text-[11px] text-slate-500 mt-3">Đối chiếu tồn lâu với tồn hiện tại: ${matchedImeis}/${aged.length} thiết bị còn tồn.</div></div>` +
-      `<div class="rounded-xl border border-slate-200 p-4"><div class="font-semibold text-sm mb-3">Cơ cấu tồn kho hiện tại</div>` +
-      [['Phone', phone], ['IoT', iot], ['Accessories', access], ['Demo', demo]]
-        .map((x) => `<div class="flex justify-between py-2 border-b border-slate-100 text-xs"><span>${x[0]}</span><b>${fmtNumber(x[1])}</b></div>`)
+      `</div></div>` +
+      `<div class="mt-4 rounded-xl border border-slate-200 overflow-hidden">` +
+      `<div class="p-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">` +
+      `<div class="flex flex-wrap items-center gap-2">` +
+      `<div class="font-bold text-sm text-slate-900">Danh Sách Các Model Tồn Kho</div>` +
+      `<span id="invModelsCountPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">${fmtNumber(models.length)} model • ${fmtNumber(total)} SP</span>` +
+      `</div>` +
+      `<div class="flex flex-wrap items-center gap-2">` +
+      `<div class="inline-flex flex-wrap rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold gap-0.5">` +
+      filterButtons
+        .map((fb) => {
+          const active = invModelCategoryFilter === fb.key;
+          return `<button type="button" data-inv-cat="${fb.key}" class="inv-cat-filter-btn px-2.5 py-1 rounded-lg ${active ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">${fb.label}</button>`;
+        })
         .join('') +
-      `<p class="text-[11px] text-slate-500 mt-3">Cập nhật lúc: ${esc(inv.loadedAt ? new Date(inv.loadedAt).toLocaleString('vi-VN') : 'Vừa nạp')}</p></div></div>` +
-      (products.length
-        ? `<div class="mt-4 rounded-xl border border-slate-200 overflow-hidden"><div class="p-4 border-b border-slate-100"><div class="font-semibold text-sm">Danh sách ưu tiên xử lý (&gt;60 ngày)</div></div>` +
-          `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-2">Sản phẩm</th><th class="p-2 text-right">SL tồn &gt;60N</th><th class="p-2 text-right">Ngày tồn cao nhất</th><th class="p-2 text-right">SL bán theo bộ lọc</th><th class="p-2">Đề xuất</th></tr></thead><tbody>` +
-          products
-            .slice(0, 15)
-            .map(
-              (p) =>
-                `<tr class="border-t border-slate-100"><td class="p-2 font-medium">${esc(p.name)}</td><td class="p-2 text-right">${p.qty}</td>` +
-                `<td class="p-2 text-right font-semibold ${p.max >= 180 ? 'text-rose-600' : 'text-amber-600'}">${p.max}</td>` +
-                `<td class="p-2 text-right">${p.sold === null ? '<span class="text-slate-400">Chưa khớp tên</span>' : fmtNumber(p.sold)}</td>` +
-                `<td class="p-2">${p.max >= 180 ? 'Ưu tiên tư vấn / kích cầu' : p.qty >= 3 ? 'Đẩy bán kèm / giao chỉ tiêu' : 'Theo dõi chủ động'}</td></tr>`
-            )
-            .join('') +
-          `</tbody></table></div></div>`
-        : '');
+      `</div>` +
+      `<input id="invModelSearchInput" type="search" value="${esc(invModelSearchQuery)}" placeholder="Tìm model, màu sắc..." class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white w-48 focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />` +
+      `</div></div>` +
+      `<div class="max-h-[460px] overflow-y-auto overflow-x-auto">` +
+      `<table class="w-full text-left text-xs">` +
+      `<thead class="bg-slate-50 text-slate-600 sticky top-0 z-10 border-b border-slate-200"><tr>` +
+      `<th class="py-2.5 px-2.5 w-10">#</th>` +
+      `<th class="py-2.5 px-2.5">Model / Tên sản phẩm</th>` +
+      `<th class="py-2.5 px-2.5">Nhóm</th>` +
+      `<th class="py-2.5 px-2.5 text-right">Retailer</th>` +
+      `<th class="py-2.5 px-2.5 text-right">Demo</th>` +
+      `<th class="py-2.5 px-2.5 text-right">Tổng tồn</th>` +
+      `<th class="py-2.5 px-2.5 text-right">Đã bán (lọc)</th>` +
+      `</tr></thead>` +
+      `<tbody id="invModelsTableBody"></tbody>` +
+      `</table></div></div>`;
+
+    renderInventoryModelsTable(stats);
   }
 
   let targetEditorCache = {}; // cache map userId -> monthTargets for Admin target editor
@@ -2121,27 +2243,23 @@
       }));
 
     let inventory = null;
-    const inv = window.AppStore.state.inventory;
-    if (inv && Array.isArray(inv.stock) && inv.stock.length) {
-      const toNum = window.RuleEngine.toNum;
-      const active = inv.stock.filter((r) => toNum(r['Tồn hiện tại']) > 0);
-      const sumCol = (rows) => rows.reduce((s, r) => s + toNum(r['Tồn hiện tại']), 0);
-      const aged = inv.aged || [];
-      const ageBy = {};
-      aged.forEach((r) => {
-        const name = String(r['Product Details'] || r['Tên sản phẩm'] || 'Chưa rõ').trim();
-        const o = ageBy[name] || (ageBy[name] = { name, qty: 0, maxDays: 0 });
-        o.qty++;
-        o.maxDays = Math.max(o.maxDays, toNum(r['Số ngày lưu kho']));
-      });
+    const invStatsSnap = computeInventoryStats(window.AppStore.state.inventory);
+    if (invStatsSnap.hasAny) {
       inventory = {
-        total: sumCol(active),
-        retail: sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'retailer')),
-        demo: sumCol(active.filter((r) => String(r['Loại'] || '').toLowerCase() === 'demo')),
-        agedCount: aged.length,
-        topAged: Object.values(ageBy)
-          .sort((a, b) => b.maxDays - a.maxDays || b.qty - a.qty)
-          .slice(0, 10)
+        total: invStatsSnap.total,
+        retail: invStatsSnap.retail,
+        demo: invStatsSnap.demo,
+        phone: invStatsSnap.phone,
+        iot: invStatsSnap.iot,
+        access: invStatsSnap.access,
+        modelCount: invStatsSnap.models.length,
+        topModels: invStatsSnap.models.slice(0, 20).map((m) => ({
+          name: m.name,
+          category: m.category,
+          total: m.total,
+          retail: m.retail,
+          demo: m.demo
+        }))
       };
     }
 
@@ -2792,7 +2910,6 @@
     setVal('cfgSupabaseKey', window.AppStore.getSupabaseKey(cfg));
     setVal('cfgRemoteRuleUrl', cfg.remoteRuleCsvUrl);
     setVal('cfgRemoteInvUrl', cfg.remoteInventoryUrl);
-    setVal('cfgRemoteAgeUrl', cfg.remoteAgedInventoryUrl);
     setVal('cfgAdminPin', cfg.adminPin || cfg.defaultAdminPin || '1234');
     const chk = document.getElementById('cfgRequirePin');
     if (chk) chk.checked = Boolean(cfg.requirePinForAdmin);
@@ -3564,9 +3681,30 @@
       showToast(`Đã khôi phục ${list.length} quy tắc mặc định.`);
     });
 
-    // Local Inventory Upload (Center Stock & >60 Days Stock)
-    let pendingStock = null;
-    let pendingAged = null;
+    // Local Inventory Upload (Center Stock: hỗ trợ cả file chuẩn hóa lẫn Storage_*.csv thô)
+    function expandRawStorageRows(rawRows) {
+      const out = [];
+      (rawRows || []).forEach((r) => {
+        const clean = {};
+        Object.keys(r || {}).forEach((k) => {
+          clean[String(k || '').trim()] = r[k];
+        });
+        const rQty = window.RuleEngine.toNum(clean['Storage Retailer'] ?? clean['Retailer']);
+        const dQty = window.RuleEngine.toNum(clean['Storage Demo'] ?? clean['Demo']);
+        const hasRawCols = 'Storage Retailer' in clean || 'Storage Demo' in clean;
+        if (!hasRawCols) return;
+        const base = {
+          'Tên sản phẩm': clean['Product'] || clean['Tên sản phẩm'] || clean['Product Details'] || clean['Model'] || '',
+          'Mã hàng': clean['Model'] || clean['Mã hàng'] || '',
+          'Màu': clean['Color'] || clean['Màu'] || '',
+          'Hạng mục': clean['Category'] || clean['Hạng mục'] || ''
+        };
+        if (rQty > 0) out.push({ ...base, 'Tồn hiện tại': rQty, 'Loại': 'Retailer' });
+        if (dQty > 0) out.push({ ...base, 'Tồn hiện tại': dQty, 'Loại': 'Demo' });
+      });
+      return out;
+    }
+
     document.getElementById('invStockUpload')?.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
@@ -3574,49 +3712,27 @@
       if (!ensureAdminAccess('Upload tồn kho Center')) return;
       try {
         const rawRows = await window.RuleEngine.parseTabularFile(file);
-        const rows = normalizeTabularRowKeys(rawRows, {
+        let rows = normalizeTabularRowKeys(rawRows, {
           'Tồn hiện tại': ['Tồn hiện tại', 'Ton hien tai', 'Tồn kho', 'Available Stock', 'Stock', 'Qty', 'Số lượng'],
+          'Tên sản phẩm': ['Tên sản phẩm', 'Product', 'Product Details', 'Product Name', 'Model', 'Tên hàng'],
           'Loại': ['Loại', 'Type', 'Channel'],
           'Hạng mục': ['Hạng mục', 'Category', 'Nhóm hàng'],
+          'Màu': ['Màu', 'Color'],
           'Imei': ['Imei', 'IMEI', 'Serial']
         });
         if (!rows.length || !('Tồn hiện tại' in rows[0])) {
-          throw new Error('File tồn kho cần có cột "Tồn hiện tại".');
+          const expanded = expandRawStorageRows(rawRows);
+          if (expanded.length) rows = expanded;
         }
-        pendingStock = rows;
-        const cur = window.AppStore.state.inventory || { stock: [], aged: [] };
-        window.AppStore.saveInventory({ stock: pendingStock, aged: pendingAged || cur.aged || [], loadedAt: new Date().toISOString() });
+        if (!rows.length || !('Tồn hiện tại' in rows[0])) {
+          throw new Error('File tồn kho cần có cột "Tồn hiện tại" hoặc "Storage Retailer" / "Storage Demo".');
+        }
+        window.AppStore.saveInventory({ stock: rows, loadedAt: new Date().toISOString() });
         renderHeroCards();
         renderInventoryPanel();
         renderAlertsAndInsights();
-        showToast(`Đã nạp ${rows.length} dòng tồn kho Center.`);
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    });
-
-    document.getElementById('invAgedUpload')?.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      if (!ensureAdminAccess('Upload tồn kho >60 ngày')) return;
-      try {
-        const rawRows = await window.RuleEngine.parseTabularFile(file);
-        const rows = normalizeTabularRowKeys(rawRows, {
-          'Số ngày lưu kho': ['Số ngày lưu kho', 'Số ngày tồn kho', 'Ngày lưu kho', 'Ngày tồn', 'Tuổi tồn', 'Aging Days', 'Stock Days', 'Days'],
-          'Product Details': ['Product Details', 'Tên sản phẩm', 'Product Name', 'Model', 'Sản phẩm'],
-          'Imei': ['Imei', 'IMEI', 'Serial']
-        });
-        if (!rows.length || !('Số ngày lưu kho' in rows[0])) {
-          throw new Error('File tồn lâu cần có cột "Số ngày lưu kho".');
-        }
-        pendingAged = rows;
-        const cur = window.AppStore.state.inventory || { stock: [], aged: [] };
-        window.AppStore.saveInventory({ stock: pendingStock || cur.stock || [], aged: pendingAged, loadedAt: new Date().toISOString() });
-        renderHeroCards();
-        renderInventoryPanel();
-        renderAlertsAndInsights();
-        showToast(`Đã nạp ${rows.length} thiết bị tồn trên 60 ngày.`);
+        window.GeminiCopilot?.updateContextBadge();
+        showToast(`Đã nạp ${fmtNumber(rows.length)} dòng tồn kho Center.`);
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -3636,15 +3752,13 @@
             updated++;
           }
         }
-        if (cfg.remoteInventoryUrl && cfg.remoteAgedInventoryUrl) {
-          const [r1, r2] = await Promise.all([
-            fetch(cfg.remoteInventoryUrl, { cache: 'no-store' }),
-            fetch(cfg.remoteAgedInventoryUrl, { cache: 'no-store' })
-          ]);
-          if (r1.ok && r2.ok) {
-            const stock = window.RuleEngine.parseCsvRows(await r1.text());
-            const aged = window.RuleEngine.parseCsvRows(await r2.text());
-            window.AppStore.saveInventory({ stock, aged, loadedAt: new Date().toISOString() });
+        if (cfg.remoteInventoryUrl) {
+          const r1 = await fetch(cfg.remoteInventoryUrl, { cache: 'no-store' });
+          if (r1.ok) {
+            const rawStock = window.RuleEngine.parseCsvRows(await r1.text());
+            const expanded = expandRawStorageRows(rawStock);
+            const stock = expanded.length ? expanded : rawStock;
+            window.AppStore.saveInventory({ stock, loadedAt: new Date().toISOString() });
             updated++;
           }
         }
@@ -3684,7 +3798,27 @@
 
     document.getElementById('overviewGoInventoryUploadBtn')?.addEventListener('click', goToInventoryUpload);
     document.getElementById('mgInventoryPanel')?.addEventListener('click', (e) => {
-      if (e.target.closest('#invEmptyGoMgmtBtn')) goToInventoryUpload();
+      if (e.target.closest('#invEmptyGoMgmtBtn')) {
+        goToInventoryUpload();
+        return;
+      }
+      const catBtn = e.target.closest('.inv-cat-filter-btn');
+      if (catBtn) {
+        invModelCategoryFilter = catBtn.getAttribute('data-inv-cat') || 'ALL';
+        document.querySelectorAll('.inv-cat-filter-btn').forEach((b) => {
+          const active = b === catBtn;
+          b.className = active
+            ? 'inv-cat-filter-btn px-2.5 py-1 rounded-lg bg-white text-emerald-700 shadow-sm'
+            : 'inv-cat-filter-btn px-2.5 py-1 rounded-lg text-slate-600';
+        });
+        renderInventoryModelsTable(computeInventoryStats(window.AppStore.state.inventory));
+      }
+    });
+    document.getElementById('mgInventoryPanel')?.addEventListener('input', (e) => {
+      if (e.target?.id === 'invModelSearchInput') {
+        invModelSearchQuery = e.target.value || '';
+        renderInventoryModelsTable(computeInventoryStats(window.AppStore.state.inventory));
+      }
     });
 
     function normalizeTabularRowKeys(rawRows, aliasesMap) {
@@ -3713,7 +3847,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-6', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261209-7', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
@@ -3977,7 +4111,6 @@
         requireAuthForAllRoutes: document.getElementById('cfgRequireAuthAll')?.checked !== false,
         remoteRuleCsvUrl: document.getElementById('cfgRemoteRuleUrl').value.trim(),
         remoteInventoryUrl: document.getElementById('cfgRemoteInvUrl').value.trim(),
-        remoteAgedInventoryUrl: document.getElementById('cfgRemoteAgeUrl').value.trim(),
         adminPin: document.getElementById('cfgAdminPin').value.trim() || '1234',
         requirePinForAdmin: document.getElementById('cfgRequirePin').checked
       });

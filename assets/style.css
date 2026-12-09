@@ -693,7 +693,8 @@ html[data-bs-theme="dark"] .hope-navbar {
 html[data-bs-theme="dark"] .trend-view-btn.bg-white,
 html[data-bs-theme="dark"] .trend-metric-btn.bg-white,
 html[data-bs-theme="dark"] .staff-metric-btn.bg-white,
-html[data-bs-theme="dark"] .mom-metric-btn.bg-white {
+html[data-bs-theme="dark"] .mom-metric-btn.bg-white,
+html[data-bs-theme="dark"] .inv-cat-filter-btn.bg-white {
   background-color: #161a29 !important;
   color: #f1f5f9 !important;
 }
@@ -705,6 +706,7 @@ html[data-bs-theme="dark"] .bg-white\/95 {
 }
 
 html[data-bs-theme="dark"] .bg-slate-50,
+html[data-bs-theme="dark"] .bg-slate-50\/80,
 html[data-bs-theme="dark"] .bg-slate-50\/70,
 html[data-bs-theme="dark"] .bg-slate-50\/50 {
   background-color: var(--hope-surface-alt) !important;

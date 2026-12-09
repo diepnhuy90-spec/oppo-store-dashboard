@@ -2,7 +2,7 @@
  * Trợ lý AI Vận Hành Cửa Hàng (Gemini Interactions API — gemini-4-hydrogen).
  * - Sử dụng SDK hiện hành @google/genai (>= 3.5.0) qua ESM hoặc endpoint proxy Interactions API (/v1/interactions).
  * - Hỗ trợ streaming (step.delta), hội thoại nhiều lượt (previous_interaction_id) và tự động nạp ngữ cảnh KPI,
- *   nhân sự, tồn kho >60 ngày và khuyến mãi theo bộ lọc hiện tại.
+ *   nhân sự, tồn kho theo model và khuyến mãi theo bộ lọc hiện tại.
  * - API Key lưu cục bộ trên trình duyệt (LocalStorage/SessionStorage), KHÔNG đồng bộ lên Supabase và KHÔNG xuất trong bản sao lưu JSON.
  */
 (function () {
@@ -22,11 +22,11 @@
         'Dựa trên dữ liệu thực tế hiện tại, hãy phân tích ngắn gọn: (1) Tổng quan tiến độ Target, (2) Top 3 nhóm hàng đang chậm nhất và thiếu bao nhiêu điểm, (3) 3 hành động ưu tiên trong hôm nay và tuần này để kéo lại Target.'
     },
     {
-      id: 'aged-stock',
-      label: 'Kế hoạch xả tồn >60 ngày',
+      id: 'stock-models',
+      label: 'Chiến lược đẩy bán tồn kho',
       icon: 'package-check',
       prompt:
-        'Dựa trên dữ liệu tồn kho >60 ngày và chương trình khuyến mãi hiện có, hãy lập kế hoạch xả tồn theo thứ tự ưu tiên: model nào cần xử lý gấp nhất, ghép với khuyến mãi/trợ giá nào và cách giao chỉ tiêu cho nhân viên.'
+        'Dựa trên dữ liệu tồn kho hiện tại theo từng nhóm hàng và từng Model kết hợp với doanh số bán & khuyến mãi hiện có, hãy lập kế hoạch đẩy bán tồn kho ưu tiên và cách giao chỉ tiêu cho nhân viên.'
     },
     {
       id: 'staff-coach',
@@ -149,11 +149,11 @@
     }
 
     if (snapshot.inventory) {
-      lines.push(`\nTồn kho hiện tại: Tổng=${snapshot.inventory.total}, Retailer=${snapshot.inventory.retail}, Demo=${snapshot.inventory.demo}, Tồn >60 ngày=${snapshot.inventory.agedCount} thiết bị.`);
-      if (snapshot.inventory.topAged.length) {
-        lines.push('Danh sách tồn >60 ngày ưu tiên xử lý:');
-        snapshot.inventory.topAged.forEach((item) => {
-          lines.push(`- ${item.name}: ${item.qty} máy, tồn tối đa ${item.maxDays} ngày`);
+      lines.push(`\nTồn kho hiện tại: Tổng=${snapshot.inventory.total} SP (Retailer=${snapshot.inventory.retail}, Demo=${snapshot.inventory.demo} | Phone=${snapshot.inventory.phone}, IoT=${snapshot.inventory.iot}, Phụ kiện=${snapshot.inventory.access} | ${snapshot.inventory.modelCount || 0} model).`);
+      if (snapshot.inventory.topModels?.length) {
+        lines.push('Các model tồn kho nhiều nhất:');
+        snapshot.inventory.topModels.forEach((item) => {
+          lines.push(`- ${item.name} [${item.category}]: Tồn ${item.total} SP (Retailer ${item.retail}, Demo ${item.demo})`);
         });
       }
     } else {
@@ -381,8 +381,8 @@
     }
     const model = getSelectedModel();
     const orders = snap.counts.center + snap.counts.gcsm;
-    const aged = snap.inventory ? snap.inventory.agedCount : 0;
-    el.textContent = `${model} • ${orders} đơn hợp lệ • ${aged} tồn >60N`;
+    const invTotal = snap.inventory ? snap.inventory.total : 0;
+    el.textContent = `${model} • ${orders} đơn hợp lệ • ${invTotal} SP tồn`;
   }
 
   function renderMessages() {
@@ -397,7 +397,7 @@
             <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
             Xin chào! Mình là Trợ lý AI Cửa Hàng (Gemini Interactions API)
           </div>
-          <p class="leading-relaxed">Mình tự động đọc số liệu KPI, Target, nhân sự, tồn kho &gt;60 ngày và khuyến mãi đang lọc trên Dashboard để tư vấn trực tiếp.</p>
+          <p class="leading-relaxed">Mình tự động đọc số liệu KPI, Target, nhân sự, danh sách model tồn kho và khuyến mãi đang lọc trên Dashboard để tư vấn trực tiếp.</p>
           ${
             !hasKey
               ? `<div class="rounded-xl bg-white border border-amber-200 p-3 text-[11px] text-amber-900 space-y-1.5">
@@ -595,7 +595,7 @@
         <!-- Input Form -->
         <form id="aiChatForm" class="p-3 bg-white border-t border-slate-200 space-y-2">
           <div class="flex items-end gap-2">
-            <textarea id="aiPromptInput" rows="2" placeholder="Hỏi về KPI, nhân sự, tồn >60 ngày, khuyến mãi..."
+            <textarea id="aiPromptInput" rows="2" placeholder="Hỏi về KPI, nhân sự, model tồn kho, khuyến mãi..."
               class="flex-1 resize-none border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"></textarea>
             <button id="aiSendBtn" type="submit" class="shrink-0 h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 transition">
               <i data-lucide="send" class="w-3.5 h-3.5"></i>
