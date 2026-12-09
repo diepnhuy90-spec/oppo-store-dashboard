@@ -242,22 +242,14 @@ html[data-bs-theme="dark"] .hope-brand-logo-sm {
 
 .hope-brand-title,
 .hope-mobile-brand-text {
-  font-size: 0.94rem;
+  font-size: 1.06rem;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
   background: linear-gradient(90deg, #1d4ed8 0%, #0284c7 52%, #d97706 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  white-space: nowrap;
-}
-
-.hope-brand-sub {
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--hope-muted);
-  margin-top: 2px;
   white-space: nowrap;
 }
 
