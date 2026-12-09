@@ -37,14 +37,15 @@
        ======================================================================= -->
   <aside id="hopeSidebar" class="hope-sidebar" aria-label="Điều hướng chính">
     <div class="hope-sidebar-header">
-      <a href="#overview" class="hope-logo-link" data-sidebar-home="true">
-        <svg class="hope-logo-svg" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect x="-0.757324" y="19.2427" width="28" height="4" rx="2" transform="rotate(-45 -0.757324 19.2427)" fill="currentColor"/>
-          <rect x="7.72803" y="27.728" width="28" height="4" rx="2" transform="rotate(-45 7.72803 27.728)" fill="currentColor"/>
-          <rect x="10.5366" y="16.3945" width="16" height="4" rx="2" transform="rotate(45 10.5366 16.3945)" fill="currentColor"/>
-          <rect x="10.5562" y="-0.556152" width="28" height="4" rx="2" transform="rotate(45 10.5562 -0.556152)" fill="currentColor"/>
+      <a href="#overview" class="hope-logo-link" data-sidebar-home="true" title="OPPO Experience &amp; Service Store Bạc Liêu">
+        <svg class="hope-oppo-logo" viewBox="0 0 347 87" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OPPO">
+          <ellipse cx="42" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+          <rect x="89.5" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
+          <ellipse cx="129.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+          <rect x="177" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
+          <ellipse cx="217" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+          <ellipse cx="304.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
         </svg>
-        <span class="hope-logo-title">OPPO Service</span>
       </a>
       <button id="hopeSidebarToggle" type="button" class="hope-sidebar-toggle" title="Thu gọn / Mở rộng Sidebar" aria-label="Thu gọn Sidebar">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -141,10 +142,20 @@
     <!-- Top Navigation Bar -->
     <nav class="hope-navbar" aria-label="Thanh công cụ trên cùng">
       <div class="flex items-center gap-2.5 flex-1 min-w-0">
-        <!-- Mobile Sidebar Trigger -->
-        <button id="hopeMobileMenuBtn" type="button" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition" aria-label="Mở menu">
+        <!-- Mobile Sidebar Trigger & Mobile OPPO Logo -->
+        <button id="hopeMobileMenuBtn" type="button" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition shrink-0" aria-label="Mở menu">
           <i data-lucide="menu" class="w-5 h-5"></i>
         </button>
+        <a href="#overview" onclick="if(window.activateOppoTab){window.activateOppoTab('overview');}return false;" class="lg:hidden hope-mobile-logo shrink-0" aria-label="OPPO">
+          <svg class="hope-oppo-logo-sm" viewBox="0 0 347 87" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OPPO">
+            <ellipse cx="42" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+            <rect x="89.5" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
+            <ellipse cx="129.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+            <rect x="177" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
+            <ellipse cx="217" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+            <ellipse cx="304.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
+          </svg>
+        </a>
 
         <!-- Hope UI Global Quick Search -->
         <div class="hope-search-box">
