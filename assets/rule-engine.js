@@ -291,13 +291,24 @@
     return true;
   }
 
+  const isPowerBankText = (v) => {
+    const k = normKey(v);
+    if (!k) return false;
+    return (
+      k.includes('sac du phong') ||
+      k.includes('power bank') ||
+      k.includes('powerbank') ||
+      /(^| )sdp( |$)/.test(k)
+    );
+  };
+
   function centerRuleModel(product) {
     const p = toText(product);
     const n = p.toLowerCase();
     const k = normKey(p);
     if (!p || n.includes('túi giấy') || k.includes('tui giay')) return '';
     if (n.includes('ốp lưng') || k.includes('op lung')) return 'Ốp Lưng';
-    if (n.includes('sạc dự phòng') || k.includes('sac du phong') || k.includes('power bank')) return 'Sạc dự phòng';
+    if (isPowerBankText(p)) return 'Sạc dự phòng';
     if (n.includes('cường lực') || k.includes('cuong luc')) return 'Miếng dán có phí';
     return p;
   }
@@ -324,8 +335,9 @@
     if (
       level === 'power bank' ||
       level === 'powerbank' ||
-      normKey(r.product).includes('sac du phong') ||
-      normKey(r.raw_type || r.type).includes('sac du phong')
+      isPowerBankText(r.product) ||
+      isPowerBankText(r.model) ||
+      isPowerBankText(r.raw_type || r.type)
     ) {
       return 'Sạc dự phòng';
     }
@@ -631,7 +643,15 @@
         );
         const salesType = toText(getField(row, headers, ['Sales type', 'Sales Type']));
         const level3 = toText(getField(row, headers, ['Level 3 material classification', 'Level 3 classification']));
-        const ruleType = gcsmRuleType({ status: statusValue, receivable, sales_type: salesType, level3, raw_type: rawType });
+        const ruleType = gcsmRuleType({
+          status: statusValue,
+          receivable,
+          sales_type: salesType,
+          level3,
+          product,
+          model,
+          raw_type: rawType
+        });
         const rule = ruleFor(ruleType);
         const specialGroup = gcsmDashboardGroup(ruleType);
         const gcsmQty = toNum(getField(row, headers, ['Quantity', 'Qty']));
