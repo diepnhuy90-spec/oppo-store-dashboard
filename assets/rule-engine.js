@@ -1037,6 +1037,14 @@
       }
     }
 
+    if (
+      (tok.includes('protective case') || tok.includes('protective shell') || tok.includes('phone case')) &&
+      !tok.includes('teleconverter')
+    ) {
+      const caseHit = commMap.get(normKey('Ốp lưng (all model)')) || commMap.get(normKey('Ốp Lưng'));
+      if (caseHit) return caseHit;
+    }
+
     return null;
   }
 

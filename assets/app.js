@@ -1402,8 +1402,8 @@
       .map((it) => {
         const srcBadge =
           it.source === 'CENTER'
-            ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold">Center SO</span>'
-            : '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold">GCSM SO</span>';
+            ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold whitespace-nowrap">Center SO</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold whitespace-nowrap">GCSM SO</span>';
         let statusHtml = '<span class="text-slate-400">Hàng tặng / 0đ</span>';
         if (it.unitCommission > 0) {
           statusHtml = `<span class="text-emerald-700 font-medium">${esc(it.matchedProduct || 'Khớp bảng thưởng')}</span>`;
@@ -4213,7 +4213,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-15', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261209-16', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
