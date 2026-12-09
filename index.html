@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OPPO Experience &amp; Service Store Bạc Liêu — Hope UI Dashboard</title>
+  <link rel="icon" type="image/png" href="assets/brand-logo.png?v=20261209-8" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -12,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261209-7" />
+  <link rel="stylesheet" href="assets/style.css?v=20261209-8" />
   <script>
     tailwind.config = {
       theme: {
@@ -37,15 +38,10 @@
        ======================================================================= -->
   <aside id="hopeSidebar" class="hope-sidebar" aria-label="Điều hướng chính">
     <div class="hope-sidebar-header">
-      <a href="#overview" class="hope-logo-link" data-sidebar-home="true" title="OPPO Experience &amp; Service Store Bạc Liêu">
-        <svg class="hope-oppo-logo" viewBox="0 0 347 87" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OPPO">
-          <ellipse cx="42" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-          <rect x="89.5" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
-          <ellipse cx="129.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-          <rect x="177" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
-          <ellipse cx="217" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-          <ellipse cx="304.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-        </svg>
+      <a href="#overview" class="hope-logo-link" data-sidebar-home="true" title="Bảng điều khiển cửa hàng">
+        <span class="hope-brand-emblem">
+          <img src="assets/brand-logo.png?v=20261209-8" alt="Logo" class="hope-brand-logo" />
+        </span>
       </a>
       <button id="hopeSidebarToggle" type="button" class="hope-sidebar-toggle" title="Thu gọn / Mở rộng Sidebar" aria-label="Thu gọn Sidebar">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -142,19 +138,14 @@
     <!-- Top Navigation Bar -->
     <nav class="hope-navbar" aria-label="Thanh công cụ trên cùng">
       <div class="flex items-center gap-2.5 flex-1 min-w-0">
-        <!-- Mobile Sidebar Trigger & Mobile OPPO Logo -->
+        <!-- Mobile Sidebar Trigger & Mobile Brand Logo -->
         <button id="hopeMobileMenuBtn" type="button" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition shrink-0" aria-label="Mở menu">
           <i data-lucide="menu" class="w-5 h-5"></i>
         </button>
-        <a href="#overview" onclick="if(window.activateOppoTab){window.activateOppoTab('overview');}return false;" class="lg:hidden hope-mobile-logo shrink-0" aria-label="OPPO">
-          <svg class="hope-oppo-logo-sm" viewBox="0 0 347 87" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OPPO">
-            <ellipse cx="42" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-            <rect x="89.5" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
-            <ellipse cx="129.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-            <rect x="177" y="4.5" width="12" height="79" rx="0.6" fill="currentColor"/>
-            <ellipse cx="217" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-            <ellipse cx="304.5" cy="32" rx="34" ry="23.5" stroke="currentColor" stroke-width="12"/>
-          </svg>
+        <a href="#overview" onclick="if(window.activateOppoTab){window.activateOppoTab('overview');}return false;" class="lg:hidden hope-mobile-logo shrink-0" aria-label="Trang chủ">
+          <span class="hope-brand-emblem hope-brand-emblem-sm">
+            <img src="assets/brand-logo.png?v=20261209-8" alt="Logo" class="hope-brand-logo-sm" />
+          </span>
         </a>
 
         <!-- Hope UI Global Quick Search -->
@@ -1411,19 +1402,19 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261209-7"></script>
-  <script src="data/default-data.js?v=20261209-7"></script>
-  <script src="data/promotions-t12.js?v=20261209-7"></script>
-  <script src="data/promotions-phone-t12.js?v=20261209-7"></script>
-  <script src="assets/store.js?v=20261209-7"></script>
-  <script src="assets/rule-engine.js?v=20261209-7"></script>
-  <script src="assets/admin-lock.js?v=20261209-7"></script>
-  <script src="assets/supabase-auth.js?v=20261209-7"></script>
-  <script src="assets/supabase-sync.js?v=20261209-7"></script>
-  <script src="assets/app.js?v=20261209-7"></script>
-  <script src="assets/gemini-copilot.js?v=20261209-7"></script>
-  <script src="assets/phone-promotions.js?v=20261209-7"></script>
-  <script src="assets/promotions.js?v=20261209-7"></script>
-  <script src="assets/hope-ui-theme.js?v=20261209-7"></script>
+  <script src="assets/config.js?v=20261209-8"></script>
+  <script src="data/default-data.js?v=20261209-8"></script>
+  <script src="data/promotions-t12.js?v=20261209-8"></script>
+  <script src="data/promotions-phone-t12.js?v=20261209-8"></script>
+  <script src="assets/store.js?v=20261209-8"></script>
+  <script src="assets/rule-engine.js?v=20261209-8"></script>
+  <script src="assets/admin-lock.js?v=20261209-8"></script>
+  <script src="assets/supabase-auth.js?v=20261209-8"></script>
+  <script src="assets/supabase-sync.js?v=20261209-8"></script>
+  <script src="assets/app.js?v=20261209-8"></script>
+  <script src="assets/gemini-copilot.js?v=20261209-8"></script>
+  <script src="assets/phone-promotions.js?v=20261209-8"></script>
+  <script src="assets/promotions.js?v=20261209-8"></script>
+  <script src="assets/hope-ui-theme.js?v=20261209-8"></script>
 </body>
 </html>
