@@ -684,9 +684,21 @@ html[data-bs-theme="dark"] .hope-navbar {
   animation: fadeIn 0.25s ease forwards;
 }
 
-/* ==========================================================================
-   Comprehensive Dark Mode Surface & Typography Overrides (Tailwind compat)
-   ========================================================================== */
+.date-preset-btn.active {
+  background-color: var(--hope-primary) !important;
+  color: #ffffff !important;
+  border-color: var(--hope-primary) !important;
+}
+
+html[data-bs-theme="dark"] .trend-view-btn.bg-white,
+html[data-bs-theme="dark"] .trend-metric-btn.bg-white,
+html[data-bs-theme="dark"] .staff-metric-btn.bg-white,
+html[data-bs-theme="dark"] .mom-metric-btn.bg-white {
+  background-color: #161a29 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Comprehensive Dark Mode Surface & Typography Overrides (Tailwind compat) */
 html[data-bs-theme="dark"] .bg-white,
 html[data-bs-theme="dark"] .bg-white\/95 {
   background-color: var(--hope-surface) !important;

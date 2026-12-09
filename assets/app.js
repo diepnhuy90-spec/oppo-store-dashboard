@@ -298,12 +298,746 @@
     return document.documentElement.getAttribute('data-bs-theme') === 'dark';
   }
 
+  let overviewTrendView = 'pace'; // 'pace' | 'daily' | 'weekday' | 'category'
+  let overviewTrendMetric = 'points'; // 'points' | 'revenue' | 'qty'
+  let staffTrendMetric = 'points'; // 'points' | 'revenue' | 'qty'
+
+  function getHopePrimaryHex() {
+    try {
+      const val = getComputedStyle(document.documentElement).getPropertyValue('--hope-primary').trim();
+      if (/^#[0-9a-f]{6}$/i.test(val)) return val;
+    } catch (e) { /* ignore */ }
+    return '#3a57e8';
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = String(hex || '#3a57e8').replace('#', '');
+    if (clean.length !== 6) return `rgba(58, 87, 232, ${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function listCalendarDates(minIso, maxIso, maxDays = 45) {
+    if (!minIso || !maxIso) return [];
+    const start = new Date(minIso + 'T00:00:00');
+    const end = new Date(maxIso + 'T00:00:00');
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return [];
+    const diffDays = Math.round((end - start) / 86400000) + 1;
+    const effectiveStart = diffDays > maxDays ? new Date(end.getTime() - (maxDays - 1) * 86400000) : start;
+    const out = [];
+    for (let d = new Date(effectiveStart); d <= end; d.setDate(d.getDate() + 1)) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      out.push(`${y}-${m}-${day}`);
+    }
+    return out;
+  }
+
+  function buildDailyAggSeries(centerRows, gcsmRows) {
+    const map = {};
+    const ensure = (iso) => {
+      if (!map[iso]) {
+        map[iso] = {
+          points: 0,
+          revenue: 0,
+          qty: 0,
+          centerOrders: 0,
+          gcsmOrders: 0,
+          byCat: { PHONE: 0, 'OPPO CARE': 0, 'TAI NGHE': 0, MDCL: 0, OTHER: 0 }
+        };
+      }
+      return map[iso];
+    };
+    const normCatBucket = (rawType) => {
+      const k = window.RuleEngine.normKey(rawType || '');
+      if (k === 'phone') return 'PHONE';
+      if (k === 'oppo care') return 'OPPO CARE';
+      if (k === 'tai nghe') return 'TAI NGHE';
+      if (k === 'mdcl') return 'MDCL';
+      return 'OTHER';
+    };
+
+    centerRows.forEach((r) => {
+      const iso = String(r.date || r.time || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      const b = ensure(iso);
+      const pts = Number(r.points) || 0;
+      const rev = getCenterRevenue(r);
+      const qty = Number(r.qty) || 0;
+      b.points += pts;
+      b.revenue += rev;
+      b.qty += qty;
+      b.centerOrders += 1;
+      const catKey = normCatBucket(r.type || r.category);
+      b.byCat[catKey] += overviewTrendMetric === 'revenue' ? rev : overviewTrendMetric === 'qty' ? qty : pts;
+    });
+
+    gcsmRows.forEach((r) => {
+      const iso = String(r.date || r.time || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      const b = ensure(iso);
+      const pts = Number(r.points) || 0;
+      const rev = getGcsmRevenue(r);
+      const qty = Number(r.qty) || 0;
+      b.points += pts;
+      b.revenue += rev;
+      b.qty += qty;
+      b.gcsmOrders += 1;
+      const catKey = normCatBucket(r.type || r.category);
+      b.byCat[catKey] += overviewTrendMetric === 'revenue' ? rev : overviewTrendMetric === 'qty' ? qty : pts;
+    });
+
+    const rawDates = Object.keys(map).sort();
+    const dates = rawDates.length ? listCalendarDates(rawDates[0], rawDates[rawDates.length - 1], 45) : [];
+    return { dates, rawDates, map };
+  }
+
+  function renderSparklineCards() {
+    const centerRows = filterRecords('CENTER', true);
+    const gcsmRows = filterRecords('GCSM', true);
+    const { dates, rawDates, map } = buildDailyAggSeries(centerRows, gcsmRows);
+    const dark = isDarkTheme();
+    const primary = getHopePrimaryHex();
+
+    const formatDeltaBadge = (series) => {
+      if (series.length < 2) return { text: series.length ? 'Ngày đầu' : '—', cls: 'bg-slate-100 text-slate-600' };
+      const cur = series[series.length - 1] || 0;
+      const prev = series[series.length - 2] || 0;
+      if (prev === 0 && cur === 0) return { text: '0%', cls: 'bg-slate-100 text-slate-500' };
+      if (prev === 0 && cur > 0) return { text: '▲ Mới', cls: 'bg-emerald-100 text-emerald-700' };
+      const pct = ((cur - prev) / prev) * 100;
+      if (pct > 0.5) return { text: `▲ +${pct.toFixed(0)}%`, cls: 'bg-emerald-100 text-emerald-700' };
+      if (pct < -0.5) return { text: `▼ ${pct.toFixed(0)}%`, cls: 'bg-rose-100 text-rose-700' };
+      return { text: '0%', cls: 'bg-slate-100 text-slate-600' };
+    };
+
+    const labels = dates.length ? dates.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`) : ['—', '—'];
+    const configs = [
+      {
+        chartId: 'sparkChartPoints',
+        valId: 'sparkValPoints',
+        deltaId: 'sparkDeltaPoints',
+        color: primary,
+        data: dates.length ? dates.map((d) => Number((map[d]?.points || 0).toFixed(1))) : [0, 0],
+        totalText: `${fmtNumber(rawDates.reduce((s, d) => s + (map[d]?.points || 0), 0))} điểm`,
+        unit: 'điểm',
+        fmtPoint: (v) => `${fmtNumber(v)} điểm`
+      },
+      {
+        chartId: 'sparkChartRev',
+        valId: 'sparkValRev',
+        deltaId: 'sparkDeltaRev',
+        color: '#059669',
+        data: dates.length ? dates.map((d) => Math.round(map[d]?.revenue || 0)) : [0, 0],
+        totalText: fmtCurrency(rawDates.reduce((s, d) => s + (map[d]?.revenue || 0), 0)),
+        unit: 'VND',
+        fmtPoint: (v) => fmtCurrency(v)
+      },
+      {
+        chartId: 'sparkChartCenter',
+        valId: 'sparkValCenter',
+        deltaId: 'sparkDeltaCenter',
+        color: '#0284c7',
+        data: dates.length ? dates.map((d) => map[d]?.centerOrders || 0) : [0, 0],
+        totalText: `${fmtNumber(centerRows.length)} đơn`,
+        unit: 'đơn',
+        fmtPoint: (v) => `${fmtNumber(v)} đơn Center`
+      },
+      {
+        chartId: 'sparkChartGcsm',
+        valId: 'sparkValGcsm',
+        deltaId: 'sparkDeltaGcsm',
+        color: '#7c3aed',
+        data: dates.length ? dates.map((d) => map[d]?.gcsmOrders || 0) : [0, 0],
+        totalText: `${fmtNumber(gcsmRows.length)} đơn`,
+        unit: 'đơn',
+        fmtPoint: (v) => `${fmtNumber(v)} đơn GCSM`
+      }
+    ];
+
+    configs.forEach((cfg) => {
+      const canvas = document.getElementById(cfg.chartId);
+      if (!canvas) return;
+      const valEl = document.getElementById(cfg.valId);
+      const deltaEl = document.getElementById(cfg.deltaId);
+      if (valEl) valEl.textContent = cfg.totalText;
+      const delta = formatDeltaBadge(cfg.data);
+      if (deltaEl) {
+        deltaEl.textContent = delta.text;
+        deltaEl.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${delta.cls}`;
+      }
+
+      destroyChart(cfg.chartId);
+      charts[cfg.chartId] = new Chart(canvas, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              data: cfg.data,
+              borderColor: cfg.color,
+              backgroundColor: hexToRgba(cfg.color, dark ? 0.24 : 0.14),
+              borderWidth: 2.2,
+              fill: true,
+              tension: 0.42,
+              pointRadius: dates.length <= 14 ? 2.5 : 0,
+              pointHoverRadius: 4.5,
+              pointBackgroundColor: cfg.color
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 450 },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              displayColors: false,
+              callbacks: {
+                title: (items) => (items[0]?.label ? `Ngày ${items[0].label}` : ''),
+                label: (ctx) => cfg.fmtPoint(ctx.parsed.y)
+              }
+            }
+          },
+          scales: {
+            x: { display: false },
+            y: { display: false, beginAtZero: true }
+          }
+        }
+      });
+    });
+  }
+
+  function renderDynamicTrendHub() {
+    const canvas = document.getElementById('overviewDynamicTrendChart');
+    if (!canvas) return;
+
+    const data = window.AppStore.state.data;
+    const centerRows = filterRecords('CENTER', true);
+    const gcsmRows = filterRecords('GCSM', true);
+    const { dates, rawDates, map } = buildDailyAggSeries(centerRows, gcsmRows);
+    const dark = isDarkTheme();
+    const gridColor = dark ? '#2e354d' : '#f1f5f9';
+    const primary = getHopePrimaryHex();
+
+    const totalCat = (data?.categories || []).find((c) => c.key === 'TOTAL') || { target: 0, actual: 0 };
+    const monthTarget = Number(totalCat.target) || 0;
+    const metricVal = (bucket) => {
+      if (!bucket) return 0;
+      if (overviewTrendMetric === 'revenue') return Number((bucket.revenue / 1e6).toFixed(2));
+      if (overviewTrendMetric === 'qty') return bucket.qty || 0;
+      return Number((bucket.points || 0).toFixed(1));
+    };
+    const fmtMetric = (v) => {
+      if (overviewTrendMetric === 'revenue') return `${fmtNumber(v)} tr`;
+      if (overviewTrendMetric === 'qty') return `${fmtNumber(v)} SP`;
+      return `${fmtNumber(v)} điểm`;
+    };
+    const metricAxisTitle =
+      overviewTrendMetric === 'revenue' ? 'Triệu VNĐ' : overviewTrendMetric === 'qty' ? 'Số lượng (SP)' : 'Điểm KPI';
+
+    // Determine active month & T-1 same-month-day map if available
+    const dashTo = document.getElementById('dashTo')?.value || '';
+    const activeYM =
+      (dashTo && dashTo.slice(0, 7)) ||
+      (rawDates.length ? rawDates[rawDates.length - 1].slice(0, 7) : '') ||
+      document.getElementById('mgTargetMonth')?.value ||
+      new Date().toISOString().slice(0, 7);
+    const totalDaysInMonth = daysInMonthIso(activeYM);
+
+    // Filter current month records for accurate Pace/Burn-up
+    const staffFilter = document.getElementById('dashStaff')?.value || 'ALL';
+    const matchStaff = (r, src) => {
+      if (staffFilter === 'ALL') return true;
+      const name = src === 'CENTER' ? resolveStaff(r.kpi_staff || r.creator) : resolveStaff(r.creator);
+      return window.RuleEngine.normStaff(name) === window.RuleEngine.normStaff(staffFilter);
+    };
+
+    const prevDayMap = {};
+    const rawPrevCenter = Array.isArray(data?.prevCenterRecords) ? data.prevCenterRecords : [];
+    const rawPrevGcsm = Array.isArray(data?.prevGcsmRecords) ? data.prevGcsmRecords : [];
+    const hasPrevData = rawPrevCenter.length > 0 || rawPrevGcsm.length > 0;
+    if (hasPrevData) {
+      rawPrevCenter
+        .filter((r) => window.RuleEngine.isCenterSales(r) && matchStaff(r, 'CENTER'))
+        .forEach((r) => {
+          const iso = String(r.date || r.time || '').slice(0, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+          const d = Number(iso.slice(8, 10));
+          if (!prevDayMap[d]) prevDayMap[d] = { points: 0, revenue: 0, qty: 0 };
+          prevDayMap[d].points += Number(r.points) || 0;
+          prevDayMap[d].revenue += getCenterRevenue(r);
+          prevDayMap[d].qty += Number(r.qty) || 0;
+        });
+      rawPrevGcsm
+        .filter((r) => window.RuleEngine.isEligibleGcsm(r) && matchStaff(r, 'GCSM'))
+        .forEach((r) => {
+          const iso = String(r.date || r.time || '').slice(0, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+          const d = Number(iso.slice(8, 10));
+          if (!prevDayMap[d]) prevDayMap[d] = { points: 0, revenue: 0, qty: 0 };
+          prevDayMap[d].points += Number(r.points) || 0;
+          prevDayMap[d].revenue += getGcsmRevenue(r);
+          prevDayMap[d].qty += Number(r.qty) || 0;
+        });
+    }
+
+    // Pace KPIs (always calculated for the right-hand Forecast & Pace Summary card)
+    const monthDates = rawDates.filter((d) => d.startsWith(activeYM));
+    const latestMonthDay = monthDates.length
+      ? Number(monthDates[monthDates.length - 1].slice(8, 10))
+      : rawDates.length
+      ? Number(rawDates[rawDates.length - 1].slice(8, 10))
+      : 0;
+    const totalPointsSoFar = monthDates.length
+      ? monthDates.reduce((s, d) => s + (map[d]?.points || 0), 0)
+      : rawDates.reduce((s, d) => s + (map[d]?.points || 0), 0);
+    const totalRevSoFar = rawDates.reduce((s, d) => s + (map[d]?.revenue || 0), 0);
+    const activeElapsedDays = Math.max(latestMonthDay || rawDates.length || 1, 1);
+    const avgPtsPerDay = totalPointsSoFar / activeElapsedDays;
+    const avgRevPerDay = totalRevSoFar / activeElapsedDays;
+    const idealPtsToday = monthTarget > 0 ? monthTarget * (activeElapsedDays / totalDaysInMonth) : 0;
+    const paceGap = totalPointsSoFar - idealPtsToday;
+    const projectedEndPts = avgPtsPerDay * totalDaysInMonth;
+    const remainingDays = Math.max(totalDaysInMonth - activeElapsedDays, 0);
+    const neededPerDay =
+      monthTarget > totalPointsSoFar && remainingDays > 0 ? (monthTarget - totalPointsSoFar) / remainingDays : 0;
+
+    let bestDay = { date: '', pts: 0, rev: 0 };
+    rawDates.forEach((d) => {
+      const p = map[d]?.points || 0;
+      const rv = map[d]?.revenue || 0;
+      if (p > bestDay.pts || (p === bestDay.pts && rv > bestDay.rev)) {
+        bestDay = { date: d, pts: p, rev: rv };
+      }
+    });
+
+    const pillEl = document.getElementById('paceStatusPill');
+    const summaryEl = document.getElementById('overviewPaceSummary');
+    const tipEl = document.getElementById('overviewPaceTip');
+    if (pillEl) {
+      if (!rawDates.length) {
+        pillEl.textContent = 'Chưa có dữ liệu';
+        pillEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600';
+      } else if (monthTarget > 0 && projectedEndPts >= monthTarget) {
+        pillEl.textContent = 'Đúng nhịp về đích';
+        pillEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800';
+      } else if (monthTarget > 0 && projectedEndPts >= monthTarget * 0.85) {
+        pillEl.textContent = 'Sát nhịp Target';
+        pillEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
+      } else {
+        pillEl.textContent = 'Cần tăng tốc';
+        pillEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800';
+      }
+    }
+
+    if (summaryEl) {
+      const paceGapText =
+        monthTarget > 0
+          ? `${paceGap >= 0 ? '+' : ''}${fmtNumber(paceGap)} điểm (${paceGap >= 0 ? 'vượt nhịp' : 'hụt nhịp'})`
+          : 'Chưa đặt Target';
+      summaryEl.innerHTML = `
+        <div class="rounded-xl bg-white border border-slate-200 px-3 py-2.5">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Nhịp TB thực tế (${activeElapsedDays} ngày)</div>
+          <div class="text-sm font-extrabold text-slate-900 mt-0.5">${fmtNumber(avgPtsPerDay)} điểm/ngày</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Doanh thu TB: ${fmtCurrency(avgRevPerDay)}/ngày</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200 px-3 py-2.5">
+          <div class="text-[10px] font-bold uppercase text-slate-400">So với nhịp Target chuẩn hôm nay</div>
+          <div class="text-sm font-extrabold mt-0.5 ${paceGap >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${paceGapText}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Mốc chuẩn ngày ${activeElapsedDays}: ${fmtNumber(idealPtsToday)} điểm</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200 px-3 py-2.5">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Dự báo cuối tháng (${totalDaysInMonth} ngày)</div>
+          <div class="text-sm font-extrabold text-slate-900 mt-0.5">${fmtNumber(projectedEndPts)} / ${fmtNumber(monthTarget)} điểm</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${
+            monthTarget > 0 ? `Dự kiến đạt ${fmtPercent(projectedEndPts / monthTarget)} Target` : 'Theo tốc độ hiện tại'
+          }</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200 px-3 py-2.5">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Mục tiêu mỗi ngày còn lại (${remainingDays} ngày)</div>
+          <div class="text-sm font-extrabold text-slate-900 mt-0.5">${
+            totalPointsSoFar >= monthTarget && monthTarget > 0 ? 'Đã đạt Target!' : `${fmtNumber(neededPerDay)} điểm/ngày`
+          }</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${
+            bestDay.date ? `Ngày cao điểm: ${fmtDateVN(bestDay.date)} (${fmtNumber(bestDay.pts)} điểm)` : 'Chưa có giao dịch'
+          }</div>
+        </div>`;
+    }
+
+    if (tipEl) {
+      if (!rawDates.length) {
+        tipEl.textContent = 'Upload dữ liệu Center SO / GCSM SO (hoặc bấm Demo) để xem đường chạy Target và dự báo theo ngày.';
+      } else if (monthTarget > 0 && neededPerDay > avgPtsPerDay) {
+        tipEl.innerHTML = `Cần tăng tốc thêm <b>+${fmtNumber(neededPerDay - avgPtsPerDay)} điểm/ngày</b> trong ${remainingDays} ngày còn lại để cán mốc <b>${fmtNumber(monthTarget)} điểm</b>.`;
+      } else if (monthTarget > 0) {
+        tipEl.innerHTML = `Nhịp hiện tại (<b>${fmtNumber(avgPtsPerDay)} điểm/ngày</b>) đang đủ để hoàn thành Target tháng.`;
+      } else {
+        tipEl.textContent = 'Thiết lập Target tháng trong Tab Quản lý dữ liệu để kích hoạt đường nhịp chuẩn.';
+      }
+    }
+
+    // Build Chart based on selected view mode
+    const subEl = document.getElementById('overviewTrendSub');
+    let chartType = 'line';
+    let labels = [];
+    let datasets = [];
+
+    if (overviewTrendView === 'pace') {
+      if (subEl) {
+        subEl.textContent =
+          overviewTrendMetric === 'points'
+            ? `Lũy kế thực tế tháng ${activeYM} vs Nhịp Target (${fmtNumber(monthTarget)} điểm) & Dự báo cuối tháng`
+            : `Lũy kế ${metricAxisTitle} tháng ${activeYM} & Dự báo cuối tháng`;
+      }
+      const dayNums = Array.from({ length: totalDaysInMonth }, (_, i) => i + 1);
+      labels = dayNums.map((d) => `${String(d).padStart(2, '0')}/${activeYM.slice(5, 7)}`);
+
+      const curDayMap = {};
+      monthDates.forEach((iso) => {
+        curDayMap[Number(iso.slice(8, 10))] = map[iso];
+      });
+      // Fallback if filtered dates are from another month
+      const useMap = monthDates.length
+        ? curDayMap
+        : Object.fromEntries(rawDates.map((iso) => [Number(iso.slice(8, 10)), map[iso]]));
+      const maxActualDay = Object.keys(useMap).length ? Math.max(...Object.keys(useMap).map(Number)) : 0;
+
+      let cumActual = 0;
+      const actualCumSeries = [];
+      const forecastSeries = [];
+      let lastActualVal = 0;
+      dayNums.forEach((d) => {
+        if (d <= maxActualDay && maxActualDay > 0) {
+          cumActual += metricVal(useMap[d]);
+          const rounded = Number(cumActual.toFixed(2));
+          actualCumSeries.push(rounded);
+          lastActualVal = rounded;
+          forecastSeries.push(d === maxActualDay ? rounded : null);
+        } else {
+          actualCumSeries.push(null);
+          if (maxActualDay > 0) {
+            const avgDailyMetric = lastActualVal / maxActualDay;
+            forecastSeries.push(Number((avgDailyMetric * d).toFixed(2)));
+          } else {
+            forecastSeries.push(null);
+          }
+        }
+      });
+
+      datasets.push({
+        label: 'Lũy kế thực tế',
+        data: actualCumSeries,
+        borderColor: primary,
+        backgroundColor: hexToRgba(primary, dark ? 0.2 : 0.12),
+        borderWidth: 2.8,
+        fill: true,
+        tension: 0.25,
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        spanGaps: false
+      });
+
+      if (maxActualDay > 0 && maxActualDay < totalDaysInMonth) {
+        datasets.push({
+          label: 'Dự báo theo nhịp hiện tại',
+          data: forecastSeries,
+          borderColor: '#f59e0b',
+          borderDash: [5, 5],
+          borderWidth: 2,
+          fill: false,
+          tension: 0.15,
+          pointRadius: 0,
+          spanGaps: true
+        });
+      }
+
+      if (overviewTrendMetric === 'points' && monthTarget > 0) {
+        datasets.push({
+          label: `Nhịp Target chuẩn (${fmtNumber(monthTarget)})`,
+          data: dayNums.map((d) => Number(((monthTarget * d) / totalDaysInMonth).toFixed(1))),
+          borderColor: '#059669',
+          borderDash: [7, 4],
+          borderWidth: 2,
+          fill: false,
+          tension: 0,
+          pointRadius: 0
+        });
+      }
+
+      if (hasPrevData) {
+        let prevCum = 0;
+        const prevSeries = dayNums.map((d) => {
+          prevCum += metricVal(prevDayMap[d]);
+          return Number(prevCum.toFixed(2));
+        });
+        datasets.push({
+          label: 'Lũy kế tháng trước (T-1)',
+          data: prevSeries,
+          borderColor: '#7c3aed',
+          borderDash: [3, 3],
+          borderWidth: 2,
+          fill: false,
+          tension: 0.25,
+          pointRadius: 0
+        });
+      }
+    } else if (overviewTrendView === 'daily') {
+      if (subEl) {
+        subEl.textContent = `Biến động ${metricAxisTitle} từng ngày kèm đường trung bình trượt 3 ngày`;
+      }
+      labels = dates.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`);
+      const dailyVals = dates.map((d) => metricVal(map[d]));
+      const ma3 = dailyVals.map((_, idx) => {
+        const start = Math.max(0, idx - 2);
+        const slice = dailyVals.slice(start, idx + 1);
+        return Number((slice.reduce((s, x) => s + x, 0) / slice.length).toFixed(2));
+      });
+      chartType = 'bar';
+      datasets.push({
+        type: 'bar',
+        label: `${metricAxisTitle} theo ngày`,
+        data: dailyVals,
+        backgroundColor: hexToRgba(primary, 0.72),
+        borderRadius: 6,
+        barPercentage: 0.65
+      });
+      datasets.push({
+        type: 'line',
+        label: 'Xu hướng TB 3 ngày',
+        data: ma3,
+        borderColor: '#f59e0b',
+        borderWidth: 2.5,
+        tension: 0.4,
+        fill: false,
+        pointRadius: 2.5
+      });
+      if (hasPrevData) {
+        datasets.push({
+          type: 'line',
+          label: 'Cùng ngày tháng trước (T-1)',
+          data: dates.map((iso) => metricVal(prevDayMap[Number(iso.slice(8, 10))])),
+          borderColor: '#7c3aed',
+          borderDash: [4, 4],
+          borderWidth: 2,
+          tension: 0.35,
+          fill: false,
+          pointRadius: 0
+        });
+      }
+    } else if (overviewTrendView === 'weekday') {
+      if (subEl) {
+        subEl.textContent = `Tổng & Trung bình ${metricAxisTitle} theo các thứ trong tuần (phát hiện ngày cao điểm)`;
+      }
+      const wdNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+      const wdTotals = [0, 0, 0, 0, 0, 0, 0];
+      const wdDays = [0, 0, 0, 0, 0, 0, 0];
+      dates.forEach((iso) => {
+        const dt = new Date(iso + 'T00:00:00');
+        const jsDay = dt.getDay(); // 0=Sun..6=Sat
+        const idx = jsDay === 0 ? 6 : jsDay - 1;
+        wdTotals[idx] += metricVal(map[iso]);
+        wdDays[idx] += 1;
+      });
+      labels = wdNames;
+      chartType = 'bar';
+      datasets.push({
+        type: 'bar',
+        label: `Tổng ${metricAxisTitle}`,
+        data: wdTotals.map((v) => Number(v.toFixed(2))),
+        backgroundColor: wdTotals.map((_, i) => (i >= 4 ? '#059669' : hexToRgba(primary, 0.78))),
+        borderRadius: 7,
+        barPercentage: 0.58
+      });
+      datasets.push({
+        type: 'line',
+        label: 'TB mỗi ngày',
+        data: wdTotals.map((v, i) => (wdDays[i] ? Number((v / wdDays[i]).toFixed(2)) : 0)),
+        borderColor: '#f59e0b',
+        borderWidth: 2.5,
+        tension: 0.35,
+        pointRadius: 3.5
+      });
+    } else {
+      if (subEl) {
+        subEl.textContent = `Diễn biến từng nhóm hàng (${metricAxisTitle}) qua các ngày`;
+      }
+      labels = dates.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`);
+      const catDefs = [
+        { key: 'PHONE', label: 'Phone', color: primary },
+        { key: 'OPPO CARE', label: 'OPPO Care', color: '#059669' },
+        { key: 'TAI NGHE', label: 'Tai Nghe', color: '#7c3aed' },
+        { key: 'MDCL', label: 'MDCL', color: '#d97706' },
+        { key: 'OTHER', label: 'Nhóm khác', color: '#64748b' }
+      ];
+      catDefs.forEach((cd) => {
+        const series = dates.map((iso) => {
+          const rawVal = map[iso]?.byCat?.[cd.key] || 0;
+          return overviewTrendMetric === 'revenue' ? Number((rawVal / 1e6).toFixed(2)) : Number(rawVal.toFixed(1));
+        });
+        if (series.some((x) => x > 0) || cd.key === 'PHONE') {
+          datasets.push({
+            label: cd.label,
+            data: series,
+            borderColor: cd.color,
+            backgroundColor: hexToRgba(cd.color, 0.08),
+            borderWidth: 2.3,
+            tension: 0.35,
+            fill: false,
+            pointRadius: 2.5
+          });
+        }
+      });
+    }
+
+    destroyChart('overviewDynamicTrendChart');
+    charts['overviewDynamicTrendChart'] = new Chart(canvas, {
+      type: chartType,
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 450 },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true, font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${fmtMetric(ctx.parsed.y)}`
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            grid: { color: gridColor },
+            title: { display: true, text: metricAxisTitle }
+          },
+          x: {
+            grid: { display: false },
+            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { size: 11 } }
+          }
+        }
+      }
+    });
+  }
+
+  function renderStaffTrendChart() {
+    const canvas = document.getElementById('staffTrendChart');
+    if (!canvas) return;
+    const centerRows = filterRecords('CENTER', true);
+    const gcsmRows = filterRecords('GCSM', true);
+    const dark = isDarkTheme();
+    const gridColor = dark ? '#2e354d' : '#f1f5f9';
+
+    const staffTotals = new Map();
+    const dailyByStaff = new Map();
+    const allDateSet = new Set();
+
+    const addEntry = (staffRaw, iso, pts, rev, qty) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      const name = resolveStaff(staffRaw);
+      const sk = window.RuleEngine.normStaff(name);
+      if (!sk || name === 'Chưa xác định') return;
+      allDateSet.add(iso);
+      const tot = staffTotals.get(sk) || { name, points: 0, revenue: 0, qty: 0 };
+      tot.points += pts;
+      tot.revenue += rev;
+      tot.qty += qty;
+      staffTotals.set(sk, tot);
+
+      if (!dailyByStaff.has(sk)) dailyByStaff.set(sk, {});
+      const sMap = dailyByStaff.get(sk);
+      if (!sMap[iso]) sMap[iso] = { points: 0, revenue: 0, qty: 0 };
+      sMap[iso].points += pts;
+      sMap[iso].revenue += rev;
+      sMap[iso].qty += qty;
+    };
+
+    centerRows.forEach((r) =>
+      addEntry(r.kpi_staff || r.creator, String(r.date || r.time || '').slice(0, 10), Number(r.points) || 0, getCenterRevenue(r), Number(r.qty) || 0)
+    );
+    gcsmRows.forEach((r) =>
+      addEntry(r.creator, String(r.date || r.time || '').slice(0, 10), Number(r.points) || 0, getGcsmRevenue(r), Number(r.qty) || 0)
+    );
+
+    const sortedRawDates = Array.from(allDateSet).sort();
+    const dates = sortedRawDates.length ? listCalendarDates(sortedRawDates[0], sortedRawDates[sortedRawDates.length - 1], 45) : [];
+    const labels = dates.length ? dates.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`) : ['Chưa có dữ liệu'];
+    const palette = [getHopePrimaryHex(), '#059669', '#7c3aed', '#d97706', '#e11d48'];
+    const topStaff = Array.from(staffTotals.entries())
+      .sort((a, b) => b[1].points - a[1].points || b[1].revenue - a[1].revenue)
+      .slice(0, 5);
+
+    const metricAxisTitle =
+      staffTrendMetric === 'revenue' ? 'Triệu VNĐ' : staffTrendMetric === 'qty' ? 'Số lượng (SP)' : 'Điểm KPI';
+    const fmtVal = (v) =>
+      staffTrendMetric === 'revenue' ? `${fmtNumber(v)} tr` : staffTrendMetric === 'qty' ? `${fmtNumber(v)} SP` : `${fmtNumber(v)} điểm`;
+
+    const datasets = topStaff.length
+      ? topStaff.map(([sk, info], idx) => {
+          const sMap = dailyByStaff.get(sk) || {};
+          return {
+            label: info.name,
+            data: dates.map((d) => {
+              const row = sMap[d];
+              if (!row) return 0;
+              if (staffTrendMetric === 'revenue') return Number((row.revenue / 1e6).toFixed(2));
+              if (staffTrendMetric === 'qty') return row.qty;
+              return Number(row.points.toFixed(1));
+            }),
+            borderColor: palette[idx % palette.length],
+            backgroundColor: hexToRgba(palette[idx % palette.length], 0.1),
+            borderWidth: 2.4,
+            tension: 0.35,
+            fill: topStaff.length === 1,
+            pointRadius: 3,
+            pointHoverRadius: 5
+          };
+        })
+      : [{ label: 'Chưa có dữ liệu', data: [0], borderColor: '#cbd5e1', tension: 0.3 }];
+
+    destroyChart('staffTrendChart');
+    charts['staffTrendChart'] = new Chart(canvas, {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 450 },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true, font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${fmtVal(ctx.parsed.y)}`
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, grid: { color: gridColor }, title: { display: true, text: metricAxisTitle } },
+          x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }
+        }
+      }
+    });
+  }
+
   function renderCharts() {
     const subCats = window.AppStore.state.data.categories.filter((c) => c.key !== 'TOTAL');
     const dark = isDarkTheme();
     const gridColor = dark ? '#2e354d' : '#f1f5f9';
     const donutBorder = dark ? '#1e2233' : '#ffffff';
     const targetBarColor = dark ? '#475569' : '#cbd5e1';
+    const primary = getHopePrimaryHex();
+
+    renderSparklineCards();
+    renderDynamicTrendHub();
+    renderStaffTrendChart();
 
     destroyChart('categoryBarChart');
     charts['categoryBarChart'] = new Chart(document.getElementById('categoryBarChart'), {
@@ -312,7 +1046,7 @@
         labels: subCats.map((c) => c.name),
         datasets: [
           { label: 'Target Tháng', data: subCats.map((c) => c.target), backgroundColor: targetBarColor, borderRadius: 6, barPercentage: 0.7 },
-          { label: 'Thực Đạt', data: subCats.map((c) => c.actual), backgroundColor: '#3a57e8', borderRadius: 6, barPercentage: 0.7 }
+          { label: 'Thực Đạt', data: subCats.map((c) => c.actual), backgroundColor: primary, borderRadius: 6, barPercentage: 0.7 }
         ]
       },
       options: {
@@ -333,7 +1067,7 @@
           {
             data: nonZeroCats.length ? nonZeroCats.map((c) => c.actual) : [1],
             backgroundColor: nonZeroCats.length
-              ? ['#3a57e8', '#059669', '#7c3aed', '#d97706', '#e11d48', '#0d9488', '#0284c7', '#64748b']
+              ? [primary, '#059669', '#7c3aed', '#d97706', '#e11d48', '#0d9488', '#0284c7', '#64748b']
               : [dark ? '#2e354d' : '#e2e8f0'],
             borderWidth: 2,
             borderColor: donutBorder
@@ -372,8 +1106,8 @@
           {
             label: 'Điểm đạt được',
             data: sortedDates.map((d) => dailyMap[d].points),
-            borderColor: '#3a57e8',
-            backgroundColor: 'rgba(58, 87, 232, 0.14)',
+            borderColor: primary,
+            backgroundColor: hexToRgba(primary, 0.14),
             fill: true,
             tension: 0.35,
             yAxisID: 'y'
@@ -2231,11 +2965,20 @@
       });
     });
 
-    // Global date & staff filters
+    // Global date & staff filters + Quick Date Presets
+    const clearPresetStyles = () => {
+      document.querySelectorAll('.date-preset-btn').forEach((b) => {
+        b.classList.remove('active');
+      });
+    };
     ['dashFrom', 'dashTo', 'dashStaff'].forEach((id) => {
-      document.getElementById(id)?.addEventListener('change', renderDashboard);
+      document.getElementById(id)?.addEventListener('change', () => {
+        if (id !== 'dashStaff') clearPresetStyles();
+        renderDashboard();
+      });
     });
     document.getElementById('dashClearFilters')?.addEventListener('click', () => {
+      clearPresetStyles();
       ['dashFrom', 'dashTo'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
@@ -2243,6 +2986,81 @@
       const st = document.getElementById('dashStaff');
       if (st) st.value = 'ALL';
       renderDashboard();
+    });
+
+    document.querySelectorAll('.date-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-date-preset');
+        const fromEl = document.getElementById('dashFrom');
+        const toEl = document.getElementById('dashTo');
+        if (!fromEl || !toEl) return;
+
+        const data = window.AppStore.state.data;
+        const allDates = [...(data?.centerRecords || []), ...(data?.gcsmRecords || [])]
+          .map((r) => String(r.date || r.time || '').slice(0, 10))
+          .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+          .sort();
+        const latestIso = allDates.length ? allDates[allDates.length - 1] : new Date().toISOString().slice(0, 10);
+
+        if (preset === 'all') {
+          fromEl.value = '';
+          toEl.value = '';
+        } else if (preset === 'today') {
+          fromEl.value = latestIso;
+          toEl.value = latestIso;
+        } else if (preset === '7d') {
+          const dt = new Date(latestIso + 'T00:00:00');
+          dt.setDate(dt.getDate() - 6);
+          const y = dt.getFullYear();
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const d = String(dt.getDate()).padStart(2, '0');
+          fromEl.value = `${y}-${m}-${d}`;
+          toEl.value = latestIso;
+        } else if (preset === 'month') {
+          fromEl.value = `${latestIso.slice(0, 7)}-01`;
+          toEl.value = latestIso;
+        }
+        document.querySelectorAll('.date-preset-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderDashboard();
+      });
+    });
+
+    // Dynamic Overview Trend Hub Controls & Staff Trend Metric Toggle
+    document.querySelectorAll('.trend-view-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        overviewTrendView = btn.getAttribute('data-trend-view') || 'pace';
+        document.querySelectorAll('.trend-view-btn').forEach((b) => {
+          const active = b.getAttribute('data-trend-view') === overviewTrendView;
+          b.className = active
+            ? 'trend-view-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm'
+            : 'trend-view-btn px-2.5 py-1.5 rounded-lg text-slate-600';
+        });
+        renderDynamicTrendHub();
+      });
+    });
+    document.querySelectorAll('.trend-metric-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        overviewTrendMetric = btn.getAttribute('data-trend-metric') || 'points';
+        document.querySelectorAll('.trend-metric-btn').forEach((b) => {
+          const active = b.getAttribute('data-trend-metric') === overviewTrendMetric;
+          b.className = active
+            ? 'trend-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-emerald-700 shadow-sm'
+            : 'trend-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600';
+        });
+        renderDynamicTrendHub();
+      });
+    });
+    document.querySelectorAll('.staff-metric-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        staffTrendMetric = btn.getAttribute('data-staff-metric') || 'points';
+        document.querySelectorAll('.staff-metric-btn').forEach((b) => {
+          const active = b.getAttribute('data-staff-metric') === staffTrendMetric;
+          b.className = active
+            ? 'staff-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm'
+            : 'staff-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600';
+        });
+        renderStaffTrendChart();
+      });
     });
 
     // Transaction filters

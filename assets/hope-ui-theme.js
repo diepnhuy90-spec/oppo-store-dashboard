@@ -35,6 +35,12 @@
       filter_staff: 'Nhân viên',
       filter_clear: 'Xóa bộ lọc',
       card_kpi_progress: 'Tiến Độ Hoàn Thành Điểm Theo Nhóm Hàng',
+      spark_points: 'Xu hướng Điểm KPI / ngày',
+      spark_rev: 'Xu hướng Doanh thu / ngày',
+      spark_center: 'Nhịp đơn Center SO',
+      spark_gcsm: 'Nhịp đơn Dịch vụ GCSM',
+      card_dynamic_trend: 'Biểu Đồ Xu Hướng & Tiến Độ Target Động',
+      card_staff_trend: 'Xu Hướng Đóng Góp Nhân Sự Theo Ngày',
       card_mom_title: 'So Sánh Cùng Thời Điểm Tháng Trước (Số Lượng & Doanh Thu)',
       card_bar: 'Biểu Đồ So Sánh Target & Thực Đạt',
       card_alerts: 'Cảnh Báo Quản Lý',
@@ -83,6 +89,12 @@
       filter_staff: 'Staff',
       filter_clear: 'Clear filters',
       card_kpi_progress: 'KPI Progress by Category',
+      spark_points: 'Daily KPI Score Trend',
+      spark_rev: 'Daily Revenue Trend',
+      spark_center: 'Center SO Daily Pace',
+      spark_gcsm: 'GCSM Daily Pace',
+      card_dynamic_trend: 'Dynamic Trend & Target Pace Hub',
+      card_staff_trend: 'Daily Staff Contribution Trend',
       card_mom_title: 'Month-over-Month Same-Period Comparison (Qty & Revenue)',
       card_bar: 'Target vs Actual Chart',
       card_alerts: 'Management Alerts',
@@ -131,6 +143,12 @@
       filter_staff: '员工',
       filter_clear: '清除筛选',
       card_kpi_progress: '各品类 KPI 进度',
+      spark_points: '每日 KPI 积分趋势',
+      spark_rev: '每日营业额趋势',
+      spark_center: 'Center SO 每日节奏',
+      spark_gcsm: 'GCSM 服务每日节奏',
+      card_dynamic_trend: '动态趋势与目标进度追踪',
+      card_staff_trend: '员工每日贡献趋势',
       card_mom_title: '上月同期对比（销量与营业额）',
       card_bar: '目标 vs 实际达成对比图',
       card_alerts: '管理预警',
@@ -401,7 +419,7 @@
       btn.addEventListener('click', () => {
         prefs.palette = btn.getAttribute('data-hope-palette') || 'theme-color-default';
         savePrefs();
-        applyTheme(false);
+        applyTheme(true);
       });
     });
 
