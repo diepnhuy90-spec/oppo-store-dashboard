@@ -794,14 +794,20 @@
         }
       });
 
-      const { data } = client.auth.onAuthStateChange((event) => {
-        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
+      const { data } = client.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+          const nextUid = session?.user?.id || null;
+          const prevUid = state.user?.id || null;
           setTimeout(async () => {
             await verifyUser();
-            if (window.StoreSync) {
+            if (window.StoreSync && (event === 'SIGNED_OUT' || nextUid !== prevUid)) {
               await window.StoreSync.reconnect();
             }
           }, 0);
+        } else if (event === 'USER_UPDATED' && session?.user) {
+          state.user = session.user;
+          updateAuthUI();
+          notify();
         }
       });
       authSubscription = data?.subscription || null;
@@ -831,6 +837,22 @@
     });
   }
 
+  async function updateRegionBranding(branding) {
+    if (!client || !state.user || !branding) return { ok: false, skipped: true };
+    try {
+      const { data, error } = await client.auth.updateUser({
+        data: { region_branding: branding }
+      });
+      if (error) return { ok: false, error: error.message };
+      if (data?.user) {
+        state.user = data.user;
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Không thể lưu tên khu vực lên hồ sơ tài khoản.' };
+    }
+  }
+
   window.SupabaseAuth = {
     VALID_TABS,
     ROLE_META,
@@ -847,6 +869,7 @@
     requireSystemAdmin,
     listMembers,
     updateMember,
+    updateRegionBranding,
     verifyUser,
     signInWithPassword,
     signUp,

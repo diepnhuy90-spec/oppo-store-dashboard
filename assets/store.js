@@ -154,13 +154,27 @@
   function getActiveBranding() {
     const cfg = getConfig();
     const meta = state.data?.meta || {};
-    const savedLocal = loadJson(scopedKey(KEYS.BRANDING), null);
+    const auth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : { configured: false };
+    const isOwnPersonalWs = state.workspaceScope === 'personal' && auth.user?.id && state.workspaceOwnerId === auth.user.id;
+    const isViewerPersonal = auth.configured && auth.role === 'viewer' && auth.user?.id;
+    const savedLocal = loadJson(
+      scopedKey(KEYS.BRANDING, isViewerPersonal ? `user:${auth.user.id}` : state.workspaceId),
+      null
+    );
+    const authMetaBranding =
+      (isOwnPersonalWs || isViewerPersonal) && auth.user?.user_metadata?.region_branding?.shopName
+        ? auth.user.user_metadata.region_branding
+        : null;
 
     let src = null;
-    if (meta.customBranding && meta.shopName) {
+    if (isViewerPersonal && (savedLocal?.shopName || authMetaBranding?.shopName)) {
+      src = savedLocal?.shopName ? savedLocal : authMetaBranding;
+    } else if (meta.customBranding && meta.shopName) {
       src = meta;
     } else if (savedLocal && savedLocal.shopName) {
       src = savedLocal;
+    } else if (authMetaBranding) {
+      src = authMetaBranding;
     } else if (state.workspaceScope === 'shared') {
       src = {
         shopName: cfg.shopName || meta.shopName || 'OPPO Experience & Service Store Bạc Liêu',
@@ -186,7 +200,7 @@
       regionName,
       subtitle,
       brandCode,
-      customBranding: Boolean(meta.customBranding || savedLocal?.customBranding)
+      customBranding: Boolean(meta.customBranding || savedLocal?.customBranding || authMetaBranding?.customBranding)
     };
   }
 
@@ -208,9 +222,10 @@
       customBranding: true
     };
 
-    saveJson(scopedKey(KEYS.BRANDING), cleanBranding);
+    const targetWsId = options.targetWorkspaceId || state.workspaceId;
+    saveJson(scopedKey(KEYS.BRANDING, targetWsId), cleanBranding);
 
-    if (state.data) {
+    if (state.data && targetWsId === state.workspaceId) {
       if (!state.data.meta || typeof state.data.meta !== 'object') {
         state.data.meta = {};
       }
@@ -221,14 +236,15 @@
       state.data.meta.customBranding = true;
     }
 
-    if (state.workspaceScope === 'shared' || !window.SupabaseAuth?.isConfigured?.()) {
+    if ((state.workspaceScope === 'shared' && !options.targetWorkspaceId) || !window.SupabaseAuth?.isConfigured?.()) {
       saveConfig({ regionName: finalRegion, shopName, subtitle, brandCode });
     }
 
-    if (options.persist !== false) {
-      persistData({ source: 'local', sync: options.sync !== false });
-      if (options.immediateSync && window.StoreSync?.syncNowQuietly) {
-        window.StoreSync.syncNowQuietly();
+    if (options.persist !== false && targetWsId === state.workspaceId && !state.workspaceReadOnly) {
+      // Không chặn đồng bộ Cloud ngay cả khi LocalStorage của trình duyệt bị đầy dung lượng
+      saveJson(scopedKey(KEYS.DATA), state.data);
+      if (options.sync !== false && window.StoreSync) {
+        window.StoreSync.queueSave();
       }
     }
     return cleanBranding;

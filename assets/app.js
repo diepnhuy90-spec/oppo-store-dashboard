@@ -115,8 +115,15 @@
     if (footRegionEl) footRegionEl.textContent = `OPPO ${branding.regionName}`;
     if (homeLinkEl) homeLinkEl.setAttribute('title', branding.shopName);
 
-    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false, canWritePersonal: true };
-    const canEditRegion = !window.AppStore.state.workspaceReadOnly && (!auth.configured || auth.canWritePersonal);
+    const wsState = window.AppStore.state;
+    const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false, isMember: true, isAdmin: true };
+    const isInspectingOther =
+      auth.configured &&
+      auth.isAdmin &&
+      wsState.workspaceScope === 'personal' &&
+      wsState.workspaceOwnerId &&
+      wsState.workspaceOwnerId !== auth.user?.id;
+    const canEditRegion = !isInspectingOther && (!auth.configured || auth.isMember);
     document.getElementById('editRegionBtn')?.classList.toggle('hidden', !canEditRegion);
 
     if (fileEl) fileEl.textContent = data.meta?.fileName || 'Chưa có dữ liệu upload';
@@ -2674,32 +2681,108 @@
     bindRegionAutoSync('cfgRegionName', 'cfgShopName');
     bindRegionAutoSync('modalRegionName', 'modalShopName');
 
-    function handleSaveBranding(regionVal, shopVal, brandVal, subVal) {
-      if (!ensureAdminAccess('Đổi tên khu vực & cửa hàng')) return false;
+    async function handleSaveBranding(regionVal, shopVal, brandVal, subVal, triggerBtn) {
+      const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false, isMember: true, isAdmin: true };
+      const wsState = window.AppStore.state;
+
+      if (auth.configured && !auth.isMember) {
+        showToast('Tài khoản của bạn chưa được duyệt quyền sử dụng.', 'error');
+        return false;
+      }
+
+      const isInspectingOther =
+        auth.configured &&
+        auth.isAdmin &&
+        wsState.workspaceScope === 'personal' &&
+        wsState.workspaceOwnerId &&
+        wsState.workspaceOwnerId !== auth.user?.id;
+      if (isInspectingOther) {
+        showToast('Bạn đang giám sát không gian của nhân sự khác (Chỉ đọc). Hãy chuyển về không gian của bạn để sửa.', 'error');
+        return false;
+      }
+
+      if (!auth.configured && window.AdminLock && !window.AdminLock.ensureUnlocked('Đổi tên khu vực & cửa hàng')) {
+        return false;
+      }
+
       const cleanRegion = String(regionVal || '').trim();
       const cleanShop =
         String(shopVal || '').trim() ||
         (cleanRegion ? `OPPO Experience & Service Store ${cleanRegion}` : 'OPPO Experience & Service Store Bạc Liêu');
-      const saved = window.AppStore.saveWorkspaceBranding(
-        {
-          regionName: cleanRegion,
-          shopName: cleanShop,
-          brandCode: String(brandVal || '').trim() || 'VN001002',
-          subtitle: String(subVal || '').trim() || 'Sales, KPI & Inventory Management Dashboard'
-        },
-        { immediateSync: true }
-      );
-      renderDashboard();
-      showToast(`Đã cập nhật khu vực "${saved.regionName}" (${saved.shopName}).`);
-      return true;
+      const cleanBrand = String(brandVal || '').trim() || 'VN001002';
+      const cleanSub = String(subVal || '').trim() || 'Sales, KPI & Inventory Management Dashboard';
+
+      const prevBtnText = triggerBtn ? triggerBtn.textContent : '';
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = 'Đang lưu…';
+      }
+
+      try {
+        // Nếu Staff đang đứng xem Dữ liệu chung (Chỉ đọc) -> tự động chuyển sang không gian riêng của mình rồi lưu
+        if (auth.configured && auth.role === 'staff' && wsState.workspaceScope === 'shared' && window.StoreSync?.switchWorkspace) {
+          await window.StoreSync.switchWorkspace(`user:${auth.user.id}`);
+        }
+
+        const curWs = window.AppStore.state;
+        const isViewerPersonal = auth.configured && auth.role === 'viewer';
+        const isOwnPersonal =
+          auth.configured && curWs.workspaceScope === 'personal' && curWs.workspaceOwnerId === auth.user?.id;
+
+        const saved = window.AppStore.saveWorkspaceBranding(
+          {
+            regionName: cleanRegion,
+            shopName: cleanShop,
+            brandCode: cleanBrand,
+            subtitle: cleanSub
+          },
+          isViewerPersonal ? { persist: false, targetWorkspaceId: `user:${auth.user.id}` } : {}
+        );
+
+        let cloudNote = '';
+        if (auth.configured) {
+          if (isViewerPersonal || isOwnPersonal) {
+            const authRes = await window.SupabaseAuth.updateRegionBranding(saved);
+            if (!authRes.ok && authRes.error) {
+              console.warn('updateRegionBranding warning:', authRes.error);
+            }
+          }
+          if (!isViewerPersonal && window.StoreSync?.syncNowQuietly) {
+            const syncRes = await window.StoreSync.syncNowQuietly();
+            if (syncRes?.ok) {
+              cloudNote = ' (đã đồng bộ Cloud)';
+            } else if (syncRes?.conflict) {
+              cloudNote = ' (đã lưu trên máy — bấm "Ghi đè" ở thanh cảnh báo để đẩy Cloud)';
+            } else if (syncRes && !syncRes.skipped) {
+              cloudNote = ' (đã lưu vào tài khoản của bạn)';
+            }
+          } else if (isViewerPersonal) {
+            cloudNote = ' (đã lưu riêng theo tài khoản)';
+          }
+        }
+
+        renderDashboard();
+        showToast(`Đã cập nhật khu vực "${saved.regionName}"${cloudNote}.`);
+        return true;
+      } catch (err) {
+        console.error('handleSaveBranding error:', err);
+        showToast('Không thể lưu tên khu vực: ' + (err?.message || 'Lỗi không xác định'), 'error');
+        return false;
+      } finally {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.textContent = prevBtnText;
+        }
+      }
     }
 
-    document.getElementById('saveBrandingBtn')?.addEventListener('click', () => {
+    document.getElementById('saveBrandingBtn')?.addEventListener('click', (e) => {
       handleSaveBranding(
         document.getElementById('cfgRegionName')?.value,
         document.getElementById('cfgShopName')?.value,
         document.getElementById('cfgBrandCode')?.value,
-        document.getElementById('cfgSubtitle')?.value
+        document.getElementById('cfgSubtitle')?.value,
+        e.currentTarget
       );
     });
 
@@ -2714,11 +2797,37 @@
     function openRegionModal() {
       const modal = document.getElementById('regionBrandingModal');
       if (!modal) return;
-      if (!ensureAdminAccess('Đổi tên khu vực & cửa hàng')) return;
+      const auth = window.SupabaseAuth ? window.SupabaseAuth.getState() : { configured: false, isMember: true, isAdmin: true };
+      const wsState = window.AppStore.state;
+      if (auth.configured && !auth.isMember) {
+        showToast('Tài khoản đang chờ Admin duyệt quyền.', 'error');
+        return;
+      }
+      const isInspectingOther =
+        auth.configured &&
+        auth.isAdmin &&
+        wsState.workspaceScope === 'personal' &&
+        wsState.workspaceOwnerId &&
+        wsState.workspaceOwnerId !== auth.user?.id;
+      if (isInspectingOther) {
+        showToast('Bạn đang giám sát không gian của nhân sự khác (Chỉ đọc). Hãy chọn không gian của bạn để sửa.', 'error');
+        return;
+      }
+      if (!auth.configured && window.AdminLock && !window.AdminLock.ensureUnlocked('Đổi tên khu vực & cửa hàng')) {
+        return;
+      }
+
       const branding = window.AppStore.getActiveBranding();
-      const wsLabel = window.AppStore.state.workspaceLabel || 'Không gian hiện tại';
       const hintEl = document.getElementById('regionModalScopeHint');
-      if (hintEl) hintEl.textContent = `Đang áp dụng cho: ${wsLabel}`;
+      if (hintEl) {
+        if (auth.configured && auth.role === 'staff' && wsState.workspaceScope === 'shared') {
+          hintEl.textContent = `Sẽ tự chuyển & lưu cho không gian riêng của bạn (${auth.displayName || auth.user?.email})`;
+        } else if (auth.configured && auth.role === 'viewer') {
+          hintEl.textContent = `Lưu hiển thị khu vực riêng cho tài khoản (${auth.displayName || auth.user?.email})`;
+        } else {
+          hintEl.textContent = `Đang áp dụng cho: ${wsState.workspaceLabel || 'Không gian hiện tại'}`;
+        }
+      }
       const setM = (id, val) => {
         const el = document.getElementById(id);
         if (el) el.value = val || '';
@@ -2745,13 +2854,15 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeRegionModal();
     });
-    document.getElementById('regionBrandingForm')?.addEventListener('submit', (e) => {
+    document.getElementById('regionBrandingForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const ok = handleSaveBranding(
+      const btn = document.getElementById('modalSaveBrandingBtn');
+      const ok = await handleSaveBranding(
         document.getElementById('modalRegionName')?.value,
         document.getElementById('modalShopName')?.value,
         document.getElementById('modalBrandCode')?.value,
-        document.getElementById('modalSubtitle')?.value
+        document.getElementById('modalSubtitle')?.value,
+        btn
       );
       if (ok) closeRegionModal();
     });
