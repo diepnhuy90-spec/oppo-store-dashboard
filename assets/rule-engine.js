@@ -33,7 +33,7 @@
     ['Pad 5', 8, 'PAD'], ['OPPO Watch X2', 8, 'WATCH'],
     ['OPPO Watch X2 Mini', 8, 'WATCH'], ['OPPO Watch S (OWWE262)', 8, 'WATCH'],
     ['OPPO Watch X3', 9, 'WATCH'], ['OPPO Bubble', 8, 'PHỤ KIỆN'],
-    ['Miếng dán có phí', 1, 'MDCL'], ['Sạc dự phòng', 2, 'SẠC DỰ PHÒNG'],
+    ['Miếng dán có phí', 1, 'MDCL'], ['Sạc dự phòng', 3, 'SẠC DỰ PHÒNG'],
     ['Ốp Lưng', 3, 'ỐP LƯNG'], ['Oppo Care', 4, 'OPPO CARE'],
     ['Ống kính Tele OPPO Hasselblad Earth Explorer Kit', 5, 'PHỤ KIỆN'],
     ['Find X10 Pro Max 16GB+512GB', 9, 'PHONE'],
@@ -241,13 +241,64 @@
     return null;
   }
 
+  const RULE_MIGRATIONS = [
+    {
+      id: 'sac-du-phong-3pt-20261209',
+      model: 'Sạc dự phòng',
+      points: 3,
+      type: 'SẠC DỰ PHÒNG'
+    }
+  ];
+
+  function applyPendingRuleMigrations(data, persistLocal = false) {
+    if (!data || typeof data !== 'object') return false;
+    if (!data.meta || typeof data.meta !== 'object') data.meta = {};
+    const applied = Array.isArray(data.meta.appliedRuleMigrations)
+      ? [...data.meta.appliedRuleMigrations]
+      : [];
+    let migrated = false;
+    let currentRules = null;
+
+    RULE_MIGRATIONS.forEach((m) => {
+      if (applied.includes(m.id)) return;
+      if (!currentRules) currentRules = getAllRules().map((r) => ({ ...r }));
+      const targetKey = normKey(m.model);
+      const idx = currentRules.findIndex((r) => normKey(r.model) === targetKey);
+      if (idx >= 0) {
+        if (Number(currentRules[idx].points) !== m.points) {
+          currentRules[idx] = {
+            ...currentRules[idx],
+            points: m.points,
+            type: currentRules[idx].type || m.type
+          };
+        }
+      } else {
+        currentRules.push({ model: m.model, points: m.points, type: m.type });
+      }
+      applied.push(m.id);
+      migrated = true;
+    });
+
+    if (!migrated) return false;
+    data.meta.appliedRuleMigrations = applied;
+    setRules(currentRules, false);
+    if (persistLocal && window.AppStore && !window.AppStore.state.workspaceReadOnly) {
+      window.AppStore.saveJson(
+        window.AppStore.scopedKey(window.AppStore.KEYS.DATA),
+        data
+      );
+    }
+    return true;
+  }
+
   function centerRuleModel(product) {
     const p = toText(product);
     const n = p.toLowerCase();
-    if (!p || n.includes('túi giấy')) return '';
-    if (n.includes('ốp lưng')) return 'Ốp Lưng';
-    if (n.includes('sạc dự phòng')) return 'Sạc dự phòng';
-    if (n.includes('cường lực')) return 'Miếng dán có phí';
+    const k = normKey(p);
+    if (!p || n.includes('túi giấy') || k.includes('tui giay')) return '';
+    if (n.includes('ốp lưng') || k.includes('op lung')) return 'Ốp Lưng';
+    if (n.includes('sạc dự phòng') || k.includes('sac du phong') || k.includes('power bank')) return 'Sạc dự phòng';
+    if (n.includes('cường lực') || k.includes('cuong luc')) return 'Miếng dán có phí';
     return p;
   }
 
@@ -270,7 +321,14 @@
     if (amount > 0 && sales === 'warranty service') return 'Oppo Care';
     if (amount === 0 && salesPackage) return 'Miếng dán có phí';
     if (level === 'paid film' || level === 'protective film') return 'Miếng dán có phí';
-    if (level === 'power bank') return 'Sạc dự phòng';
+    if (
+      level === 'power bank' ||
+      level === 'powerbank' ||
+      normKey(r.product).includes('sac du phong') ||
+      normKey(r.raw_type || r.type).includes('sac du phong')
+    ) {
+      return 'Sạc dự phòng';
+    }
     const raw = toText(r.raw_type || r.type);
     return ruleFor(raw) ? raw : '';
   }
@@ -655,6 +713,7 @@
     isEffectiveCenter,
     isCenterSales,
     isEligibleGcsm,
+    applyPendingRuleMigrations,
     applyRulesToData,
     parseRuleCsvText,
     toCsvRuleText,

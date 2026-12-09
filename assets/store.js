@@ -306,8 +306,11 @@
       } else {
         window.RuleEngine.resetRulesToDefault(false);
       }
+      if (typeof window.RuleEngine.applyPendingRuleMigrations === 'function') {
+        window.RuleEngine.applyPendingRuleMigrations(state.data, state.storageSource === 'local');
+      }
       if (typeof window.RuleEngine.applyRulesToData === 'function') {
-        window.RuleEngine.applyRulesToData(state.data, false);
+        window.RuleEngine.applyRulesToData(state.data, state.storageSource === 'local');
       }
     }
     return state.data;

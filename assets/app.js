@@ -3845,7 +3845,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-12', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261209-13', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
@@ -4171,8 +4171,14 @@
 
   document.addEventListener('DOMContentLoaded', async () => {
     window.AppStore.initData();
-    if (window.RuleEngine && typeof window.RuleEngine.applyRulesToData === 'function') {
-      window.RuleEngine.applyRulesToData(window.AppStore.state.data, false);
+    if (window.RuleEngine) {
+      const shouldPersistLocal = window.AppStore.state.storageSource === 'local';
+      if (typeof window.RuleEngine.applyPendingRuleMigrations === 'function') {
+        window.RuleEngine.applyPendingRuleMigrations(window.AppStore.state.data, shouldPersistLocal);
+      }
+      if (typeof window.RuleEngine.applyRulesToData === 'function') {
+        window.RuleEngine.applyRulesToData(window.AppStore.state.data, shouldPersistLocal);
+      }
     }
     const targetMonthEl = document.getElementById('mgTargetMonth');
     if (targetMonthEl) targetMonthEl.value = new Date().toISOString().slice(0, 7);
