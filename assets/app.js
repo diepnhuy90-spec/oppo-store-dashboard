@@ -101,14 +101,12 @@
     if (brandEl) brandEl.textContent = branding.brandCode;
     document.title = `${branding.shopName} — Hope UI Dashboard`;
 
-    const sideRegionEl = document.getElementById('sidebarRegionLabel');
     const sideFootTitleEl = document.getElementById('sidebarFooterTitle');
     const sideFootSubEl = document.getElementById('sidebarFooterSub');
     const footStoreEl = document.getElementById('hopeFooterStore');
     const footRegionEl = document.getElementById('hopeFooterRegion');
     const homeLinkEl = document.querySelector('[data-sidebar-home="true"]');
 
-    if (sideRegionEl) sideRegionEl.textContent = `OPPO ${branding.regionName}`;
     if (sideFootTitleEl) sideFootTitleEl.textContent = `OPPO Service ${branding.regionName}`;
     if (sideFootSubEl) sideFootSubEl.textContent = `Khu vực • OPPO ${branding.regionName}`;
     if (footStoreEl) footStoreEl.textContent = branding.shopName;
@@ -3847,7 +3845,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-9', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261209-10', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
