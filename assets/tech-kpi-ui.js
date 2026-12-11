@@ -30,6 +30,7 @@
   let techChart = null;
   let activeAuditTab = 'missing_tag'; // 'missing_tag' | 'tat_fails' | 'ks_outliers' | 'tlcd_fails' | 'leaderboard'
   let leaderboardScope = 'dbscl'; // 'dbscl' | 'all'
+  let techScope = 'sc'; // 'sc' | 'all'
   let mounted = false;
 
   function translateReason(text) {
@@ -188,6 +189,14 @@
       .map((it) => {
         const info = s[it.key];
         const ok = Boolean(info && info.count >= 0);
+        let badgeTxt = 'Chờ nạp';
+        if (ok) {
+          if (it.key === 'kpiSc' && info.synthesized) badgeTxt = `Tự tính (${info.count} SC)`;
+          else if (it.key === 'kpiKt' && info.synthesized) badgeTxt = `Tự tính (${info.count}/${info.totalAll || info.count} KTV)`;
+          else if (it.key === 'tlcd' && info.fromRepair) badgeTxt = `Từ Repair (${info.count})`;
+          else if (it.key === 'tat' && s.repair?.count) badgeTxt = `${info.count} + ${s.repair.count} Rep`;
+          else badgeTxt = `${info.count} dòng`;
+        }
         return `
           <div class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
             ok ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800' : 'border-slate-200 bg-slate-50/70 text-slate-500'
@@ -198,7 +207,7 @@
             </span>
             <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
               ok ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
-            }">${ok ? `${info.count} dòng` : 'Chờ nạp'}</span>
+            }">${badgeTxt}</span>
           </div>`;
       })
       .join('');
@@ -552,7 +561,30 @@
     }
     wrap.classList.remove('hidden');
 
-    const list = report.technicians || [];
+    const scTechList = report.technicians || [];
+    const allTechList = report.allTechnicians || scTechList;
+    const scopeWrap = document.getElementById('tkTechScopeWrap');
+    if (scopeWrap) {
+      if (allTechList.length > scTechList.length) {
+        scopeWrap.innerHTML = `
+          <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+            <button type="button" id="tkTechScBtn" class="px-2.5 py-1 rounded-md font-semibold ${techScope === 'sc' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">${esc(report.scCode)} (${scTechList.length})</button>
+            <button type="button" id="tkTechAllBtn" class="px-2.5 py-1 rounded-md font-semibold ${techScope === 'all' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">Toàn bộ KPI-KT (${allTechList.length})</button>
+          </div>`;
+        document.getElementById('tkTechScBtn')?.addEventListener('click', () => {
+          techScope = 'sc';
+          renderTechniciansTable(report);
+        });
+        document.getElementById('tkTechAllBtn')?.addEventListener('click', () => {
+          techScope = 'all';
+          renderTechniciansTable(report);
+        });
+      } else {
+        scopeWrap.innerHTML = '';
+      }
+    }
+
+    const list = techScope === 'all' && allTechList.length ? allTechList.slice(0, 200) : scTechList;
     if (!list.length) {
       tbody.innerHTML = '<tr><td colspan="10" class="py-5 text-center text-xs text-slate-400">Chưa có dữ liệu nhân sự KTV chi tiết.</td></tr>';
       return;
@@ -562,10 +594,13 @@
       .map((t) => {
         const displayName = t.isRollupBlank ? 'Tổng hợp phiếu SO/CR chưa gán mã KTV' : t.staffName || t.staffCode || 'Chưa xác định';
         const rankBadge = t.rankNonSrc
-          ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">#${t.rankNonSrc}/${t.totalNonSrc} SC</span>`
+          ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">#${t.rankNonSrc}/${t.totalNonSrc}</span>`
           : t.rankAll
           ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">#${t.rankAll}/${t.totalAll}</span>`
           : '';
+        const foldTotal = (t.findFold2 || 0) + (t.soFindN || 0);
+        const extraTotal = (t.extraRegular || 0) + (t.soRegular || 0);
+        const isOtherSc = techScope === 'all' && t.scCode && t.scCode !== report.scCode;
         const tcnBadge = t.tcnlktScore != null
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
               t.tcnlktLevel === 'Xanh'
@@ -577,18 +612,19 @@
           : '<span class="text-slate-400">—</span>';
 
         return `
-          <tr class="hover:bg-slate-50 border-b border-slate-100">
+          <tr class="${isOtherSc ? 'hover:bg-slate-50' : t.scCode === report.scCode && techScope === 'all' ? 'bg-emerald-50/50 hover:bg-emerald-50/80' : 'hover:bg-slate-50'} border-b border-slate-100">
             <td class="py-2.5 px-3">
               <div class="font-bold text-slate-800 text-xs">${esc(displayName)}</div>
               <div class="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                ${techScope === 'all' && t.scCode ? `<span class="font-semibold text-slate-500">${esc(t.scCode)}</span>` : ''}
                 ${t.staffCode ? `<code>${esc(t.staffCode)}</code>` : ''}
                 ${rankBadge}
               </div>
             </td>
             <td class="py-2.5 px-3 text-right font-extrabold text-emerald-700">${fmtNum(t.realVol, 1)}</td>
-            <td class="py-2.5 px-3 text-right text-xs text-slate-600">${t.findFold2 || 0}</td>
-            <td class="py-2.5 px-3 text-right text-xs text-slate-700 font-semibold">${t.repairRegular || 0}</td>
-            <td class="py-2.5 px-3 text-right text-xs text-slate-600">${fmtNum((t.extraRegular || 0) + (t.soRegular || 0), 1)}</td>
+            <td class="py-2.5 px-3 text-right text-xs text-slate-600" title="SV Find N: ${t.findFold2 || 0} | SO Find N*2: ${t.soFindN || 0}">${fmtNum(foldTotal, 1)}</td>
+            <td class="py-2.5 px-3 text-right text-xs text-slate-700 font-semibold">${fmtNum(t.repairRegular || 0, 0)}</td>
+            <td class="py-2.5 px-3 text-right text-xs text-slate-600" title="DV cộng thêm: ${fmtNum(t.extraRegular || 0, 1)} | SO thường*0.5: ${fmtNum(t.soRegular || 0, 1)}">${fmtNum(extraTotal, 1)}</td>
             <td class="py-2.5 px-3 text-right text-xs">${t.asTotal ? `${t.asPass}/${t.asTotal} (${fmtPct(t.asRate, 1)})` : '—'}</td>
             <td class="py-2.5 px-3 text-right text-xs">${t.crTotal ? `${t.crPass}/${t.crTotal} (${fmtPct(t.crRate, 0)})` : '—'}</td>
             <td class="py-2.5 px-3 text-right text-xs">${t.ks1hTotal ? `${t.ks1hPass}/${t.ks1hTotal}` : '—'} / ${t.ks5dTotal ? `${t.ks5dPass}/${t.ks5dTotal}` : '—'}</td>
@@ -756,7 +792,7 @@
       const rows = leaderboardScope === 'dbscl' ? allRows.filter((r) => MEKONG_CODES.has(r.scCode) || r.scCode === report.scCode) : allRows;
       body.innerHTML = `
         <div class="p-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-semibold text-slate-600">Hiển thị ${rows.length} trung tâm:</span>
+          <span class="font-semibold text-slate-600">Bảng KPI-SC (${rows.length} trung tâm):${rows.some((x) => x.hrEstimated) ? ' <span class="text-amber-700 font-normal">(Hr* ước tính từ KTV sửa chữa nếu thiếu sheet Hr)</span>' : ''}</span>
           <div class="inline-flex rounded-lg bg-slate-100 p-0.5">
             <button type="button" id="tkLbDbsclBtn" class="px-2.5 py-1 rounded-md font-semibold ${leaderboardScope === 'dbscl' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">Cụm ĐBSCL</button>
             <button type="button" id="tkLbAllBtn" class="px-2.5 py-1 rounded-md font-semibold ${leaderboardScope === 'all' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">Toàn quốc (${allRows.length})</button>
@@ -770,9 +806,12 @@
                 <th class="py-2 px-3 text-left">SC</th>
                 <th class="py-2 px-3 text-right">Hr</th>
                 <th class="py-2 px-3 text-right">Năng suất mới</th>
+                <th class="py-2 px-3 text-right">Quy đổi NM</th>
                 <th class="py-2 px-3 text-right">Vol Tổng</th>
                 <th class="py-2 px-3 text-right">Tỷ lệ MD</th>
                 <th class="py-2 px-3 text-right">Cancel</th>
+                <th class="py-2 px-3 text-right">TAT-GCSM</th>
+                <th class="py-2 px-3 text-right">TAT-KS</th>
                 <th class="py-2 px-3 text-right">Squid Final</th>
                 <th class="py-2 px-3 text-right">NPS</th>
                 <th class="py-2 px-3 text-center">TCNLKT</th>
@@ -787,13 +826,16 @@
                     : '—';
                   return `
                     <tr class="${isCur ? 'bg-emerald-50/70 font-semibold' : 'hover:bg-slate-50'}">
-                      <td class="py-2 px-3 text-center font-bold">#${r.rank || r.rankCalc}</td>
+                      <td class="py-2 px-3 text-center font-bold">#${r.rankCalc || r.rank}</td>
                       <td class="py-2 px-3"><code>${esc(r.scCode)}</code> ${esc(r.scName)}${isCur ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">Đang xem</span>' : ''}</td>
-                      <td class="py-2 px-3 text-right">${r.hrSc}</td>
+                      <td class="py-2 px-3 text-right">${r.hrSc}${r.hrEstimated ? '*' : ''}</td>
                       <td class="py-2 px-3 text-right font-extrabold text-emerald-700">${fmtNum(r.prodNew, 2)}</td>
+                      <td class="py-2 px-3 text-right">${fmtNum(r.realVol, 1)}</td>
                       <td class="py-2 px-3 text-right">${fmtNum(r.volTotal, 0)}</td>
                       <td class="py-2 px-3 text-right">${fmtPct(r.filmRate, 1)}</td>
                       <td class="py-2 px-3 text-right">${fmtPct(r.cancelRate, 2)}</td>
+                      <td class="py-2 px-3 text-right">${fmtPct(r.tatGcsmRate, 1)}</td>
+                      <td class="py-2 px-3 text-right">${fmtPct(r.tatKsTotalRate, 1)}</td>
                       <td class="py-2 px-3 text-right font-bold">${fmtPct(r.squidFinal)}</td>
                       <td class="py-2 px-3 text-right">${fmtPct(r.npsRate)}</td>
                       <td class="py-2 px-3 text-center">${tcnBadge}</td>
@@ -872,8 +914,8 @@
         chosenSc = incoming.availableScs[0].scCode;
       }
 
-      // If switching from Send.xlsx or brand new month, keep existing parts if incremental raw upload
-      const existing = isFullSend ? null : root.months[targetMonth];
+      // If switching from Send.xlsx, Demo, or a full 8-sheet workbook, replace cleanly
+      const existing = isFullSend || root.months[targetMonth]?.isDemo || Boolean(incoming.kpiSc && incoming.kpiKt) ? null : root.months[targetMonth];
       root.months[targetMonth] = window.TechKpiEngine.buildCompactBucket(existing, incoming, chosenSc);
 
       persistTechKpi(true);

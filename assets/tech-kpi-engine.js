@@ -597,29 +597,61 @@
       const row = aoa[r] || [];
       const scCode = toText(get(row, ['sc code'])).toUpperCase();
       if (!/^VN\d{6}/i.test(scCode)) continue;
+      const repair = toNum(get(row, ['repair'], true));
+      const exchange = toNum(get(row, ['exchange'], true));
+      const returnQty = toNum(get(row, ['return'], true));
+      const inspection = toNum(get(row, ['inspection'], true));
+      const afterSales = toNum(get(row, ['after-sales'], true));
+      const installation = toNum(get(row, ['installation'], true));
+      const filmDedup = toNum(get(row, ['film pasting order amount (deduplicate)']));
+      const filmRaw = toNum(get(row, ['film pasting order amount (not deduplicate)']));
+      const crTotal = toNum(get(row, ['customer relationship maintenance order total']));
+      const accessories = toNum(get(row, ['accessories'], true));
+      const protectionPlan = toNum(get(row, ['protection plan'], true));
+      const soTotal = toNum(get(row, ['sales order total']));
+      const simpleTotal = toNum(get(row, ['simplified service order']));
+      const total = toNum(get(row, ['total'], true));
+
+      const rawRealVol = get(row, ['real volume']);
+      const baseRegRepair = repair + exchange + returnQty + inspection;
+      const baseRegExtra = (afterSales + installation + filmRaw + soTotal + simpleTotal) * 0.5;
+      let realVol = toText(rawRealVol) !== '' ? toNum(rawRealVol) : 0;
+      if (toText(rawRealVol) === '') {
+        if (isFindN) {
+          realVol = (baseRegRepair + afterSales + installation + filmRaw + soTotal + simpleTotal) * 2;
+        } else if (isThuong) {
+          realVol = baseRegRepair + baseRegExtra;
+        }
+      }
+
+      const rawRepairReg = isThuong ? get(row, ['sửa chữa dòng thường', 'sua chua dong thuong']) : '';
+      const rawExtraReg = isThuong ? get(row, ['dịch vụ cộng thêm dòng thường', 'dich vu cong them dong thuong']) : '';
+      const repairRegularCol = isThuong ? (toText(rawRepairReg) !== '' ? toNum(rawRepairReg) : baseRegRepair) : 0;
+      const extraRegularCol = isThuong ? (toText(rawExtraReg) !== '' ? toNum(rawExtraReg) : baseRegExtra) : 0;
+
       rows.push({
         scCode,
         staffCode: toText(get(row, ['engineer code'])).toUpperCase(),
         staffName: toText(get(row, ['engineer name'])),
         soAccept: toNum(get(row, ['service order volume'])),
-        repair: toNum(get(row, ['repair'])),
-        exchange: toNum(get(row, ['exchange'])),
-        returnQty: toNum(get(row, ['return'])),
-        inspection: toNum(get(row, ['inspection'])),
-        afterSales: toNum(get(row, ['after-sales'])),
-        installation: toNum(get(row, ['installation'])),
+        repair,
+        exchange,
+        returnQty,
+        inspection,
+        afterSales,
+        installation,
         asTotal: toNum(get(row, ['after-sales order total'])),
-        filmDedup: toNum(get(row, ['film pasting order amount (deduplicate)'])),
-        filmRaw: toNum(get(row, ['film pasting order amount (not deduplicate)'])),
-        crTotal: toNum(get(row, ['customer relationship maintenance order total'])),
-        accessories: toNum(get(row, ['accessories'])),
-        protectionPlan: toNum(get(row, ['protection plan'])),
-        soTotal: toNum(get(row, ['sales order total'])),
-        simpleTotal: toNum(get(row, ['simplified service order'])),
-        total: toNum(get(row, ['total'])),
-        realVol: toNum(get(row, ['real volume'])),
-        repairRegularCol: isThuong ? toNum(get(row, ['sửa chữa dòng thường'])) : 0,
-        extraRegularCol: isThuong ? toNum(get(row, ['dịch vụ cộng thêm dòng thường'])) : 0,
+        filmDedup,
+        filmRaw,
+        crTotal,
+        accessories,
+        protectionPlan,
+        soTotal,
+        simpleTotal,
+        total,
+        realVol,
+        repairRegularCol,
+        extraRegularCol,
         isFindN,
         isThuong
       });
@@ -627,10 +659,152 @@
     return rows;
   }
 
+  function parseHrSheet(aoa) {
+    const hrScMap = new Map();
+    const hrTechMap = new Map();
+    const scNames = new Map();
+    for (let r = 1; r < aoa.length; r++) {
+      const row = aoa[r] || [];
+      const sc1 = toText(row[0]).toUpperCase();
+      if (/^VN\d{6}$/i.test(sc1)) {
+        const name1 = toText(row[1]);
+        const val1 = toNum(row[2], NaN);
+        if (name1) scNames.set(sc1, name1);
+        if (Number.isFinite(val1) && val1 > 0) hrScMap.set(sc1, val1);
+      }
+      const sc2 = toText(row[4]).toUpperCase();
+      if (/^VN\d{6}$/i.test(sc2)) {
+        const name2 = toText(row[5]);
+        const val2 = toNum(row[6], NaN);
+        if (name2 && !scNames.has(sc2)) scNames.set(sc2, name2);
+        if (Number.isFinite(val2) && val2 > 0) hrTechMap.set(sc2, val2);
+      }
+    }
+    return { hrScMap, hrTechMap, scNames };
+  }
+
+  function parseRepairRows(aoa, targetSc = '') {
+    const { rowIdx, headers } = findHeaderRow(aoa, ['after-sales work order no']);
+    const get = makeColGetter(headers);
+    const bySc = new Map();
+    const scSet = new Set();
+    const scNames = new Map();
+    const tlcdFallbackRows = [];
+
+    const ensureSc = (sc, name) => {
+      if (!bySc.has(sc)) {
+        bySc.set(sc, {
+          scCode: sc,
+          scName: name || '',
+          total: 0,
+          findSeries: 0,
+          findFold: 0,
+          cancelCount: 0,
+          techDmgCount: 0,
+          tlcdPreReq: 0,
+          tlcdPreDone: 0,
+          tlcdPostReq: 0,
+          tlcdPostDone: 0
+        });
+      }
+      const entry = bySc.get(sc);
+      if (name && !entry.scName) entry.scName = name;
+      return entry;
+    };
+
+    for (let r = rowIdx + 1; r < aoa.length; r++) {
+      const row = aoa[r] || [];
+      const orderNo = toText(get(row, ['after-sales work order no.']));
+      if (!orderNo) continue;
+      let scCode = toText(get(row, ['service center code'])).toUpperCase();
+      if (!scCode) scCode = extractScFromOrderNo(orderNo);
+      if (!scCode) continue;
+      const scName = toText(get(row, ['name of service center']));
+      scSet.add(scCode);
+      if (scName && !scNames.has(scCode)) scNames.set(scCode, scName);
+      if (targetSc && scCode !== targetSc.toUpperCase()) continue;
+
+      const s = ensureSc(scCode, scName);
+      s.total += 1;
+
+      const model = toText(get(row, ['marketing model']));
+      const series = toText(get(row, ['product series']));
+      const isFindSeries = /^find\s*series$/i.test(series) || /find/i.test(series);
+      if (isFindSeries) {
+        s.findSeries += 1;
+        if (isFindNFoldable(model)) s.findFold += 1;
+      }
+
+      const suspended = toText(get(row, ['phase suspended', 'suspended']));
+      if (suspended && suspended !== '0' && suspended !== '-') {
+        s.cancelCount += 1;
+      }
+
+      const causeFields = [
+        get(row, ['failure extended field 1']),
+        get(row, ['failure extended field 2']),
+        get(row, ['failure extended field 3']),
+        get(row, ['failure cause 12']),
+        get(row, ['failure cause 22'])
+      ].map(toText);
+      if (causeFields.some((x) => /repair broken by technician/i.test(x))) {
+        s.techDmgCount += 1;
+      }
+
+      const preReq = /^y/i.test(toText(get(row, ['pre-repair diagnosis required'])));
+      const preDone = preReq && /^y/i.test(toText(get(row, ['pre-repair diagnosis done'])));
+      const preReason = toText(get(row, ['reason for non pre-repair diagnosis']));
+      const postReq = /^y/i.test(toText(get(row, ['post-repair diagnosis required'])));
+      const postRes = toText(get(row, ['diagnostic result after repair']));
+      const postDone = postReq && postRes !== '' && !/^(n|no|not|chưa|fail|abnormal)/i.test(postRes);
+
+      if (preReq) {
+        s.tlcdPreReq += 1;
+        if (preDone) s.tlcdPreDone += 1;
+      }
+      if (postReq) {
+        s.tlcdPostReq += 1;
+        if (postDone) s.tlcdPostDone += 1;
+      }
+
+      if ((preReq && !preDone) || (postReq && !postDone)) {
+        const staff = splitStaff(get(row, ['engineer name']) || get(row, ['created by']));
+        const compMs = parseDateMs(get(row, ['time for completing order']));
+        tlcdFallbackRows.push({
+          orderNo,
+          scCode,
+          scName,
+          model,
+          series,
+          billingType: toText(get(row, ['billing type'])),
+          engineerCode: staff.code,
+          engineerName: staff.name,
+          fault: toText(get(row, ['failure phenomenon 11', 'fault phenomenon'])),
+          solution: toText(get(row, ['solution 1'])),
+          preReq,
+          preDone,
+          preReason,
+          postReq,
+          postDone,
+          postReason: postRes || 'Chưa thực hiện chẩn đoán',
+          date: msToIsoDate(compMs),
+          fromRepairFallback: true
+        });
+      }
+    }
+    return {
+      bySc: Object.fromEntries(bySc.entries()),
+      scList: Array.from(scSet),
+      scNames: Object.fromEntries(scNames.entries()),
+      tlcdFallbackRows
+    };
+  }
+
   function parseTatRows(aoa, targetSc = '', isRawRepair = false) {
     const { rowIdx, headers } = findHeaderRow(aoa, ['after-sales work order no']);
     const get = makeColGetter(headers);
     const hasPrecomputedAk = headers.some((h) => h.includes('tat-sc đã loại trừ') || h.includes('tat-sc da loai tru'));
+    const hasPrecomputedAj = headers.some((h) => h.includes('tat-kt đã loại trừ') || h.includes('tat-kt da loai tru'));
     const hasZeroSuspended = !isRawRepair && aoa.slice(rowIdx + 1, Math.min(aoa.length, rowIdx + 150)).some((r) => {
       const s = toText(get(r, ['suspended', 'phase suspended']));
       return s === '0';
@@ -667,10 +841,10 @@
         ? toText(get(row, ['remark & special device tag', 'remark']))
         : [toText(get(row, ['remarks'])), toText(get(row, ['special instructions']))].filter(Boolean).join(' ').trim();
 
-      // Compute working hours (prefer precomputed TAT-SC excluding Sundays & holidays when present)
+      // Compute working hours (prefer precomputed TAT-SC / TAT-KT excluding Sundays & holidays when present)
+      const isDealer = requester.toLowerCase() === 'dealer';
       let tatScHours = hasPrecomputedAk ? toNum(get(row, ['tat-sc đã loại trừ', 'tat-sc']), NaN) : NaN;
       if (!Number.isFinite(tatScHours)) {
-        const isDealer = requester.toLowerCase() === 'dealer';
         const startMs = isDealer
           ? createAsMs
           : Number.isFinite(queueMs)
@@ -686,6 +860,12 @@
           ? completeMs
           : assignBackMs;
         tatScHours = calcHoursExcludingSundaysAndHolidays(startMs, endMs);
+      }
+      let tatKtHours = hasPrecomputedAj ? toNum(get(row, ['tat-kt đã loại trừ', 'tat-kt']), NaN) : NaN;
+      if (!Number.isFinite(tatKtHours)) {
+        const ktStartMs = isDealer ? createAsMs : Number.isFinite(createSoMs) ? createSoMs : createAsMs;
+        const ktEndMs = Number.isFinite(assignBackMs) ? assignBackMs : Number.isFinite(completeMs) ? completeMs : lockMs;
+        tatKtHours = Number.isFinite(ktStartMs) && Number.isFinite(ktEndMs) ? calcHoursExcludingSundaysAndHolidays(ktStartMs, ktEndMs) : tatScHours;
       }
 
       const preFlagFindN = toText(get(row, ['hiện 1 là dòng find n']));
@@ -734,6 +914,7 @@
         hasExclusion: hasExclusionTag(remarkRaw),
         suspectMissingTag: isSuspectedMissingTag(remarkRaw),
         tatScHours: Number.isFinite(tatScHours) ? Number(tatScHours.toFixed(4)) : null,
+        tatKtHours: Number.isFinite(tatKtHours) ? Number(tatKtHours.toFixed(4)) : null,
         isFoldFindN,
         isFindNAny,
         thresholdHours: isFoldFindN ? 2.0 : 1.05,
@@ -1007,6 +1188,625 @@
     return records;
   }
 
+  function isQualifiedAsRow(r) {
+    const isUser = !r.requester || /^user$/i.test(r.requester);
+    const isOnsite = !r.means || /^on\s*site$/i.test(r.means);
+    const isRepair = !r.woType || /^repair$/i.test(r.woType);
+    const isCompleted = /^completed$/i.test(r.status);
+    const isMobile = !r.prodCat || /^mobile\s*phone$/i.test(r.prodCat);
+    return isUser && isOnsite && isRepair && isCompleted && isMobile && r.suspendedOk && r.assignBackPresent && !r.hasExclusion;
+  }
+
+  function isQualifiedCrRow(r, klDlBySo, asSetServiceOrders) {
+    const kl = klDlBySo?.get(r.serviceOrderNo);
+    const requester = r.hasRequesterCol ? r.requester : kl?.requester || 'User';
+    const means = r.hasRequesterCol ? r.means : kl?.means || 'On site';
+    const noAs = r.noAsFlag !== null ? r.noAsFlag : !r.serviceOrderNo || !asSetServiceOrders.has(r.serviceOrderNo);
+    return (
+      r.isUnique &&
+      noAs &&
+      /^completed$/i.test(r.status) &&
+      /^mobile\s*phone$/i.test(r.prodCat || 'Mobile phone') &&
+      /^user$/i.test(requester) &&
+      /^on\s*site$/i.test(means)
+    );
+  }
+
+  function isQualifiedSoRow(r, klDlBySo, asSetServiceOrders) {
+    const kl = klDlBySo?.get(r.serviceOrderNo);
+    const requester = r.hasRequesterCol ? r.requester : kl?.requester || 'User';
+    const means = r.hasRequesterCol ? r.means : kl?.means || 'On site';
+    const noAs = r.noAsFlag !== null ? r.noAsFlag : !r.serviceOrderNo || !asSetServiceOrders.has(r.serviceOrderNo);
+    return r.isUnique && noAs && /^user$/i.test(requester) && /^on\s*site$/i.test(means) && !/^closed$/i.test(r.status);
+  }
+
+  function matchStaffToTech(rowName, rowCode, tech) {
+    if (rowCode && tech.staffCode && rowCode.toUpperCase() === tech.staffCode.toUpperCase()) return true;
+    if (rowName && tech.staffName) {
+      const a = stripVietnamese(rowName);
+      const b = stripVietnamese(tech.staffName);
+      if (a && b && (a === b || a.startsWith(b) || b.startsWith(a))) return true;
+    }
+    return false;
+  }
+
+  function synthesizeKpiScFromRaw(parsed, scNameLookup = new Map()) {
+    const scCodes = new Set();
+    const addSc = (code) => {
+      const c = toText(code).toUpperCase();
+      if (/^VN\d{6}$/i.test(c)) scCodes.add(c);
+    };
+    (parsed.serviceVolume || []).forEach((r) => addSc(r.scCode));
+    (parsed.svFindN || []).forEach((r) => addSc(r.scCode));
+    (parsed.svThuong || []).forEach((r) => addSc(r.scCode));
+    (parsed.tatRows || []).forEach((r) => addSc(r.scCode));
+    (parsed.crRows || []).forEach((r) => addSc(r.scCode));
+    (parsed.soRows || []).forEach((r) => addSc(r.scCode));
+    (parsed.tatKsRows || []).forEach((r) => addSc(r.scCode));
+    (parsed.tlcdRows || []).forEach((r) => addSc(r.scCode));
+    Object.keys(parsed.repairSummary?.bySc || {}).forEach(addSc);
+
+    if (!scCodes.size) return null;
+
+    const klDlBySo = new Map((parsed.klDlRows || []).map((k) => [k.serviceOrderNo, k]));
+    const asSetServiceOrders = new Set((parsed.tatRows || []).map((r) => r.serviceOrderNo).filter(Boolean));
+    const hrScMap = parsed.hrData?.hrScMap || new Map();
+    const hrTechMap = parsed.hrData?.hrTechMap || new Map();
+    const hrNames = parsed.hrData?.scNames || new Map();
+
+    // Pre-group raw records by SC in single passes
+    const groupBySc = (arr, fn) => {
+      const m = new Map();
+      (arr || []).forEach((item) => {
+        const sc = toText(item.scCode).toUpperCase();
+        if (!/^VN\d{6}$/i.test(sc)) return;
+        if (!m.has(sc)) m.set(sc, []);
+        m.get(sc).push(item);
+        if (fn) fn(item, sc);
+      });
+      return m;
+    };
+
+    const svBySc = groupBySc(parsed.serviceVolume);
+    const svFindNBySc = groupBySc(parsed.svFindN);
+    const svThuongBySc = groupBySc(parsed.svThuong);
+    const tatBySc = groupBySc(parsed.tatRows);
+    const crBySc = groupBySc(parsed.crRows);
+    const soBySc = groupBySc(parsed.soRows);
+    const ksBySc = groupBySc(parsed.tatKsRows);
+    const tlcdBySc = groupBySc(parsed.tlcdRows);
+    const repairBySc = parsed.repairSummary?.bySc || {};
+    const hasTlcdSheet = Boolean(parsed.tlcdRows && parsed.tlcdRows.length && !parsed.tlcdFromRepair);
+
+    const rows = [];
+    scCodes.forEach((sc) => {
+      const svList = svBySc.get(sc) || [];
+      const findNList = svFindNBySc.get(sc) || [];
+      const thuongList = svThuongBySc.get(sc) || [];
+      const tatList = tatBySc.get(sc) || [];
+      const crList = crBySc.get(sc) || [];
+      const soList = soBySc.get(sc) || [];
+      const ksList = ksBySc.get(sc) || [];
+      const tlList = tlcdBySc.get(sc) || [];
+      const repInfo = repairBySc[sc] || null;
+
+      const scName =
+        scNameLookup.get(sc) ||
+        hrNames.get(sc) ||
+        repInfo?.scName ||
+        tatList[0]?.scName ||
+        crList[0]?.scName ||
+        soList[0]?.scName ||
+        ksList[0]?.scName ||
+        `OPPO SC ${sc}`;
+      const isSrc = /src/i.test(scName) || /^VN0010(47|50|51)$/i.test(sc);
+
+      const soClosed = soList.filter((r) => /^closed$/i.test(r.status)).length;
+      const soVolTotal = svList.reduce((s, r) => s + r.soAccept, 0);
+      const svTotal = svList.reduce((s, r) => s + r.total, 0);
+      const svAfterSale = svList.reduce((s, r) => s + r.asTotal, 0);
+      const svCr = svList.reduce((s, r) => s + r.crTotal, 0);
+      const svSo = svList.reduce((s, r) => s + r.soTotal, 0);
+      const svSimple = svList.reduce((s, r) => s + r.simpleTotal, 0);
+
+      const filmCr = crList.filter((r) => r.isUnique && /protective film/i.test(r.materialLevel3)).length;
+      const filmSo = soList.filter((r) => /protective film/i.test(r.productName)).length;
+      const filmMdclSo = soList.filter((r) => /mdcl|cường lực|cuong luc/i.test(r.productName)).length;
+      const filmTotal = filmCr + filmSo + filmMdclSo;
+
+      let findFold2 = 0;
+      let straightVol = 0;
+      let repairRegular = 0;
+      let extraRegular = 0;
+      let realVol = 0;
+      let volTotal = soClosed + svTotal;
+
+      if (findNList.length || thuongList.length) {
+        findFold2 = findNList.reduce((s, r) => s + r.realVol, 0);
+        straightVol = thuongList.reduce((s, r) => s + r.realVol, 0);
+        repairRegular = thuongList.reduce((s, r) => s + (r.repairRegularCol || r.repair + r.exchange + r.returnQty + r.inspection), 0);
+        extraRegular = thuongList.reduce((s, r) => s + (r.extraRegularCol || Math.max(0, r.realVol - (r.repair + r.exchange + r.returnQty + r.inspection))), 0);
+        realVol = findFold2 + straightVol;
+      } else if (svList.length) {
+        repairRegular = svList.reduce((s, r) => s + r.repair + r.exchange + r.returnQty + r.inspection, 0);
+        extraRegular = svList.reduce((s, r) => s + (r.afterSales + r.installation + r.filmRaw + r.soTotal + r.simpleTotal) * 0.5, 0);
+        straightVol = repairRegular + extraRegular;
+        realVol = straightVol;
+      } else {
+        const validRep = tatList.filter((r) => /^completed$/i.test(r.status));
+        const foldRep = validRep.filter((r) => r.isFoldFindN).length;
+        findFold2 = foldRep * 2;
+        repairRegular = validRep.length - foldRep;
+        extraRegular =
+          crList.filter((r) => r.isUnique && /^completed$/i.test(r.status)).length * 0.5 +
+          soList.filter((r) => r.isUnique && !/^closed$/i.test(r.status)).length * 0.5;
+        straightVol = repairRegular + extraRegular;
+        realVol = findFold2 + straightVol;
+        volTotal = validRep.length + crList.filter((r) => r.isUnique).length + soList.filter((r) => r.isUnique).length;
+      }
+
+      const volNoFilm = Math.max(0, volTotal - filmTotal);
+      const filmRate = svTotal > 0 ? filmTotal / svTotal : volTotal > 0 ? filmTotal / volTotal : 0;
+
+      // Estimate headcount cleanly if Hr sheet is absent (excluding explicit (SALE) staff)
+      const staffPool = [...thuongList, ...findNList, ...svList];
+      const activeKtvCodes = new Set();
+      staffPool.forEach((r) => {
+        if ((r.staffCode || r.staffName) && !/\(\s*sale\s*\)/i.test(r.staffName || '') && (r.repair + r.exchange + r.returnQty + r.inspection > 0 || r.realVol >= 10)) {
+          activeKtvCodes.add(r.staffCode || stripVietnamese(r.staffName));
+        }
+      });
+      if (!activeKtvCodes.size) {
+        tatList.forEach((r) => {
+          if ((r.engineerCode || r.engineerName) && !/\(\s*sale\s*\)/i.test(r.engineerName || '')) {
+            activeKtvCodes.add(r.engineerCode || stripVietnamese(r.engineerName));
+          }
+        });
+      }
+      const estHr = Math.max(1, activeKtvCodes.size || 1);
+      const hrFromFile = hrScMap.has(sc) || hrTechMap.has(sc);
+      const hrSc = hrScMap.get(sc) || estHr;
+      const hrTech = hrTechMap.get(sc) || estHr;
+
+      const cancelCount = repInfo ? repInfo.cancelCount : tatList.filter((r) => !r.suspendedOk && r.suspended).length;
+      const cancelDen = svAfterSale || (repInfo ? repInfo.total : tatList.length);
+      const cancelRate = cancelDen > 0 ? cancelCount / cancelDen : 0;
+      const techDmgCount = repInfo ? repInfo.techDmgCount : tatList.filter((r) => r.isTechDamaged).length;
+      const techDmgRate = cancelDen > 0 ? techDmgCount / cancelDen : 0;
+
+      // TAT-GCSM
+      const asQual = tatList.filter(isQualifiedAsRow);
+      const asTotal = asQual.length;
+      const asPass = asQual.filter((r) => !Number.isFinite(r.tatScHours) || r.tatScHours <= (r.isFoldFindN ? 2.0 : 1.05)).length;
+
+      const crQual = crList.filter((r) => isQualifiedCrRow(r, klDlBySo, asSetServiceOrders));
+      const crTotal = crQual.length;
+      const crPass = crQual.filter((r) => r.hours === null || r.hours < 1.0).length;
+
+      const soQual = soList.filter((r) => isQualifiedSoRow(r, klDlBySo, asSetServiceOrders));
+      const soTotal = soQual.length;
+      const soPass = soQual.filter((r) => r.hours === null || r.hours < 1.0).length;
+
+      // TAT-KS & NPS
+      const ks1h = ksList.filter((r) => r.is1hSurvey);
+      const ks1hPass = ks1h.filter((r) => r.is1hPass).length;
+      const ks5d = ksList.filter((r) => r.is5dSurvey);
+      const ks5dPass = ks5d.filter((r) => r.is5dPass).length;
+      const npsRows = ksList.filter((r) => r.isNpsTicket && r.score !== null);
+      const npsPromoter = npsRows.filter((r) => r.score > 8).length;
+      const npsDetractor = npsRows.filter((r) => r.score < 7).length;
+      const npsTotal = npsRows.length;
+      const npsRate = npsTotal > 0 ? (npsPromoter - npsDetractor) / npsTotal : 1;
+
+      const sq = computeSquidGame({
+        tatKs1hTotal: ks1h.length,
+        tatKs1hPass: ks1hPass,
+        tatKs5dTotal: ks5d.length,
+        tatKs5dPass: ks5dPass,
+        asTotal,
+        asPass,
+        crTotal,
+        crPass,
+        soTotal,
+        soPass
+      });
+
+      // TLCĐ (prefer dedicated TLCĐ sheet, fallback Repair diagnosis columns)
+      let tlcdPreReq = 0;
+      let tlcdPreDone = 0;
+      let tlcdPostReq = 0;
+      let tlcdPostDone = 0;
+      if (hasTlcdSheet) {
+        tlList.forEach((r) => {
+          if (r.preReq) {
+            tlcdPreReq += 1;
+            if (r.preDone) tlcdPreDone += 1;
+          }
+          if (r.postReq) {
+            tlcdPostReq += 1;
+            if (r.postDone) tlcdPostDone += 1;
+          }
+        });
+      } else if (repInfo) {
+        tlcdPreReq = repInfo.tlcdPreReq;
+        tlcdPreDone = repInfo.tlcdPreDone;
+        tlcdPostReq = repInfo.tlcdPostReq;
+        tlcdPostDone = repInfo.tlcdPostDone;
+      }
+      const tlcdPreRate = tlcdPreReq > 0 ? tlcdPreDone / tlcdPreReq : null;
+      const tlcdPostRate = tlcdPostReq > 0 ? tlcdPostDone / tlcdPostReq : null;
+      const tlcdPostNeed = tlcdPostReq > 0 && tlcdPostRate < 0.9 ? Math.ceil((0.9 * tlcdPostReq - tlcdPostDone) / 0.1) : 0;
+
+      rows.push({
+        isSrc,
+        rank: 0,
+        scCode: sc,
+        scName,
+        hrSc,
+        hrTech,
+        hrEstimated: !hrFromFile,
+        prodOld: hrSc > 0 ? volNoFilm / hrSc : volNoFilm,
+        prodNew: hrSc > 0 ? realVol / hrSc : realVol,
+        prodPerTech: hrTech > 0 ? realVol / hrTech : realVol,
+        volTotal,
+        volNoFilm,
+        soClosed,
+        findSeriesRepair: repInfo?.findSeries || 0,
+        findFoldRepair: repInfo?.findFold || 0,
+        findFold2,
+        straightVol,
+        repairRegular,
+        extraRegular,
+        realVol,
+        cancelCount,
+        cancelRate,
+        filmCr,
+        filmSo,
+        filmMdclSo,
+        filmRate,
+        soVolTotal,
+        svTotal,
+        svAfterSale,
+        svCr,
+        svSo,
+        svSimple,
+        asTotal,
+        asPass,
+        asRate: sq.asRate,
+        crTotal,
+        crPass,
+        crRate: sq.crRate,
+        soTotal,
+        soPass,
+        soRate: sq.soRate,
+        ssTotal: 0,
+        ssPass: 0,
+        ssRate: 1,
+        gcsmTotalDen: sq.gcsmTotalDen,
+        tatGcsmRate: sq.tatGcsmRate,
+        tatKs1hTotal: ks1h.length,
+        tatKs1hPass: ks1hPass,
+        tatKs1hNeed: sq.needKs1hFor96,
+        tatKs1hRate: sq.tatKs1hRate,
+        tatKs5dTotal: ks5d.length,
+        tatKs5dPass: ks5dPass,
+        tatKs5dNeed: sq.needKs5dFor99,
+        tatKs5dRate: sq.tatKs5dRate,
+        tatKsTotalRate: sq.tatKsTotalRate,
+        ksBonus: sq.ksBonus,
+        gcsmBonus: sq.gcsmBonus,
+        squidFinal: sq.squidFinal,
+        npsTotal,
+        npsPromoter,
+        npsDetractor,
+        npsRate,
+        techDmgCount,
+        techDmgRate,
+        tlcdPreReq,
+        tlcdPreDone,
+        tlcdPreRate,
+        tlcdPostReq,
+        tlcdPostDone,
+        tlcdPostRate,
+        tlcdPostNeed
+      });
+    });
+
+    rows.sort((a, b) => b.prodNew - a.prodNew);
+    rows.forEach((r, i) => {
+      r.rank = i + 1;
+    });
+
+    const sum = (k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+    const natHrSc = sum('hrSc');
+    const natHrTech = sum('hrTech');
+    const natVolTotal = sum('volTotal');
+    const natVolNoFilm = sum('volNoFilm');
+    const natRealVol = sum('realVol');
+    const natSvTotal = sum('svTotal');
+    const natSvAfterSale = sum('svAfterSale');
+    const natCancel = sum('cancelCount');
+    const natFilm = sum('filmCr') + sum('filmSo') + sum('filmMdclSo');
+    const natTechDmg = sum('techDmgCount');
+    const natNpsTot = sum('npsTotal');
+    const natNpsPro = sum('npsPromoter');
+    const natNpsDet = sum('npsDetractor');
+    const natPreReq = sum('tlcdPreReq');
+    const natPreDone = sum('tlcdPreDone');
+    const natPostReq = sum('tlcdPostReq');
+    const natPostDone = sum('tlcdPostDone');
+    const natSq = computeSquidGame({
+      tatKs1hTotal: sum('tatKs1hTotal'),
+      tatKs1hPass: sum('tatKs1hPass'),
+      tatKs5dTotal: sum('tatKs5dTotal'),
+      tatKs5dPass: sum('tatKs5dPass'),
+      asTotal: sum('asTotal'),
+      asPass: sum('asPass'),
+      crTotal: sum('crTotal'),
+      crPass: sum('crPass'),
+      soTotal: sum('soTotal'),
+      soPass: sum('soPass')
+    });
+
+    const national = {
+      scCode: 'VN',
+      scName: 'Toàn quốc (VN)',
+      hrSc: natHrSc,
+      prodOld: natHrSc > 0 ? natVolNoFilm / natHrSc : natVolNoFilm,
+      prodNew: natHrSc > 0 ? natRealVol / natHrSc : natRealVol,
+      hrTech: natHrTech,
+      prodPerTech: natHrTech > 0 ? natRealVol / natHrTech : natRealVol,
+      volTotal: natVolTotal,
+      volNoFilm: natVolNoFilm,
+      realVol: natRealVol,
+      repairRegular: sum('repairRegular'),
+      extraRegular: sum('extraRegular'),
+      findFold2: sum('findFold2'),
+      cancelCount: natCancel,
+      cancelRate: natSvAfterSale > 0 ? natCancel / natSvAfterSale : 0,
+      filmRate: natSvTotal > 0 ? natFilm / natSvTotal : 0,
+      tatGcsmRate: natSq.tatGcsmRate,
+      tatKsRate: natSq.tatKsTotalRate,
+      squidFinal: natSq.squidFinal,
+      npsTotal: natNpsTot,
+      npsPromoter: natNpsPro,
+      npsDetractor: natNpsDet,
+      npsRate: natNpsTot > 0 ? (natNpsPro - natNpsDet) / natNpsTot : 1,
+      techDmgCount: natTechDmg,
+      techDmgRate: natSvAfterSale > 0 ? natTechDmg / natSvAfterSale : 0,
+      tlcdPreReq: natPreReq,
+      tlcdPreDone: natPreDone,
+      tlcdPreRate: natPreReq > 0 ? natPreDone / natPreReq : null,
+      tlcdPostReq: natPostReq,
+      tlcdPostDone: natPostDone,
+      tlcdPostRate: natPostReq > 0 ? natPostDone / natPostReq : null
+    };
+
+    return { national, rows, headerUsed: true, synthesized: true };
+  }
+
+  function synthesizeKpiKtFromRaw(parsed, kpiScData) {
+    const scRowMap = new Map((kpiScData?.rows || []).map((r) => [r.scCode, r]));
+    const klDlBySo = new Map((parsed.klDlRows || []).map((k) => [k.serviceOrderNo, k]));
+    const asSetServiceOrders = new Set((parsed.tatRows || []).map((r) => r.serviceOrderNo).filter(Boolean));
+    const hasSplitSv = Boolean((parsed.svFindN && parsed.svFindN.length) || (parsed.svThuong && parsed.svThuong.length));
+    const hasSv = Boolean(parsed.serviceVolume && parsed.serviceVolume.length);
+
+    // Discover technicians per SC (prefer SV Thường / SV Find N / Service Volume + fallback TAT)
+    const techMap = new Map();
+    const ensureTech = (scCode, staffCode, staffName) => {
+      const sc = toText(scCode).toUpperCase();
+      if (!/^VN\d{6}$/i.test(sc)) return null;
+      const code = toText(staffCode).toUpperCase();
+      const name = toText(staffName);
+      if (!code && !name) return null;
+      // Exclude explicit "(SALE)" auxiliary film counters when computing KTV table unless they repaired phones
+      const key = `${sc}|${code || stripVietnamese(name)}`;
+      if (!techMap.has(key)) {
+        techMap.set(key, {
+          scCode: sc,
+          scName: scRowMap.get(sc)?.scName || `OPPO SC ${sc}`,
+          staffCode: code,
+          staffName: name,
+          isRollupBlank: false,
+          findFold2: 0,
+          straightVol: 0,
+          repairRegular: 0,
+          extraRegular: 0,
+          soFindN: 0,
+          soRegular: 0,
+          realVol: 0,
+          ks1hTotal: 0,
+          ks1hPass: 0,
+          ks5dTotal: 0,
+          ks5dPass: 0,
+          asTotal: 0,
+          asPass: 0,
+          crTotal: 0,
+          crPass: 0,
+          soTotal: 0,
+          soPass: 0,
+          _hasRepair: false
+        });
+      }
+      const entry = techMap.get(key);
+      if (name && !entry.staffName) entry.staffName = name;
+      if (code && !entry.staffCode) entry.staffCode = code;
+      return entry;
+    };
+
+    const considerSvPool = hasSplitSv ? [...(parsed.svThuong || []), ...(parsed.svFindN || [])] : parsed.serviceVolume || [];
+    considerSvPool.forEach((sv) => {
+      if (!sv.staffCode && !sv.staffName) return;
+      const hasRep = sv.repair + sv.exchange + sv.returnQty + sv.inspection > 0;
+      if (/\(\s*sale\s*\)/i.test(sv.staffName || '') && !hasRep) return;
+      const t = ensureTech(sv.scCode, sv.staffCode, sv.staffName);
+      if (!t) return;
+      if (hasRep) t._hasRepair = true;
+      if (sv.isFindN) {
+        t.findFold2 += sv.realVol;
+      } else if (sv.isThuong) {
+        t.straightVol += sv.realVol;
+        t.repairRegular += sv.repairRegularCol || sv.repair + sv.exchange + sv.returnQty + sv.inspection;
+        t.extraRegular += sv.extraRegularCol || Math.max(0, sv.realVol - (sv.repair + sv.exchange + sv.returnQty + sv.inspection));
+      } else {
+        const reg = sv.repair + sv.exchange + sv.returnQty + sv.inspection;
+        const ext = (sv.afterSales + sv.installation + sv.filmRaw + sv.soTotal + sv.simpleTotal) * 0.5;
+        t.repairRegular += reg;
+        t.extraRegular += ext;
+        t.straightVol += sv.realVol || reg + ext;
+      }
+    });
+
+    (parsed.tatRows || []).forEach((r) => {
+      if (!/^completed$/i.test(r.status)) return;
+      const code = r.engineerCode || '';
+      const name = r.engineerName || r.creator || '';
+      if (!code && !name) return;
+      if (/\(\s*sale\s*\)/i.test(name)) return;
+      const t = ensureTech(r.scCode, code, name);
+      if (!t) return;
+      t._hasRepair = true;
+      if (!hasSplitSv && !hasSv) {
+        if (r.isFoldFindN) t.findFold2 += 2;
+        else t.repairRegular += 1;
+      }
+    });
+
+    const techsBySc = new Map();
+    techMap.forEach((t) => {
+      if (!techsBySc.has(t.scCode)) techsBySc.set(t.scCode, []);
+      techsBySc.get(t.scCode).push(t);
+    });
+
+    const matchInSc = (scCode, rowName, rowCode) => {
+      const candidates = techsBySc.get(scCode);
+      if (!candidates || !candidates.length) return null;
+      return candidates.find((t) => matchStaffToTech(rowName, rowCode, t)) || null;
+    };
+
+    // SO Find N * 2 & SO thường * 0.5 per tech (from unique SO orders)
+    (parsed.soRows || []).forEach((r) => {
+      if (!r.isUnique || !r.scCode) return;
+      const t = matchInSc(r.scCode, r.staffName, r.staffCode);
+      if (!t) return;
+      if (hasSplitSv) {
+        if (/oppo\s*find\s*n/i.test(r.model || '')) {
+          t.soFindN += 2;
+        } else {
+          t.soRegular += 0.5;
+        }
+      } else if (!hasSv && !/^closed$/i.test(r.status)) {
+        t.soRegular += 0.5;
+      }
+    });
+
+    if (!hasSplitSv && !hasSv) {
+      (parsed.crRows || []).forEach((r) => {
+        if (!r.isUnique || !/^completed$/i.test(r.status) || !r.scCode) return;
+        const t = matchInSc(r.scCode, r.staffName, r.staffCode);
+        if (t) t.extraRegular += 0.5;
+      });
+    }
+
+    // Per-tech AS TAT (using TAT-KT AJ hours matching KPI-KT!)
+    (parsed.tatRows || []).forEach((r) => {
+      if (!isQualifiedAsRow(r) || !r.scCode) return;
+      const t = matchInSc(r.scCode, r.engineerName || r.creator, r.engineerCode);
+      if (!t) return;
+      t.asTotal += 1;
+      const hrs = Number.isFinite(r.tatKtHours) ? r.tatKtHours : r.tatScHours;
+      if (!Number.isFinite(hrs) || hrs <= (r.isFoldFindN ? 2.0 : 1.05)) t.asPass += 1;
+    });
+
+    // Per-tech CR TAT
+    (parsed.crRows || []).forEach((r) => {
+      if (!isQualifiedCrRow(r, klDlBySo, asSetServiceOrders) || !r.scCode) return;
+      const t = matchInSc(r.scCode, r.staffName, r.staffCode);
+      if (!t) return;
+      t.crTotal += 1;
+      if (r.hours === null || r.hours < 1.0) t.crPass += 1;
+    });
+
+    // Per-tech SO TAT
+    (parsed.soRows || []).forEach((r) => {
+      if (!isQualifiedSoRow(r, klDlBySo, asSetServiceOrders) || !r.scCode) return;
+      const t = matchInSc(r.scCode, r.staffName, r.staffCode);
+      if (!t) return;
+      t.soTotal += 1;
+      if (r.hours === null || r.hours < 1.0) t.soPass += 1;
+    });
+
+    // Per-tech TAT-KS
+    (parsed.tatKsRows || []).forEach((r) => {
+      if (!r.scCode) return;
+      const t = matchInSc(r.scCode, '', r.engineerCode);
+      if (!t) return;
+      if (r.is1hSurvey) {
+        t.ks1hTotal += 1;
+        if (r.is1hPass) t.ks1hPass += 1;
+      }
+      if (r.is5dSurvey) {
+        t.ks5dTotal += 1;
+        if (r.is5dPass) t.ks5dPass += 1;
+      }
+    });
+
+    const resultTechs = Array.from(techMap.values()).map((t) => {
+      t.realVol = hasSplitSv ? t.findFold2 + t.straightVol + t.soFindN + t.soRegular : t.findFold2 + t.repairRegular + t.extraRegular + t.soFindN + t.soRegular;
+      const sq = computeSquidGame({
+        tatKs1hTotal: t.ks1hTotal,
+        tatKs1hPass: t.ks1hPass,
+        tatKs5dTotal: t.ks5dTotal,
+        tatKs5dPass: t.ks5dPass,
+        asTotal: t.asTotal,
+        asPass: t.asPass,
+        crTotal: t.crTotal,
+        crPass: t.crPass,
+        soTotal: t.soTotal,
+        soPass: t.soPass
+      });
+      // Match KPI-KT rule: if tech has 0 TAT-KS surveys, inherit SC TAT-KS rate
+      let tatKsRate = sq.tatKsTotalRate;
+      let ksBonus = sq.ksBonus;
+      if (t.ks1hTotal + t.ks5dTotal === 0) {
+        const scRow = scRowMap.get(t.scCode);
+        if (scRow && Number.isFinite(scRow.tatKsTotalRate)) {
+          tatKsRate = scRow.tatKsTotalRate;
+          ksBonus = tatKsRate >= 0.96 ? 0.02 : 0;
+        }
+      }
+      let gcsmBonus = 0;
+      if (tatKsRate >= 0.96) {
+        if (sq.tatGcsmRate >= 0.9) gcsmBonus = 0.03;
+        else if (sq.tatGcsmRate >= 0.85) gcsmBonus = 0.02;
+      }
+      const squidFinal = (Math.min(tatKsRate + ksBonus, 1) + Math.min(sq.tatGcsmRate + gcsmBonus, 1)) / 2;
+      delete t._hasRepair;
+      return {
+        ...t,
+        ks1hNeed: sq.needKs1hFor96,
+        ks1hRate: t.ks1hTotal ? t.ks1hPass / t.ks1hTotal : null,
+        ks5dNeed: sq.needKs5dFor99,
+        ks5dRate: t.ks5dTotal ? t.ks5dPass / t.ks5dTotal : null,
+        asRate: sq.asRate,
+        crRate: sq.crRate,
+        totalGcsmKl: t.asTotal + t.crTotal + t.soTotal,
+        soRate: sq.soRate,
+        ssTotal: 0,
+        ssPass: 0,
+        ssRate: 1,
+        tatGcsmRate: sq.tatGcsmRate,
+        tatKsRate,
+        ksBonus,
+        gcsmBonus,
+        squidFinal
+      };
+    });
+
+    return resultTechs.sort((a, b) => b.realVol - a.realVol);
+  }
+
   function detectMonthFromRecords(parsed) {
     const counts = new Map();
     const addDate = (d) => {
@@ -1036,6 +1836,8 @@
       kpiSc: null,
       kpiKt: null,
       tcnlkt: null,
+      hrData: null,
+      repairSummary: null,
       serviceVolume: null,
       svFindN: null,
       svThuong: null,
@@ -1044,6 +1846,7 @@
       soRows: null,
       tatKsRows: null,
       tlcdRows: null,
+      tlcdFallbackRows: null,
       klDlRows: null
     };
 
@@ -1063,6 +1866,11 @@
         cellNF: false,
         bookVBA: false
       });
+
+      const hasPreKpiSc = wb.SheetNames.some((n) => normHeader(n) === 'kpi-sc');
+      const hasPreKpiKt = wb.SheetNames.some((n) => normHeader(n) === 'kpi-kt');
+      // Only filter down early if workbook ALREADY carries both pre-computed KPI-SC & KPI-KT sheets
+      const parseScFilter = hasPreKpiSc && hasPreKpiKt ? targetSc : '';
 
       const fileKinds = [];
       for (const sheetName of wb.SheetNames) {
@@ -1087,47 +1895,62 @@
           const parsed = parseTcnlktSheet(aoa);
           result.tcnlkt = parsed;
           (parsed.scList || []).forEach((s) => rememberSc(s.scCode, s.scName));
+        } else if (kind === 'HR') {
+          result.hrData = parseHrSheet(aoa);
+          if (result.hrData?.scNames) {
+            result.hrData.scNames.forEach((name, code) => rememberSc(code, name));
+          }
         } else if (kind === 'SERVICE_VOLUME') {
           const rows = parseServiceVolumeSheet(aoa, false, false);
-          result.serviceVolume = targetSc ? rows.filter((x) => x.scCode === targetSc) : rows;
+          result.serviceVolume = parseScFilter ? rows.filter((x) => x.scCode === parseScFilter) : rows;
           rows.forEach((x) => rememberSc(x.scCode, ''));
         } else if (kind === 'SV_FIND_N') {
           const rows = parseServiceVolumeSheet(aoa, false, true);
-          result.svFindN = targetSc ? rows.filter((x) => x.scCode === targetSc) : rows;
+          result.svFindN = parseScFilter ? rows.filter((x) => x.scCode === parseScFilter) : rows;
+          rows.forEach((x) => rememberSc(x.scCode, ''));
         } else if (kind === 'SV_THUONG') {
           const rows = parseServiceVolumeSheet(aoa, true, false);
-          result.svThuong = targetSc ? rows.filter((x) => x.scCode === targetSc) : rows;
-        } else if (kind === 'TAT' || (kind === 'REPAIR' && !result.tatRows)) {
-          const parsed = parseTatRows(aoa, targetSc, kind === 'REPAIR');
-          const isExactTatSheet = normHeader(sheetName) === 'tat';
-          if (!result.tatRows || (kind === 'TAT' && (isExactTatSheet || !result._hasExactTatSheet))) {
-            result.tatRows = parsed.records;
-            if (isExactTatSheet) result._hasExactTatSheet = true;
+          result.svThuong = parseScFilter ? rows.filter((x) => x.scCode === parseScFilter) : rows;
+          rows.forEach((x) => rememberSc(x.scCode, ''));
+        } else if (kind === 'TAT' || kind === 'REPAIR') {
+          if (kind === 'REPAIR') {
+            const repParsed = parseRepairRows(aoa, parseScFilter);
+            result.repairSummary = repParsed;
+            result.tlcdFallbackRows = repParsed.tlcdFallbackRows;
+            repParsed.scList.forEach((c) => rememberSc(c, repParsed.scNames?.[c] || ''));
           }
-          parsed.records.forEach((r) => rememberSc(r.scCode, r.scName));
-          parsed.scList.forEach((c) => rememberSc(c, ''));
+          if (kind === 'TAT' || !result.tatRows) {
+            const parsed = parseTatRows(aoa, parseScFilter, kind === 'REPAIR');
+            const isExactTatSheet = normHeader(sheetName) === 'tat';
+            if (!result.tatRows || (kind === 'TAT' && (isExactTatSheet || !result._hasExactTatSheet))) {
+              result.tatRows = parsed.records;
+              if (isExactTatSheet) result._hasExactTatSheet = true;
+            }
+            parsed.records.forEach((r) => rememberSc(r.scCode, r.scName));
+            parsed.scList.forEach((c) => rememberSc(c, ''));
+          }
         } else if (kind === 'CR') {
-          const parsed = parseCrRows(aoa, targetSc);
+          const parsed = parseCrRows(aoa, parseScFilter);
           result.crRows = parsed.records;
           parsed.records.forEach((r) => rememberSc(r.scCode, r.scName));
           parsed.scList.forEach((c) => rememberSc(c, ''));
         } else if (kind === 'SO') {
-          const parsed = parseSoRows(aoa, targetSc);
+          const parsed = parseSoRows(aoa, parseScFilter);
           result.soRows = parsed.records;
           parsed.records.forEach((r) => rememberSc(r.scCode, r.scName));
           parsed.scList.forEach((c) => rememberSc(c, ''));
         } else if (kind === 'TAT_KS') {
-          const parsed = parseTatKsRows(aoa, targetSc);
+          const parsed = parseTatKsRows(aoa, parseScFilter);
           result.tatKsRows = parsed.records;
           parsed.records.forEach((r) => rememberSc(r.scCode, r.scName));
           parsed.scList.forEach((c) => rememberSc(c, ''));
         } else if (kind === 'TLCD') {
-          const parsed = parseTlcdRows(aoa, targetSc);
+          const parsed = parseTlcdRows(aoa, parseScFilter);
           result.tlcdRows = parsed.records;
           parsed.records.forEach((r) => rememberSc(r.scCode, r.scName));
           parsed.scList.forEach((c) => rememberSc(c, ''));
         } else if (kind === 'KL_DL') {
-          result.klDlRows = parseKlDlRows(aoa, targetSc);
+          result.klDlRows = parseKlDlRows(aoa, parseScFilter);
         }
       }
 
@@ -1140,6 +1963,22 @@
         kinds: Array.from(new Set(fileKinds)),
         uploadedAt: new Date().toISOString()
       });
+    }
+
+    // Fallback TLCĐ from Repair when TLCĐ sheet was omitted
+    if (!result.tlcdRows && result.tlcdFallbackRows?.length) {
+      result.tlcdRows = result.tlcdFallbackRows;
+      result.tlcdFromRepair = true;
+    }
+
+    // Synthesize complete KPI-SC and KPI-KT across all SCs whenever output sheets were not supplied
+    if (!result.kpiSc) {
+      const synthSc = synthesizeKpiScFromRaw(result, scMap);
+      if (synthSc) result.kpiSc = synthSc;
+    }
+    if (!result.kpiKt) {
+      const synthKt = synthesizeKpiKtFromRaw(result, result.kpiSc);
+      if (synthKt && synthKt.length) result.kpiKt = synthKt;
     }
 
     result.detectedMonth = detectMonthFromRecords(result);
@@ -1165,10 +2004,14 @@
 
     if (incoming.kpiSc) {
       bucket.kpiSc = incoming.kpiSc; // ~46 summary rows total (tiny)
-      bucket.sources.kpiSc = { updatedAt: new Date().toISOString(), count: (incoming.kpiSc.rows || []).length };
+      bucket.sources.kpiSc = {
+        updatedAt: new Date().toISOString(),
+        count: (incoming.kpiSc.rows || []).length,
+        synthesized: Boolean(incoming.kpiSc.synthesized)
+      };
     }
     if (incoming.kpiKt) {
-      // Keep selected SC's techs + top 15 national/non-SRC summary for rank context
+      // Keep selected SC's techs + national rank context
       const scTechs = incoming.kpiKt.filter((t) => t.scCode === sc);
       const rankedPure = incoming.kpiKt
         .filter((t) => !t.isRollupBlank && t.staffCode)
@@ -1188,10 +2031,23 @@
         allTechs: incoming.kpiKt,
         scTechs,
         techRanks,
+        synthesized: Boolean(!incoming.detectedTypes?.has('KPI_KT')),
         avgAllRealVol: rankedPure.length ? rankedPure.reduce((s, t) => s + t.realVol, 0) / rankedPure.length : 0,
         avgNonSrcRealVol: nonSrcPure.length ? nonSrcPure.reduce((s, t) => s + t.realVol, 0) / nonSrcPure.length : 0
       };
-      bucket.sources.kpiKt = { updatedAt: new Date().toISOString(), count: scTechs.length };
+      bucket.sources.kpiKt = {
+        updatedAt: new Date().toISOString(),
+        count: scTechs.length,
+        totalAll: incoming.kpiKt.length,
+        synthesized: Boolean(!incoming.detectedTypes?.has('KPI_KT'))
+      };
+    }
+    if (incoming.repairSummary?.bySc) {
+      bucket.repairSummary = incoming.repairSummary.bySc;
+      bucket.sources.repair = {
+        updatedAt: new Date().toISOString(),
+        count: incoming.repairSummary.bySc[sc]?.total || 0
+      };
     }
     if (incoming.tcnlkt) {
       const scRow = (incoming.tcnlkt.scList || []).find((s) => s.scCode === sc) || null;
@@ -1258,7 +2114,11 @@
     if (incoming.tlcdRows) {
       const filtered = incoming.tlcdRows.filter(matchSc);
       bucket.tlcdRows = filtered.slice(0, 2000);
-      bucket.sources.tlcd = { updatedAt: new Date().toISOString(), count: filtered.length };
+      bucket.sources.tlcd = {
+        updatedAt: new Date().toISOString(),
+        count: filtered.length,
+        fromRepair: Boolean(incoming.tlcdFromRepair)
+      };
     }
     if (incoming.klDlRows) {
       const filtered = incoming.klDlRows.filter(matchSc);
@@ -1292,14 +2152,7 @@
     const asSetServiceOrders = new Set(tatRows.map((r) => r.serviceOrderNo).filter(Boolean));
     const klDlBySo = new Map((bucket.klDlRows || []).map((k) => [k.serviceOrderNo, k]));
 
-    const asQualified = tatRows.filter((r) => {
-      const isUser = !r.requester || /^user$/i.test(r.requester);
-      const isOnsite = !r.means || /^on\s*site$/i.test(r.means);
-      const isRepair = !r.woType || /^repair$/i.test(r.woType);
-      const isCompleted = /^completed$/i.test(r.status);
-      const isMobile = !r.prodCat || /^mobile\s*phone$/i.test(r.prodCat);
-      return isUser && isOnsite && isRepair && isCompleted && isMobile && r.suspendedOk && r.assignBackPresent && !r.hasExclusion;
-    });
+    const asQualified = tatRows.filter(isQualifiedAsRow);
 
     const asPassList = [];
     const asFailList = [];
@@ -1334,20 +2187,7 @@
 
     // 2. Audit raw CR
     const crRows = (bucket.crRows || []).filter((r) => !r.scCode || r.scCode === sc);
-    const crQualified = crRows.filter((r) => {
-      const kl = klDlBySo.get(r.serviceOrderNo);
-      const requester = r.hasRequesterCol ? r.requester : kl?.requester || 'User';
-      const means = r.hasRequesterCol ? r.means : kl?.means || 'On site';
-      const noAs = r.noAsFlag !== null ? r.noAsFlag : !r.serviceOrderNo || !asSetServiceOrders.has(r.serviceOrderNo);
-      return (
-        r.isUnique &&
-        noAs &&
-        /^completed$/i.test(r.status) &&
-        /^mobile\s*phone$/i.test(r.prodCat || 'Mobile phone') &&
-        /^user$/i.test(requester) &&
-        /^on\s*site$/i.test(means)
-      );
-    });
+    const crQualified = crRows.filter((r) => isQualifiedCrRow(r, klDlBySo, asSetServiceOrders));
     const crFailList = [];
     let crPassCount = 0;
     crQualified.forEach((r) => {
@@ -1372,13 +2212,7 @@
 
     // 3. Audit raw SO
     const soRows = (bucket.soRows || []).filter((r) => !r.scCode || r.scCode === sc);
-    const soQualified = soRows.filter((r) => {
-      const kl = klDlBySo.get(r.serviceOrderNo);
-      const requester = r.hasRequesterCol ? r.requester : kl?.requester || 'User';
-      const means = r.hasRequesterCol ? r.means : kl?.means || 'On site';
-      const noAs = r.noAsFlag !== null ? r.noAsFlag : !r.serviceOrderNo || !asSetServiceOrders.has(r.serviceOrderNo);
-      return r.isUnique && noAs && /^user$/i.test(requester) && /^on\s*site$/i.test(means) && !/^closed$/i.test(r.status);
-    });
+    const soQualified = soRows.filter((r) => isQualifiedSoRow(r, klDlBySo, asSetServiceOrders));
     const soFailList = [];
     let soPassCount = 0;
     soQualified.forEach((r) => {
@@ -1576,6 +2410,7 @@
     let cancelDen = 0;
     let prodSourceNote = '';
 
+    const repInfo = bucket.repairSummary?.[sc] || null;
     if (scSummaryFromFile) {
       volTotal = scSummaryFromFile.volTotal;
       volNoFilm = scSummaryFromFile.volNoFilm;
@@ -1585,9 +2420,9 @@
       extraRegular = scSummaryFromFile.extraRegular;
       filmCount = scSummaryFromFile.filmCr + scSummaryFromFile.filmSo + scSummaryFromFile.filmMdclSo;
       cancelCount = scSummaryFromFile.cancelCount;
-      cancelDen = scSummaryFromFile.svAfterSale;
-      prodSourceNote = 'Chuẩn báo cáo KPI-SC';
-    } else if (svRows.length) {
+      cancelDen = scSummaryFromFile.svAfterSale || repInfo?.total || asQualified.length;
+      prodSourceNote = scSummaryFromFile.hrEstimated ? 'Tự tính từ 8 sheet dữ liệu (Hr ước tính)' : bucket.kpiSc?.synthesized ? 'Tự tính chuẩn từ dữ liệu gốc' : 'Chuẩn báo cáo KPI-SC';
+    } else if (svRows.length || svThuongRows.length || svFindNRows.length) {
       volTotal = svRows.reduce((s, r) => s + r.total, 0);
       if (svThuongRows.length || svFindNRows.length) {
         findFold2 = svFindNRows.reduce((s, r) => s + r.realVol, 0);
@@ -1604,8 +2439,11 @@
       }
       filmCount =
         crRows.filter((r) => /protective film/i.test(r.materialLevel3) && r.isUnique).length +
-        soRows.filter((r) => /protective film|mdcl|cường lực/i.test(`${r.level3} ${r.productName}`)).length;
+        soRows.filter((r) => /protective film/i.test(r.productName)).length +
+        soRows.filter((r) => /mdcl|cường lực|cuong luc/i.test(r.productName)).length;
       volNoFilm = Math.max(0, volTotal - filmCount);
+      cancelCount = repInfo ? repInfo.cancelCount : tatRows.filter((r) => !r.suspendedOk && r.suspended).length;
+      cancelDen = svRows.reduce((s, r) => s + r.asTotal, 0) || repInfo?.total || tatRows.length;
     } else {
       // Compute live estimate from raw TAT/Repair + CR + SO
       const validRepairs = tatRows.filter((r) => /^completed$/i.test(r.status));
@@ -1619,11 +2457,12 @@
       realVol = findFold2 + repairRegular + extraRegular;
       filmCount =
         crRows.filter((r) => /protective film/i.test(r.materialLevel3) && r.isUnique).length +
-        soRows.filter((r) => /protective film|mdcl|cường lực/i.test(`${r.level3} ${r.productName}`)).length;
+        soRows.filter((r) => /protective film/i.test(r.productName)).length +
+        soRows.filter((r) => /mdcl|cường lực|cuong luc/i.test(r.productName)).length;
       volTotal = validRepairs.length + crRows.filter((r) => r.isUnique).length + soRows.filter((r) => r.isUnique).length;
       volNoFilm = Math.max(0, volTotal - filmCount);
-      cancelCount = suspendedRepairs.length;
-      cancelDen = validRepairs.length;
+      cancelCount = repInfo ? repInfo.cancelCount : suspendedRepairs.length;
+      cancelDen = repInfo?.total || validRepairs.length;
       prodSourceNote = 'Ước tính từ phiếu thô Repair/TAT + CR + SO';
     }
 
@@ -1636,7 +2475,7 @@
     const prodPerTech = hrTechUsed > 0 ? realVol / hrTechUsed : realVol;
     const filmRate = scSummaryFromFile ? scSummaryFromFile.filmRate : volTotal > 0 ? filmCount / volTotal : 0;
     const cancelRate = scSummaryFromFile ? scSummaryFromFile.cancelRate : cancelDen > 0 ? cancelCount / cancelDen : 0;
-    const techDmgCount = scSummaryFromFile ? scSummaryFromFile.techDmgCount : tatRows.filter((r) => r.isTechDamaged).length;
+    const techDmgCount = scSummaryFromFile ? scSummaryFromFile.techDmgCount : repInfo ? repInfo.techDmgCount : tatRows.filter((r) => r.isTechDamaged).length;
     const techDmgRate = scSummaryFromFile ? scSummaryFromFile.techDmgRate : cancelDen > 0 ? techDmgCount / cancelDen : 0;
 
     // Build technician table (prefer KPI-KT + TCNLKT when loaded, else aggregate from raw TAT + CR + SO + Service Volume)
@@ -1692,13 +2531,37 @@
         return map.get(key);
       };
 
-      if (svRows.length) {
-        svRows.forEach((sv) => {
+      if (svThuongRows.length || svFindNRows.length || svRows.length) {
+        const hasSplit = Boolean(svThuongRows.length || svFindNRows.length);
+        const pool = hasSplit ? [...svThuongRows, ...svFindNRows] : svRows;
+        pool.forEach((sv) => {
+          if (!sv.staffCode && !sv.staffName) return;
           const item = getOrCreate(sv.staffName, sv.staffCode);
-          item.repairRegular += sv.repair + sv.exchange + sv.returnQty + sv.inspection;
-          item.extraRegular += (sv.afterSales + sv.installation + sv.filmRaw + sv.soTotal + sv.simpleTotal) * 0.5;
-          item.realVol += sv.realVol || sv.repair + sv.exchange + sv.returnQty + sv.inspection + (sv.afterSales + sv.installation + sv.filmRaw + sv.soTotal + sv.simpleTotal) * 0.5;
+          if (sv.isFindN) {
+            item.findFold2 += sv.realVol;
+            item.realVol += sv.realVol;
+          } else if (sv.isThuong) {
+            item.repairRegular += sv.repairRegularCol || sv.repair + sv.exchange + sv.returnQty + sv.inspection;
+            item.extraRegular += sv.extraRegularCol || Math.max(0, sv.realVol - (sv.repair + sv.exchange + sv.returnQty + sv.inspection));
+            item.realVol += sv.realVol;
+          } else {
+            item.repairRegular += sv.repair + sv.exchange + sv.returnQty + sv.inspection;
+            item.extraRegular += (sv.afterSales + sv.installation + sv.filmRaw + sv.soTotal + sv.simpleTotal) * 0.5;
+            item.realVol += sv.realVol || sv.repair + sv.exchange + sv.returnQty + sv.inspection + (sv.afterSales + sv.installation + sv.filmRaw + sv.soTotal + sv.simpleTotal) * 0.5;
+          }
         });
+        if (hasSplit) {
+          soRows.filter((r) => r.isUnique).forEach((r) => {
+            const item = getOrCreate(r.staffName, r.staffCode);
+            if (/oppo\s*find\s*n/i.test(r.model || '')) {
+              item.soFindN = (item.soFindN || 0) + 2;
+              item.realVol += 2;
+            } else {
+              item.soRegular = (item.soRegular || 0) + 0.5;
+              item.realVol += 0.5;
+            }
+          });
+        }
       } else {
         tatRows
           .filter((r) => /^completed$/i.test(r.status))
@@ -1731,7 +2594,7 @@
       asQualified.forEach((r) => {
         const item = getOrCreate(r.engineerName || r.creator, r.engineerCode);
         item.asTotal += 1;
-        const hrs = r.tatScHours;
+        const hrs = Number.isFinite(r.tatKtHours) ? r.tatKtHours : r.tatScHours;
         if (!Number.isFinite(hrs) || hrs <= (r.isFoldFindN ? 2.0 : 1.05)) item.asPass += 1;
       });
       crQualified.forEach((r) => {
@@ -1797,7 +2660,19 @@
     let leaderboard = [];
 
     if (bucket.kpiSc?.rows?.length) {
-      const allScs = bucket.kpiSc.rows;
+      const allScs = bucket.kpiSc.rows.map((r) => {
+        if (r.scCode === sc && hrScUsed !== r.hrSc) {
+          return {
+            ...r,
+            hrSc: hrScUsed,
+            hrTech: hrTechUsed,
+            prodNew: hrScUsed > 0 ? r.realVol / hrScUsed : r.realVol,
+            prodOld: hrScUsed > 0 ? r.volNoFilm / hrScUsed : r.volNoFilm,
+            prodPerTech: hrTechUsed > 0 ? r.realVol / hrTechUsed : r.realVol
+          };
+        }
+        return r;
+      });
       const nonSrc = allScs.filter((r) => !r.isSrc);
       totalAll = allScs.length;
       totalNonSrc = nonSrc.length;
@@ -1812,7 +2687,7 @@
       const idxFilm = sortedFilm.findIndex((x) => x.scCode === sc);
       const idxCancel = sortedCancel.findIndex((x) => x.scCode === sc);
 
-      rankAll = scSummaryFromFile?.rank || (idxAll >= 0 ? idxAll + 1 : null);
+      rankAll = (!bucket.kpiSc.synthesized && hrScUsed === scSummaryFromFile?.hrSc ? scSummaryFromFile?.rank : null) || (idxAll >= 0 ? idxAll + 1 : null);
       rankNonSrc = idxNonSrc >= 0 ? idxNonSrc + 1 : null;
       filmRankNonSrc = idxFilm >= 0 ? idxFilm + 1 : null;
       cancelRankNonSrc = idxCancel >= 0 ? idxCancel + 1 : null;
@@ -1834,8 +2709,12 @@
     return {
       scCode: sc,
       scName: scSummaryFromFile?.scName || tatRows[0]?.scName || crRows[0]?.scName || soRows[0]?.scName || `OPPO SC ${sc}`,
-      hasData: Boolean(scSummaryFromFile || hasTat || hasCr || hasSo || hasKs || tlcdRows.length || svRows.length),
-      modeLabel: scSummaryFromFile ? 'Báo cáo tổng hợp + Chi tiết phiếu' : 'Tính tự động từ file xuất GCSM',
+      hasData: Boolean(scSummaryFromFile || hasTat || hasCr || hasSo || hasKs || tlcdRows.length || svRows.length || svThuongRows.length || svFindNRows.length),
+      modeLabel: bucket.kpiSc?.synthesized
+        ? 'Tự tính KPI-SC & KPI-KT từ dữ liệu gốc'
+        : scSummaryFromFile
+        ? 'Báo cáo tổng hợp + Chi tiết phiếu'
+        : 'Tính tự động từ file xuất GCSM',
       sources: bucket.sources || {},
       lastFiles: bucket.lastFiles || [],
       updatedAt: bucket.updatedAt || '',
@@ -1893,6 +2772,16 @@
         nationalStats: bucket.tcnlkt?.nationalStats || null
       },
       technicians,
+      allTechnicians: (bucket.kpiKt?.allTechs || technicians).map((t) => {
+        const rankInfo = techRankMap[t.staffCode] || null;
+        return {
+          ...t,
+          rankAll: rankInfo?.rankAll || t.rankAll || null,
+          totalAll: rankInfo?.totalAll || t.totalAll || null,
+          rankNonSrc: rankInfo?.rankNonSrc || t.rankNonSrc || null,
+          totalNonSrc: rankInfo?.totalNonSrc || t.totalNonSrc || null
+        };
+      }),
       missingTagCandidates,
       tatFails: [...asFailList, ...crFailList, ...soFailList],
       asFailList,
@@ -1910,7 +2799,129 @@
     const p = report.productivity;
     const sq = report.squidActual;
     const wi = report.squidWhatIf;
+    const pctStr = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? '' : `${(Number(v) * 100).toFixed(2)}%`);
 
+    // 1. Export full KPI-SC sheet (all SCs + national or current SC)
+    const kpiScRowsSrc = report.leaderboard?.length
+      ? report.leaderboard
+      : [
+          {
+            rankCalc: 1,
+            scCode: report.scCode,
+            scName: report.scName,
+            hrSc: p.hrScUsed,
+            prodOld: p.prodOld,
+            prodNew: p.prodNew,
+            hrTech: p.hrTechUsed,
+            prodPerTech: p.prodPerTech,
+            volTotal: p.volTotal,
+            volNoFilm: p.volNoFilm,
+            findFold2: p.findFold2,
+            straightVol: p.repairRegular + p.extraRegular,
+            repairRegular: p.repairRegular,
+            extraRegular: p.extraRegular,
+            realVol: p.realVol,
+            cancelCount: p.cancelCount,
+            cancelRate: p.cancelRate,
+            filmRate: p.filmRate,
+            asPass: sq.asPass,
+            asTotal: sq.asTotal,
+            asRate: sq.asRate,
+            crPass: sq.crPass,
+            crTotal: sq.crTotal,
+            crRate: sq.crRate,
+            soPass: sq.soPass,
+            soTotal: sq.soTotal,
+            soRate: sq.soRate,
+            tatGcsmRate: sq.tatGcsmRate,
+            tatKs1hPass: sq.tatKs1hPass,
+            tatKs1hTotal: sq.tatKs1hTotal,
+            tatKs1hRate: sq.tatKs1hRate,
+            tatKs5dPass: sq.tatKs5dPass,
+            tatKs5dTotal: sq.tatKs5dTotal,
+            tatKs5dRate: sq.tatKs5dRate,
+            tatKsTotalRate: sq.tatKsTotalRate,
+            squidFinal: sq.squidFinal,
+            npsPromoter: report.nps.promoter,
+            npsDetractor: report.nps.detractor,
+            npsTotal: report.nps.total,
+            npsRate: report.nps.rate,
+            techDmgCount: p.techDmgCount,
+            tlcdPreDone: report.tlcd.preDone,
+            tlcdPreReq: report.tlcd.preReq,
+            tlcdPreRate: report.tlcd.preRate,
+            tlcdPostDone: report.tlcd.postDone,
+            tlcdPostReq: report.tlcd.postReq,
+            tlcdPostRate: report.tlcd.postRate,
+            tcnlkt: report.tcnlkt
+          }
+        ];
+
+    const kpiScSheet = kpiScRowsSrc.map((r, i) => ({
+      STT: i + 1,
+      SC_Code: r.scCode,
+      SC: r.scName,
+      Xep_hang: r.rank || r.rankCalc || i + 1,
+      Hr_SC: r.hrSc,
+      Nang_suat_cu: Number((r.prodOld || 0).toFixed(2)),
+      Nang_suat_moi: Number((r.prodNew || 0).toFixed(2)),
+      Hr_Tech: r.hrTech,
+      Nang_suat_Tech: Number((r.prodPerTech || 0).toFixed(2)),
+      Vol_Tong: r.volTotal || 0,
+      Vol_khong_MD: r.volNoFilm || 0,
+      Find_Gap_x2: r.findFold2 || 0,
+      SC_Thuong_x1: r.repairRegular || 0,
+      DV_Cong_Them_x05: Number((r.extraRegular || 0).toFixed(2)),
+      Vol_Quy_doi_NM: Number((r.realVol || 0).toFixed(2)),
+      Cancel: r.cancelCount || 0,
+      Ty_le_Cancel: pctStr(r.cancelRate),
+      Ty_le_MD: pctStr(r.filmRate),
+      AS_1H: `${r.asPass || 0}/${r.asTotal || 0} (${pctStr(r.asRate)})`,
+      CR_1H: `${r.crPass || 0}/${r.crTotal || 0} (${pctStr(r.crRate)})`,
+      SO_1H: `${r.soPass || 0}/${r.soTotal || 0} (${pctStr(r.soRate)})`,
+      TAT_GCSM: pctStr(r.tatGcsmRate),
+      KS_1H: `${r.tatKs1hPass || 0}/${r.tatKs1hTotal || 0} (${pctStr(r.tatKs1hRate)})`,
+      KS_5D_8D: `${r.tatKs5dPass || 0}/${r.tatKs5dTotal || 0} (${pctStr(r.tatKs5dRate)})`,
+      TAT_KS_Tong: pctStr(r.tatKsTotalRate),
+      Squid_Game_Final: pctStr(r.squidFinal),
+      NPS: `${r.npsPromoter || 0}/${r.npsTotal || 0} (${pctStr(r.npsRate)})`,
+      Hu_hong_KT: r.techDmgCount || 0,
+      TLCD_Truoc: r.tlcdPreReq ? `${r.tlcdPreDone}/${r.tlcdPreReq} (${pctStr(r.tlcdPreRate)})` : '—',
+      TLCD_Sau: r.tlcdPostReq ? `${r.tlcdPostDone}/${r.tlcdPostReq} (${pctStr(r.tlcdPostRate)})` : '—',
+      TCNLKT: r.tcnlkt ? `${r.tcnlkt.score} (${r.tcnlkt.level})` : ''
+    }));
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(kpiScSheet), 'KPI-SC');
+
+    // 2. Export full KPI-KT sheet (all technicians from selected SC or entire file)
+    const techListExport = report.allTechnicians?.length ? report.allTechnicians : report.technicians;
+    if (techListExport.length) {
+      const kpiKtSheet = techListExport.map((t) => ({
+        SC_Code: t.scCode,
+        SC_Name: t.scName || '',
+        Code_KT_GCSM: t.staffCode || '',
+        Ten_KT: t.staffName || '(Chưa gán KTV)',
+        Find_Gap_x2: t.findFold2 || 0,
+        May_thang_SV_Thuong: Number((t.straightVol || (t.repairRegular || 0) + (t.extraRegular || 0)).toFixed(2)),
+        Sua_chua_Thuong_x1: t.repairRegular || 0,
+        DV_Cong_Them_x05: Number((t.extraRegular || 0).toFixed(2)),
+        Phieu_SO_FindN_x2: t.soFindN || 0,
+        Phieu_SO_Thuong_x05: Number((t.soRegular || 0).toFixed(2)),
+        Quy_doi_Nha_May: Number((t.realVol || 0).toFixed(2)),
+        Hang_NM: t.rankNonSrc ? `#${t.rankNonSrc}/${t.totalNonSrc}` : t.rankAll ? `#${t.rankAll}/${t.totalAll}` : '',
+        KS_1H: `${t.ks1hPass || 0}/${t.ks1hTotal || 0}`,
+        KS_5D_8D: `${t.ks5dPass || 0}/${t.ks5dTotal || 0}`,
+        AS_1H: `${t.asPass || 0}/${t.asTotal || 0} (${pctStr(t.asRate)})`,
+        CR_1H: `${t.crPass || 0}/${t.crTotal || 0} (${pctStr(t.crRate)})`,
+        SO_1H: `${t.soPass || 0}/${t.soTotal || 0} (${pctStr(t.soRate)})`,
+        TAT_KS: pctStr(t.tatKsRate),
+        TAT_GCSM: pctStr(t.tatGcsmRate),
+        Squid_Game_Final: pctStr(t.squidFinal),
+        TCNLKT: t.tcnlktScore != null ? `${t.tcnlktScore} (${t.tcnlktLevel})` : ''
+      }));
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(kpiKtSheet), 'KPI-KT');
+    }
+
+    // 3. Export Summary for currently viewed SC
     const summaryRows = [
       { Chi_tieu: 'Mã SC / Tên SC', Gia_tri: `${report.scCode} — ${report.scName}`, Ghi_chu: report.modeLabel },
       { Chi_tieu: 'Kỳ dữ liệu', Gia_tri: monthKey || 'Hiện tại', Ghi_chu: report.lastFiles.join(', ') },
@@ -1927,26 +2938,6 @@
       { Chi_tieu: 'TCNLKT (Dự kiến / Chấm điểm)', Gia_tri: `${report.tcnlkt.score} (${report.tcnlkt.level})`, Ghi_chu: `SST ${report.tcnlkt.sst}% | Exam ${report.tcnlkt.exam} | GKM ${report.tcnlkt.gkmPct}% | ${report.tcnlkt.note || ''}` }
     ];
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(summaryRows), 'Tong hop SC');
-
-    if (report.technicians.length) {
-      const techRows = report.technicians.map((t) => ({
-        SC_Code: t.scCode,
-        Ma_NV: t.staffCode,
-        Ho_Ten: t.staffName || '(Chưa gán KTV)',
-        Quy_doi_NM: Number((t.realVol || 0).toFixed(2)),
-        Find_Gap_x2: t.findFold2 || 0,
-        Sua_chua_Thuong: t.repairRegular || 0,
-        DV_Cong_Them_x05: t.extraRegular || 0,
-        AS_1H_Dat: `${t.asPass || 0}/${t.asTotal || 0}`,
-        CR_1H_Dat: `${t.crPass || 0}/${t.crTotal || 0}`,
-        SO_1H_Dat: `${t.soPass || 0}/${t.soTotal || 0}`,
-        KS_1H: `${t.ks1hPass || 0}/${t.ks1hTotal || 0}`,
-        KS_5D8D: `${t.ks5dPass || 0}/${t.ks5dTotal || 0}`,
-        Squid_Final_Pct: `${((t.squidFinal || 0) * 100).toFixed(2)}%`,
-        TCNLKT: t.tcnlktScore !== null ? `${t.tcnlktScore} (${t.tcnlktLevel})` : ''
-      }));
-      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(techRows), 'Chi tiet KTV');
-    }
 
     const failRows = report.tatFails.map((f) => ({
       Loai: f.kind,
@@ -2199,6 +3190,8 @@
     evaluateTcnlkt,
     computeSquidGame,
     ingestFiles,
+    synthesizeKpiScFromRaw,
+    synthesizeKpiKtFromRaw,
     buildCompactBucket,
     buildFromAppGcsmRecords,
     buildDemoBucket,
