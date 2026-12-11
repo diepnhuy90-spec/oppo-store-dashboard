@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OPPO Experience &amp; Service Store Bạc Liêu — Hope UI Dashboard</title>
-  <link rel="icon" type="image/png" href="assets/brand-logo.png?v=20261209-16" />
+  <link rel="icon" type="image/png" href="assets/brand-logo.png?v=20261211-1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261209-16" />
+  <link rel="stylesheet" href="assets/style.css?v=20261211-1" />
   <script>
     tailwind.config = {
       theme: {
@@ -79,6 +79,12 @@
           <a href="#transactions" data-sidebar-tab="transactions" class="hope-nav-link">
             <span class="hope-nav-icon"><i data-lucide="file-check" class="w-4 h-4"></i></span>
             <span class="hope-nav-text" data-i18n="tab_transactions">Đối soát đơn hàng</span>
+          </a>
+        </li>
+        <li>
+          <a href="#tech-kpi" data-sidebar-tab="tech-kpi" class="hope-nav-link">
+            <span class="hope-nav-icon text-emerald-600"><i data-lucide="wrench" class="w-4 h-4"></i></span>
+            <span class="hope-nav-text" data-i18n="tab_tech_kpi">KPI Kỹ thuật &amp; TAT</span>
           </a>
         </li>
         <li>
@@ -352,6 +358,10 @@
               <button type="button" data-tab="transactions" class="tab-btn">
                 <i data-lucide="table" class="w-3.5 h-3.5"></i>
                 <span data-i18n="tab_transactions">Đối soát đơn hàng</span>
+              </button>
+              <button type="button" data-tab="tech-kpi" class="tab-btn">
+                <i data-lucide="wrench" class="w-3.5 h-3.5"></i>
+                <span data-i18n="tab_tech_kpi">KPI Kỹ thuật &amp; TAT</span>
               </button>
               <button type="button" data-tab="promotions" class="tab-btn">
                 <i data-lucide="tags" class="w-3.5 h-3.5"></i>
@@ -1249,6 +1259,180 @@
           </section>
 
           <!-- ===============================================================
+               TAB 4B: TECH KPI & TAT CALCULATOR
+               =============================================================== -->
+          <section id="tab-tech-kpi" class="tab-content hidden space-y-6">
+            <!-- Control & Upload Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Trung Tâm Tự Tính KPI Kỹ Thuật, Năng Suất &amp; TAT</h2>
+                    <span id="tkModeBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Chưa nạp dữ liệu</span>
+                  </div>
+                  <p id="tkLastFilesText" class="text-xs text-slate-500">Hỗ trợ nạp file tổng hợp KPI...Send.xlsx hoặc từng file xuất thô từ GCSM (TAT, Repair, CR, SO, TAT-KS, TLCĐ, Service Volume).</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <button type="button" id="tkLoadDemoBtn" class="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-2 font-semibold transition">
+                    <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Xem mẫu T11
+                  </button>
+                  <button type="button" id="tkSyncFromSalesGcsmBtn" class="inline-flex items-center gap-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 px-3 py-2 font-semibold transition" title="Lấy danh sách phiếu SO từ file GCSM SO đang mở">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Lấy từ GCSM SO
+                  </button>
+                  <button type="button" id="tkExportExcelBtn" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 font-bold shadow-sm transition">
+                    <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Xuất Excel
+                  </button>
+                  <button type="button" id="tkClearMonthBtn" class="inline-flex items-center gap-1 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-600 hover:text-rose-600 px-3 py-2 font-semibold transition">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa tháng
+                  </button>
+                </div>
+              </div>
+
+              <!-- Month + SC Filters & Drag-Drop File Box -->
+              <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+                <div class="xl:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <label class="block font-semibold text-slate-700">Tháng báo cáo
+                    <input id="tkMonthInput" type="month" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold" />
+                  </label>
+                  <label class="block font-semibold text-slate-700">Các tháng đã lưu
+                    <select id="tkSavedMonthsSelect" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white">
+                      <option value="">— Tháng đã lưu —</option>
+                    </select>
+                  </label>
+                  <label class="block font-semibold text-slate-700 sm:col-span-2">Mã cửa hàng (SC Code) tính KPI
+                    <select id="tkScSelect" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white"></select>
+                  </label>
+                </div>
+
+                <label id="tkDropzone" for="tkFilesInput" class="xl:col-span-7 cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/70 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 transition">
+                  <input id="tkFilesInput" type="file" accept=".xlsx,.xls" multiple class="hidden" />
+                  <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                    </div>
+                    <div class="text-xs">
+                      <div class="font-extrabold text-slate-900">Bấm chọn hoặc kéo thả 1 hay nhiều file Excel (.xlsx) vào đây</div>
+                      <div class="text-slate-500 mt-0.5 leading-relaxed">
+                        Tự nhận diện: <b>KPI...Send.xlsx</b> hoặc file lẻ <b>TAT / Repair</b>, <b>CR</b>, <b>SO</b>, <b>TAT-KS</b>, <b>TLCĐ</b>, <b>Service Volume</b>.
+                      </div>
+                    </div>
+                  </div>
+                  <span class="shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-sm">Chọn file Excel</span>
+                </label>
+              </div>
+
+              <!-- Loading Progress Strip -->
+              <div id="tkLoadingStrip" class="hidden rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-800 flex items-center gap-2">
+                <span class="w-3.5 h-3.5 rounded-full border-2 border-blue-600 border-t-transparent animate-spin shrink-0"></span>
+                <span id="tkLoadingText">Đang giải mã và tính toán số liệu...</span>
+              </div>
+
+              <!-- Source Checklist Badges -->
+              <div id="tkSourceChecklist" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+            </div>
+
+            <!-- 5 Summary KPI Cards -->
+            <div id="tkHeroCards" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4"></div>
+
+            <!-- Middle Grid: Benchmark Chart & TCNLKT / What-If Simulator -->
+            <div id="tkMiddleSection" class="hidden grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">Biểu Đồ Tỷ Lệ Đạt Các Chỉ Số Kỹ Thuật &amp; Chất Lượng</h3>
+                    <p class="text-[11px] text-slate-500">Xanh lá: ≥ 96% (đạt mức thưởng) • Xanh dương: ≥ 90% • Vàng: Cần chú ý cải thiện</p>
+                  </div>
+                </div>
+                <div class="relative h-[280px]">
+                  <canvas id="tkRatesChart"></canvas>
+                </div>
+              </div>
+
+              <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-sm font-extrabold text-slate-900">Máy Tính TCNLKT &amp; Mô Phỏng Cải Thiện</h3>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">40% SST + 40% Exam + 20% GKM</span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2.5 text-xs">
+                  <label class="block font-semibold text-slate-700">SST / 6S (%)
+                    <input id="tkInputSst" type="number" min="0" max="100" step="0.1" value="100" class="mt-1 w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-bold" />
+                  </label>
+                  <label class="block font-semibold text-slate-700">Exam (≥92)
+                    <input id="tkInputExam" type="number" min="0" max="100" step="0.1" value="92" class="mt-1 w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-bold" />
+                  </label>
+                  <label class="block font-semibold text-slate-700">GKM (≥95%)
+                    <input id="tkInputGkm" type="number" min="0" max="100" step="0.1" value="100" class="mt-1 w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-bold" />
+                  </label>
+                </div>
+
+                <div class="flex gap-2 text-xs">
+                  <input id="tkInputTcnNote" type="text" placeholder="Ghi chú nguyên nhân trừ (VD: Không đọc GKM 2320886)..." class="flex-1 border border-slate-300 rounded-xl px-3 py-1.5" />
+                  <button type="button" id="tkSaveTcnlktBtn" class="shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 font-bold shadow-sm transition">Lưu TCNLKT</button>
+                </div>
+
+                <div id="tkTcnlktResultBox" class="rounded-xl border border-slate-200 bg-slate-50/70 p-3"></div>
+                <div id="tkWhatIfBox"></div>
+              </div>
+            </div>
+
+            <!-- Technician KPI Table -->
+            <div id="tkTechSection" class="hidden bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">Bảng Tổng Hợp Hiệu Suất Kỹ Thuật Viên &amp; Nhân Sự Tại SC</h3>
+                  <p class="text-[11px] text-slate-500">Quy đổi theo công thức nhà máy: Find Gập ×2 • Sửa chữa thường ×1 • DV cộng thêm / SO ×0.5</p>
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="min-w-full text-xs">
+                  <thead class="bg-slate-50 text-slate-600">
+                    <tr>
+                      <th class="py-2.5 px-3 text-left">Nhân sự (Mã GCSM)</th>
+                      <th class="py-2.5 px-3 text-right">Quy đổi NM</th>
+                      <th class="py-2.5 px-3 text-right">Find Gập *2</th>
+                      <th class="py-2.5 px-3 text-right">SC Thường</th>
+                      <th class="py-2.5 px-3 text-right">DV/SO *0.5</th>
+                      <th class="py-2.5 px-3 text-right">AS 1H</th>
+                      <th class="py-2.5 px-3 text-right">CR 1H</th>
+                      <th class="py-2.5 px-3 text-right">KS 1H / 5D-8D</th>
+                      <th class="py-2.5 px-3 text-right">Squid Final</th>
+                      <th class="py-2.5 px-3 text-center">TCNLKT</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tkTechTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Audit & Ranking Tabs -->
+            <div id="tkAuditSection" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900">Soi Lỗi Chi Tiết Từng Phiếu &amp; Bảng Xếp Hạng SC</h3>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" data-audit-tab="missing_tag" class="tk-audit-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm">
+                    Nghi quên tag CLK/KKC (<span class="tk-audit-count">0</span>)
+                  </button>
+                  <button type="button" data-audit-tab="tat_fails" class="tk-audit-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                    Phiếu rớt TAT (<span class="tk-audit-count">0</span>)
+                  </button>
+                  <button type="button" data-audit-tab="ks_outliers" class="tk-audit-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                    KS &amp; NPS ≤ 8 (<span class="tk-audit-count">0</span>)
+                  </button>
+                  <button type="button" data-audit-tab="tlcd_fails" class="tk-audit-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                    Lỗi TLCĐ (<span class="tk-audit-count">0</span>)
+                  </button>
+                  <button type="button" data-audit-tab="leaderboard" class="tk-audit-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                    Xếp hạng SC (<span class="tk-audit-count">0</span>)
+                  </button>
+                </div>
+              </div>
+              <div id="tkAuditBody"></div>
+            </div>
+          </section>
+
+          <!-- ===============================================================
                TAB 6: USER GUIDE (HOPE UI)
                =============================================================== -->
           <section id="tab-guide" class="tab-content hidden space-y-6">
@@ -1256,12 +1440,13 @@
               <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
                 <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
                   <span class="p-2 rounded-xl bg-blue-50 text-blue-600"><i data-lucide="layout-dashboard" class="w-5 h-5"></i></span>
-                  <h3 class="text-base font-bold text-slate-900">1. Tổng Quan 6 Khu Vực Chức Năng</h3>
+                  <h3 class="text-base font-bold text-slate-900">1. Tổng Quan 7 Khu Vực Chức Năng</h3>
                 </div>
                 <ul class="space-y-2.5 text-xs text-slate-600 leading-relaxed">
                   <li><b class="text-slate-800">Tổng quan điều hành:</b> Xem 4 thẻ KPI chủ chốt (bao gồm Tồn kho), 4 biểu đồ xu hướng động, tiến độ hoàn thành từng nhóm hàng, chi tiết các <b>Model tồn kho</b>, <b>So sánh cùng thời điểm tháng trước (T-1)</b>, cảnh báo &amp; bảng nhân sự.</li>
                   <li><b class="text-slate-800">Phân tích bán hàng:</b> Theo dõi biểu đồ xu hướng theo ngày, cơ cấu điểm, Top 10 model bán chạy và kế hoạch hành động chi tiết cho từng nhân viên.</li>
                   <li><b class="text-slate-800">Đối soát đơn hàng:</b> Tra cứu chi tiết từng giao dịch từ cả Center SO và GCSM SO theo nguồn, nhóm hàng hoặc tìm nhanh từ thanh tìm kiếm trên cùng.</li>
+                  <li><b class="text-slate-800">KPI Kỹ thuật &amp; TAT:</b> Tự động tính Năng suất SC/KTV, <b>Squid Game Final TAT (+2%/+3%)</b>, <b>NPS</b>, <b>TLCĐ</b>, chấm điểm <b>TCNLKT</b> (Xanh/Vàng/Đỏ) và tự bắt lỗi phiếu quên tag <code>CLK/KKC</code> từ file tổng hợp <code>KPI...Send.xlsx</code> hoặc các file xuất thô GCSM.</li>
                   <li><b class="text-slate-800">Tiện ích khuyến mãi:</b> Tra cứu giá bán lẻ, ưu đãi mua kèm, quà tặng Điện thoại &amp; IoT T12 (hỗ trợ nạp CSV mới).</li>
                   <li><b class="text-slate-800">Quản lý dữ liệu:</b> Chỉnh Target tháng chung/riêng, nạp file T-1, xuất báo cáo Zalo/Excel, quản lý Rule.csv, tồn kho, phân quyền thành viên &amp; Trợ lý AI Gemini.</li>
                 </ul>
@@ -1533,19 +1718,21 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261209-16"></script>
-  <script src="data/default-data.js?v=20261209-16"></script>
-  <script src="data/promotions-t12.js?v=20261209-16"></script>
-  <script src="data/promotions-phone-t12.js?v=20261209-16"></script>
-  <script src="assets/store.js?v=20261209-16"></script>
-  <script src="assets/rule-engine.js?v=20261209-16"></script>
-  <script src="assets/admin-lock.js?v=20261209-16"></script>
-  <script src="assets/supabase-auth.js?v=20261209-16"></script>
-  <script src="assets/supabase-sync.js?v=20261209-16"></script>
-  <script src="assets/app.js?v=20261209-16"></script>
-  <script src="assets/gemini-copilot.js?v=20261209-16"></script>
-  <script src="assets/phone-promotions.js?v=20261209-16"></script>
-  <script src="assets/promotions.js?v=20261209-16"></script>
-  <script src="assets/hope-ui-theme.js?v=20261209-16"></script>
+  <script src="assets/config.js?v=20261211-1"></script>
+  <script src="data/default-data.js?v=20261211-1"></script>
+  <script src="data/promotions-t12.js?v=20261211-1"></script>
+  <script src="data/promotions-phone-t12.js?v=20261211-1"></script>
+  <script src="assets/store.js?v=20261211-1"></script>
+  <script src="assets/rule-engine.js?v=20261211-1"></script>
+  <script src="assets/tech-kpi-engine.js?v=20261211-1"></script>
+  <script src="assets/admin-lock.js?v=20261211-1"></script>
+  <script src="assets/supabase-auth.js?v=20261211-1"></script>
+  <script src="assets/supabase-sync.js?v=20261211-1"></script>
+  <script src="assets/tech-kpi-ui.js?v=20261211-1"></script>
+  <script src="assets/app.js?v=20261211-1"></script>
+  <script src="assets/gemini-copilot.js?v=20261211-1"></script>
+  <script src="assets/phone-promotions.js?v=20261211-1"></script>
+  <script src="assets/promotions.js?v=20261211-1"></script>
+  <script src="assets/hope-ui-theme.js?v=20261211-1"></script>
 </body>
 </html>
