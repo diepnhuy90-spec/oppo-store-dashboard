@@ -278,16 +278,50 @@
     };
   }
 
-  // Find header row index in AOA (first 5 rows) matching expected column names
-  function findHeaderRow(aoa, requiredAny = []) {
-    const maxCheck = Math.min(aoa.length, 6);
+  // Find header row index in AOA (first 15 rows) matching expected column names
+  function findHeaderRow(aoa, requiredAny = [], fallbackAny = []) {
+    const maxCheck = Math.min(aoa.length, 15);
     for (let r = 0; r < maxCheck; r++) {
       const row = (aoa[r] || []).map(normHeader);
       if (requiredAny.some((kw) => row.some((h) => h.includes(kw)))) {
         return { rowIdx: r, headers: row, rawHeaders: aoa[r] || [] };
       }
     }
+    if (fallbackAny.length) {
+      for (let r = 0; r < maxCheck; r++) {
+        const row = (aoa[r] || []).map(normHeader);
+        if (fallbackAny.some((kw) => row.some((h) => h.includes(kw)))) {
+          return { rowIdx: r, headers: row, rawHeaders: aoa[r] || [] };
+        }
+      }
+    }
     return { rowIdx: 0, headers: (aoa[0] || []).map(normHeader), rawHeaders: aoa[0] || [] };
+  }
+
+  function readWorkbookFlexible(file, buf) {
+    const u8 = new Uint8Array(buf);
+    const name = toText(file?.name).toLowerCase();
+    const isZip = u8.length >= 2 && u8[0] === 0x50 && u8[1] === 0x4b;
+    const isOle2 = u8.length >= 4 && u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0;
+    const readOpts = { cellStyles: false, cellHTML: false, cellNF: false, bookVBA: false };
+
+    if (!isZip && !isOle2) {
+      const decoded = new TextDecoder('utf-8').decode(u8);
+      const trimmed = decoded.replace(/^\uFEFF/, '').trimStart();
+      const looksText =
+        /\.(csv|tsv|txt|xml|html?)$/i.test(name) ||
+        /^</.test(trimmed) ||
+        /[,;\t]/.test(trimmed.slice(0, 500));
+      if (looksText) {
+        try {
+          const wbTxt = window.XLSX.read(decoded, { ...readOpts, type: 'string' });
+          if (wbTxt && wbTxt.SheetNames?.length) return wbTxt;
+        } catch (_err) {
+          // Fall back to binary array read below
+        }
+      }
+    }
+    return window.XLSX.read(u8, { ...readOpts, type: 'array' });
   }
 
   function makeColGetter(headers) {
@@ -311,9 +345,10 @@
     };
   }
 
-  function detectSheetKind(sheetName, aoa) {
+  function detectSheetKind(sheetName, aoa, fileName = '') {
     const s = normHeader(sheetName);
-    const headerSlice = aoa.slice(0, 5);
+    const fn = normHeader(fileName);
+    const headerSlice = aoa.slice(0, 15);
     const topText = headerSlice
       .flat()
       .map(normHeader)
@@ -331,7 +366,39 @@
     // Check SV Find N & SV Thường BEFORE generic Service Volume
     if (s === 'sv find n' || (s.includes('find n') && topText.includes('real volume'))) return 'SV_FIND_N';
     if (s === 'sv thường' || s === 'sv thuong' || topText.includes('sửa chữa dòng thường')) return 'SV_THUONG';
-    if (s === 'service volume' || (exactHeaders.has('engineer code') && exactHeaders.has('film pasting order amount (deduplicate)') && !exactHeaders.has('real volume'))) return 'SERVICE_VOLUME';
+    const isOtherOrderSheet =
+      exactHeaders.has('after-sales work order no.') ||
+      exactHeaders.has('order no. of customer relationship maintenance') ||
+      exactHeaders.has('sales order no.') ||
+      exactHeaders.has('simplified service order no.') ||
+      exactHeaders.has('work order id');
+    const hasSvSignatures =
+      !isOtherOrderSheet &&
+      ((exactHeaders.has('repair') || exactHeaders.has('维修量')) &&
+        (exactHeaders.has('exchange') ||
+          exactHeaders.has('换货量') ||
+          exactHeaders.has('service order volume') ||
+          exactHeaders.has('服务受理量') ||
+          topText.includes('after-sales order total') ||
+          topText.includes('售后工单量合计') ||
+          topText.includes('sales order total') ||
+          topText.includes('销售工单量合计'))) ||
+      (!isOtherOrderSheet &&
+        (topText.includes('film pasting order amount') ||
+          topText.includes('客情贴膜量') ||
+          (topText.includes('after-sales order total') && topText.includes('sales order total'))));
+    if (
+      s === 'service volume' ||
+      s.includes('service volume') ||
+      s.includes('service_volume') ||
+      s.includes('服务量') ||
+      (hasSvSignatures && !exactHeaders.has('real volume') && !topText.includes('sửa chữa dòng thường')) ||
+      (!isOtherOrderSheet &&
+        (fn.includes('service volume') || fn.includes('service_volume') || fn.includes('servicevolume')) &&
+        (topText.includes('repair') || topText.includes('维修量') || topText.includes('total') || topText.includes('service order')))
+    ) {
+      return 'SERVICE_VOLUME';
+    }
     if (s === 'tat-ks' || topText.includes('on-site maintenance duration evaluation')) return 'TAT_KS';
     if (s === 'tlcđ' || s === 'tlcd' || topText.includes('pre-repair diagnostics required') || topText.includes('post repair diagnostics required')) return 'TLCD';
     if (s === 'cr' || topText.includes('order no. of customer relationship maintenance')) return 'CR';
@@ -589,28 +656,46 @@
     return { scList: Array.from(scMap.values()), techs };
   }
 
-  function parseServiceVolumeSheet(aoa, isThuong = false, isFindN = false) {
-    const { rowIdx, headers } = findHeaderRow(aoa, ['sc code', 'engineer code']);
+  function parseServiceVolumeSheet(aoa, isThuong = false, isFindN = false, fallbackSc = '') {
+    const { rowIdx, headers } = findHeaderRow(
+      aoa,
+      ['sc code', 'service center code', 'node code', 'engineer code', 'service order volume', 'after-sales order total'],
+      ['网点编码', '服务受理量', '维修量', '售后工单量合计']
+    );
     const get = makeColGetter(headers);
+    const hasScCol = headers.some(
+      (h) => h === 'sc' || h.includes('sc code') || h.includes('service center code') || h.includes('node code') || h.includes('网点编码')
+    );
+    const cleanFallbackSc = /^VN\d{6}$/i.test(toText(fallbackSc)) ? toText(fallbackSc).toUpperCase() : '';
     const rows = [];
     for (let r = rowIdx + 1; r < aoa.length; r++) {
       const row = aoa[r] || [];
-      const scCode = toText(get(row, ['sc code'])).toUpperCase();
-      if (!/^VN\d{6}/i.test(scCode)) continue;
-      const repair = toNum(get(row, ['repair'], true));
-      const exchange = toNum(get(row, ['exchange'], true));
-      const returnQty = toNum(get(row, ['return'], true));
-      const inspection = toNum(get(row, ['inspection'], true));
-      const afterSales = toNum(get(row, ['after-sales'], true));
-      const installation = toNum(get(row, ['installation'], true));
-      const filmDedup = toNum(get(row, ['film pasting order amount (deduplicate)']));
-      const filmRaw = toNum(get(row, ['film pasting order amount (not deduplicate)']));
-      const crTotal = toNum(get(row, ['customer relationship maintenance order total']));
-      const accessories = toNum(get(row, ['accessories'], true));
-      const protectionPlan = toNum(get(row, ['protection plan'], true));
-      const soTotal = toNum(get(row, ['sales order total']));
-      const simpleTotal = toNum(get(row, ['simplified service order']));
-      const total = toNum(get(row, ['total'], true));
+      const rawSc = toText(get(row, ['sc code', 'service center code', 'node code', '网点编码']) || get(row, ['sc'], true));
+      const scMatch = rawSc.match(/VN\d{6}/i);
+      const scCode = scMatch ? scMatch[0].toUpperCase() : !hasScCol && cleanFallbackSc ? cleanFallbackSc : '';
+      if (!/^VN\d{6}$/i.test(scCode)) continue;
+
+      const staffCodeRaw = toText(get(row, ['engineer code', 'technician code', 'maintainer code', '工程师编码', '维修员编码']));
+      const staffName = toText(get(row, ['engineer name', 'technician name', 'maintainer name', '工程师姓名', '维修员']));
+      if (/^(total|tổng|tong|合计)$/i.test(staffName) || /^(total|tổng|tong|合计)$/i.test(rawSc)) continue;
+
+      const repair = toNum(get(row, ['repair', '维修量'], true));
+      const exchange = toNum(get(row, ['exchange', '换货量'], true));
+      const returnQty = toNum(get(row, ['return', '退货量'], true));
+      const inspection = toNum(get(row, ['inspection', '鉴定量'], true));
+      const afterSales = toNum(get(row, ['after-sales', 'after sales', '售后量'], true));
+      const installation = toNum(get(row, ['installation', '安装量'], true));
+      const filmDedup = toNum(get(row, ['film pasting order amount (deduplicate)', 'film pasting order amount(deduplicate)', '客情贴膜量']));
+      const filmRaw = toNum(get(row, ['film pasting order amount (not deduplicate)', 'film pasting order amount(not deduplicate)', '服务券贴膜量']));
+      const crTotal = toNum(get(row, ['customer relationship maintenance order total', '客情维护工单量合计']));
+      const accessories = toNum(get(row, ['accessories', '配件'], true));
+      const protectionPlan = toNum(get(row, ['protection plan', '保障服务量'], true));
+      const soTotal = toNum(get(row, ['sales order total', '销售工单量合计']));
+      const simpleTotal = toNum(get(row, ['simplified service order', '简易服务单量']));
+      const totalVal = get(row, ['total', '工单量合计'], true);
+      const asTotalVal = toNum(get(row, ['after-sales order total', 'after sales order total', '售后工单量合计']));
+      const sumFallbackTotal = (asTotalVal || repair + exchange + returnQty + inspection + afterSales + installation) + crTotal + soTotal + simpleTotal;
+      const total = toText(totalVal) !== '' ? toNum(totalVal) : sumFallbackTotal;
 
       const rawRealVol = get(row, ['real volume']);
       const baseRegRepair = repair + exchange + returnQty + inspection;
@@ -619,7 +704,7 @@
       if (toText(rawRealVol) === '') {
         if (isFindN) {
           realVol = (baseRegRepair + afterSales + installation + filmRaw + soTotal + simpleTotal) * 2;
-        } else if (isThuong) {
+        } else {
           realVol = baseRegRepair + baseRegExtra;
         }
       }
@@ -631,16 +716,16 @@
 
       rows.push({
         scCode,
-        staffCode: toText(get(row, ['engineer code'])).toUpperCase(),
-        staffName: toText(get(row, ['engineer name'])),
-        soAccept: toNum(get(row, ['service order volume'])),
+        staffCode: staffCodeRaw.toUpperCase(),
+        staffName,
+        soAccept: toNum(get(row, ['service order volume', '服务受理量'])),
         repair,
         exchange,
         returnQty,
         inspection,
         afterSales,
         installation,
-        asTotal: toNum(get(row, ['after-sales order total'])),
+        asTotal: asTotalVal,
         filmDedup,
         filmRaw,
         crTotal,
@@ -1859,13 +1944,7 @@
 
     for (const file of files) {
       const buf = await file.arrayBuffer();
-      const wb = window.XLSX.read(new Uint8Array(buf), {
-        type: 'array',
-        cellStyles: false,
-        cellHTML: false,
-        cellNF: false,
-        bookVBA: false
-      });
+      const wb = readWorkbookFlexible(file, buf);
 
       const hasPreKpiSc = wb.SheetNames.some((n) => normHeader(n) === 'kpi-sc');
       const hasPreKpiKt = wb.SheetNames.some((n) => normHeader(n) === 'kpi-kt');
@@ -1873,13 +1952,21 @@
       const parseScFilter = hasPreKpiSc && hasPreKpiKt ? targetSc : '';
 
       const fileKinds = [];
+      const sheetDiagnostics = [];
       for (const sheetName of wb.SheetNames) {
         const ws = wb.Sheets[sheetName];
         if (!ws || !ws['!ref']) continue;
         const aoa = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
         if (!aoa || aoa.length < 2) continue;
-        const kind = detectSheetKind(sheetName, aoa);
-        if (kind === 'UNKNOWN') continue;
+        const kind = detectSheetKind(sheetName, aoa, wb.SheetNames.length === 1 ? file.name : '');
+        if (kind === 'UNKNOWN') {
+          const sample = (aoa.slice(0, 4).find((r) => (r || []).filter(Boolean).length >= 3) || aoa[0] || [])
+            .map(toText)
+            .filter(Boolean)
+            .slice(0, 6);
+          sheetDiagnostics.push(`${sheetName}(${sample.join(', ')})`);
+          continue;
+        }
         result.detectedTypes.add(kind);
         fileKinds.push(kind);
 
@@ -1901,15 +1988,15 @@
             result.hrData.scNames.forEach((name, code) => rememberSc(code, name));
           }
         } else if (kind === 'SERVICE_VOLUME') {
-          const rows = parseServiceVolumeSheet(aoa, false, false);
+          const rows = parseServiceVolumeSheet(aoa, false, false, targetSc);
           result.serviceVolume = parseScFilter ? rows.filter((x) => x.scCode === parseScFilter) : rows;
           rows.forEach((x) => rememberSc(x.scCode, ''));
         } else if (kind === 'SV_FIND_N') {
-          const rows = parseServiceVolumeSheet(aoa, false, true);
+          const rows = parseServiceVolumeSheet(aoa, false, true, targetSc);
           result.svFindN = parseScFilter ? rows.filter((x) => x.scCode === parseScFilter) : rows;
           rows.forEach((x) => rememberSc(x.scCode, ''));
         } else if (kind === 'SV_THUONG') {
-          const rows = parseServiceVolumeSheet(aoa, true, false);
+          const rows = parseServiceVolumeSheet(aoa, true, false, targetSc);
           result.svThuong = parseScFilter ? rows.filter((x) => x.scCode === parseScFilter) : rows;
           rows.forEach((x) => rememberSc(x.scCode, ''));
         } else if (kind === 'TAT' || kind === 'REPAIR') {
@@ -1955,7 +2042,8 @@
       }
 
       if (!fileKinds.length) {
-        throw new Error(`File "${file.name}" không khớp cấu trúc TAT / CR / SO / TAT-KS / TLCĐ / Service Volume / KPI Send.`);
+        const hint = sheetDiagnostics.length ? ` [Thấy: ${sheetDiagnostics.slice(0, 2).join('; ')}]` : '';
+        throw new Error(`File "${file.name}" không khớp cấu trúc TAT / CR / SO / TAT-KS / TLCĐ / Service Volume / KPI Send.${hint}`);
       }
       result.filesMeta.push({
         name: file.name,

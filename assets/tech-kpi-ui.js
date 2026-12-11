@@ -880,9 +880,9 @@
   window.renderTechKpiTab = renderTechKpiTab;
 
   async function processUploadedFiles(fileList) {
-    const files = Array.from(fileList || []).filter((f) => /\.(xlsx|xls)$/i.test(f.name || ''));
+    const files = Array.from(fileList || []).filter((f) => /\.(xlsx|xlsm|xlsb|xls|csv|ods)$/i.test(f.name || ''));
     if (!files.length) {
-      window.showToast?.('Hãy chọn file Excel định dạng .xlsx hoặc .xls.', 'error');
+      window.showToast?.('Hãy chọn file bảng tính hợp lệ (.xlsx, .xlsm, .xlsb, .xls, .csv).', 'error');
       return;
     }
     if (!canModifyTechKpi()) {

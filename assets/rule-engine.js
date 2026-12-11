@@ -643,8 +643,9 @@
       }
     }
     if (!sheetName) {
+      const sheetPreview = (wb.SheetNames || []).slice(0, 3).join(', ');
       throw new Error(
-        `Không nhận diện được hàng tiêu đề cho ${src === 'CENTER' ? 'Center SO' : 'GCSM SO'}. Kiểm tra lại tên cột mã đơn, ngày, nhân viên, sản phẩm.`
+        `Không nhận diện được hàng tiêu đề cho ${src === 'CENTER' ? 'Center SO' : 'GCSM SO'} (Sheet: ${sheetPreview}). Nếu đây là file KPI Kỹ thuật (Service Volume, TAT, CR, TAT-KS...), hãy nạp ở tab "KPI Kỹ thuật & TAT".`
       );
     }
 
