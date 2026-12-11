@@ -712,6 +712,7 @@
         const order = extractOrderNo(row, headers, 'GCSM');
         if (!order) continue;
         const date = parseDateValue(getField(row, headers, ['Sales time', 'Created on', 'Ngày tạo', 'Ngày bán']));
+        const createdOn = parseDateValue(getField(row, headers, ['Created on', 'Ngày tạo']));
         const creator = toText(getField(row, headers, ['Created by', 'Người tạo', 'Seller']))
           .split('（')[0]
           .split('(')[0]
@@ -749,6 +750,7 @@
           shop: toText(getField(row, headers, ['Name of service center', 'Service center'])),
           status: statusValue,
           creator,
+          created_on: createdOn,
           time: date,
           date: date.slice(0, 10),
           payment: toText(getField(row, headers, ['Payment method'])) || 'Khác',

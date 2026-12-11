@@ -180,6 +180,14 @@
       snapshot.promoHighlights.forEach((line) => lines.push(`- ${line}`));
     }
 
+    if (snapshot.techKpi) {
+      const tk = snapshot.techKpi;
+      lines.push(`\nKPI Kỹ thuật & TAT (${tk.scCode} ${tk.scName}, kỳ ${tk.month}):`);
+      lines.push(`- Volume tổng=${tk.volTotal}, Quy đổi NM=${tk.realVol}, Năng suất mới/SC=${tk.prodNew?.toFixed?.(2) ?? tk.prodNew} (Hr=${tk.hrScUsed})`);
+      lines.push(`- Squid Game Final=${tk.squidFinal}, TAT-GCSM=${tk.tatGcsm}, TAT-KS=${tk.tatKs}, NPS=${tk.nps}`);
+      lines.push(`- TCNLKT=${tk.tcnlkt}, TLCĐ Trước/Sau=${tk.tlcdPre}/${tk.tlcdPost}, Số ca AS nghi quên tag CLK/KKC=${tk.missingTagCount}`);
+    }
+
     return lines.join('\n');
   }
 

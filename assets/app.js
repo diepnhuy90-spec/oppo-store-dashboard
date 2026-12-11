@@ -1258,6 +1258,7 @@
     if (!window.AppStore?.state?.data) return;
     renderCharts();
     renderMomComparison();
+    if (typeof window.renderTechKpiTab === 'function') window.renderTechKpiTab();
   };
 
   function renderAlertsAndInsights() {
@@ -2493,6 +2494,7 @@
       topProducts,
       inventory,
       promoHighlights,
+      techKpi: typeof window.getTechKpiContextSummary === 'function' ? window.getTechKpiContextSummary() : null,
       mom: mom.hasPrev
         ? {
             periodLabel: mom.periodLabel,
@@ -3125,6 +3127,9 @@
     renderTransactionsTable();
     renderManagementEditors();
     renderWorkspaceBar();
+    if (typeof window.renderTechKpiTab === 'function') {
+      window.renderTechKpiTab();
+    }
     if (window.AdminLock) window.AdminLock.updateBadgeUI();
     if (window.SupabaseAuth) window.SupabaseAuth.updateAuthUI();
     if (window.GeminiCopilot) window.GeminiCopilot.updateContextBadge();

@@ -5,7 +5,7 @@
  * - Phân tách quyền ghi theo không gian dữ liệu để nhiều người dùng chung không bao giờ ghi đè nhau.
  */
 (function () {
-  const VALID_TABS = ['overview', 'sales', 'transactions', 'promotions', 'management', 'guide'];
+  const VALID_TABS = ['overview', 'sales', 'transactions', 'tech-kpi', 'promotions', 'management', 'guide'];
 
   const ROLE_META = {
     admin: { label: 'Admin', desc: 'Toàn quyền cửa hàng, duyệt tài khoản & Target mọi người', badgeClass: 'bg-emerald-100 text-emerald-800' },
