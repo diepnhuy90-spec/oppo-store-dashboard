@@ -690,8 +690,8 @@
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
               <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                 <div>
-                  <h3 class="font-bold">Doanh Số, Điểm &amp; Hoa Hồng Nhân Sự</h3>
-                  <p class="text-xs text-slate-500 mt-0.5">Đối chiếu Center SO &amp; GCSM SO • Tự động tính hoa hồng theo bảng mức thưởng</p>
+                  <h3 class="font-bold">Doanh Số, Điểm &amp; Hoa Hồng Nhân Sự (Chính sách 30K / 40K)</h3>
+                  <p id="overviewCommissionRuleHint" class="text-xs text-slate-500 mt-0.5">30.000đ/điểm (≤100% Target) • 40.000đ/điểm (&gt;100% phần vượt) • Cộng gộp tất cả nhóm SP • Xếp theo thời gian bán thực tế</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                   <span id="overviewCommissionTotalBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
@@ -701,21 +701,25 @@
                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Xuất Excel Hoa Hồng
                   </button>
                   <button id="overviewGoCommissionRulesBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap">
-                    <i data-lucide="coins" class="w-3.5 h-3.5 text-amber-600"></i> Bảng mức thưởng
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-600"></i> Cấu hình 30K/40K &amp; Vai trò
                   </button>
                 </div>
+              </div>
+              <div id="overviewCommissionPolicyBar" class="flex flex-wrap items-center gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-600">
+                <span class="font-bold text-slate-800">Quy tắc đang chạy:</span>
+                <span>Tải dữ liệu để hiển thị...</span>
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-left">
                   <thead class="bg-slate-50 text-xs">
                     <tr>
-                      <th class="p-2">Nhân viên</th>
-                      <th class="p-2 text-right">Center SO</th>
-                      <th class="p-2 text-right">GCSM SO</th>
-                      <th class="p-2 text-right">Tổng điểm</th>
+                      <th class="p-2">Nhân viên &amp; Vai trò</th>
+                      <th class="p-2 text-right">Target / Lũy kế</th>
+                      <th class="p-2 text-right">Điểm 30K / 40K</th>
                       <th class="p-2 text-right">Doanh thu</th>
+                      <th class="p-2 text-center">Độc lập / Phối hợp</th>
                       <th class="p-2 text-right">Hoa hồng (VNĐ)</th>
-                      <th class="p-2 text-center">Chi tiết SP</th>
+                      <th class="p-2 text-center">Chi tiết đơn</th>
                       <th class="p-2 text-right">Tỷ trọng</th>
                     </tr>
                   </thead>
@@ -841,8 +845,8 @@
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
               <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
-                  <h3 class="text-base font-bold text-slate-900">Tra Cứu Chi Tiết Đơn Hàng</h3>
-                  <p class="text-xs text-slate-500">Lọc nhanh theo nguồn dữ liệu, nhóm hàng, nhân viên hoặc tên sản phẩm</p>
+                  <h3 class="text-base font-bold text-slate-900">Tra Cứu &amp; Phân Chia Phối Hợp Từng Đơn Hàng</h3>
+                  <p class="text-xs text-slate-500">Lọc theo nguồn, nhóm hàng, chế độ hoa hồng; có thể chọn nhanh <b>Phối hợp KTV (60/40)</b>, <b>Hỗ trợ CH khác</b> hoặc <b>Loại trừ vật tư HM</b> trực tiếp trên từng đơn.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <select id="txSourceFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
@@ -853,24 +857,33 @@
                   <select id="txTypeFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
                     <option value="ALL">Tất cả nhóm hàng</option>
                   </select>
+                  <select id="txCommFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white">
+                    <option value="ALL">Tất cả chế độ hoa hồng</option>
+                    <option value="SOLO">Bán độc lập (100%)</option>
+                    <option value="COSELL">Phối hợp KTV (60% / 40%)</option>
+                    <option value="OVER_TARGET">Có phần vượt Target (40K/đ)</option>
+                    <option value="CROSS_STORE">Hỗ trợ cửa hàng khác</option>
+                    <option value="EXCLUDED">Loại trừ / 0đ hoa hồng</option>
+                  </select>
                   <input id="txSearchInput" type="text" placeholder="Tìm mã đơn, sản phẩm, nhân viên..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-56" />
                 </div>
               </div>
 
-              <div class="overflow-x-auto max-h-[540px]">
+              <div class="overflow-x-auto max-h-[560px]">
                 <table class="w-full text-left border-collapse">
                   <thead class="sticky top-0 bg-slate-100 z-10">
                     <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-                      <th class="py-2.5 px-3">Nguồn</th>
-                      <th class="py-2.5 px-3">Thời gian</th>
-                      <th class="py-2.5 px-3">Mã đơn hàng</th>
-                      <th class="py-2.5 px-3">Sản phẩm / Model</th>
-                      <th class="py-2.5 px-3">Nhóm</th>
-                      <th class="py-2.5 px-3">Nhân viên</th>
-                      <th class="py-2.5 px-3 text-right">SL</th>
-                      <th class="py-2.5 px-3 text-right">Doanh thu</th>
-                      <th class="py-2.5 px-3 text-right">Điểm</th>
-                      <th class="py-2.5 px-3 text-right">Hoa hồng</th>
+                      <th class="py-2.5 px-2.5">Nguồn</th>
+                      <th class="py-2.5 px-2.5">Thời gian</th>
+                      <th class="py-2.5 px-2.5">Mã đơn hàng</th>
+                      <th class="py-2.5 px-2.5">Sản phẩm / Model</th>
+                      <th class="py-2.5 px-2.5">Nhóm</th>
+                      <th class="py-2.5 px-2.5">NV chính</th>
+                      <th class="py-2.5 px-2.5">Chế độ / KTV phối hợp</th>
+                      <th class="py-2.5 px-2 text-right">SL</th>
+                      <th class="py-2.5 px-2.5 text-right">Doanh thu</th>
+                      <th class="py-2.5 px-2.5 text-right">Điểm (30K/40K)</th>
+                      <th class="py-2.5 px-2.5 text-right">Hoa hồng đơn</th>
                     </tr>
                   </thead>
                   <tbody id="txTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -1031,47 +1044,95 @@
               </div>
             </div>
 
-            <!-- Row 2.2: Commission Rates Table (Hoa hồng VNĐ/sản phẩm) -->
+            <!-- Row 2.2: Points-Based Commission Policy Config (30K / 40K, Roles, 60/40 Split) -->
             <div id="commissionRulesCard" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 class="font-bold flex items-center gap-2">
                     <i data-lucide="coins" class="w-5 h-5 text-amber-600"></i>
-                    <span>Bảng Mức Thưởng Hoa Hồng Nhân Viên (VNĐ / Sản Phẩm)</span>
+                    <span>Chính Sách Hoa Hồng Theo Điểm Số (30K / 40K • Phối Hợp 60/40)</span>
                   </h3>
-                  <p class="text-xs text-slate-500 mt-0.5">Tự động tính hoa hồng theo từng đơn bán hợp lệ trên Center SO &amp; GCSM SO. Có thể sửa trực tiếp hoặc nạp lại file Excel/CSV mới.</p>
+                  <p class="text-xs text-slate-500 mt-0.5">Thay thế bảng thưởng cố định bằng chính sách điểm OPPO Dịch vụ: <b>30.000đ/điểm</b> trong 100% Target, <b>40.000đ/điểm</b> phần vượt, tính lần lượt theo thời gian hoàn tất đơn.</p>
                 </div>
-                <span id="commissionCountText" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">0 mức thưởng</span>
+                <span id="commissionCountText" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">0 nhân sự</span>
               </div>
 
-              <form id="addCommissionForm" class="flex flex-wrap gap-2">
-                <input id="newCommissionProduct" type="text" required placeholder="Tên Sản phẩm / Model..." class="flex-1 min-w-[200px] border rounded-lg px-3 py-1.5 text-xs" />
-                <input id="newCommissionAmount" type="number" step="1000" min="0" required placeholder="Mức thưởng (VNĐ)" class="w-36 border rounded-lg px-3 py-1.5 text-xs text-right" />
-                <button type="submit" class="rounded-lg bg-emerald-600 text-white px-3.5 py-1.5 text-xs font-semibold hover:bg-emerald-700">Lưu mức thưởng</button>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
+                <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5">
+                  <div class="font-bold text-emerald-800">Trong Target (≤ 100%)</div>
+                  <div class="text-sm font-extrabold text-emerald-700 mt-0.5">30.000 đ / điểm</div>
+                  <div class="text-slate-600 mt-0.5">Áp dụng cho cả phần điểm chạm mốc 100%</div>
+                </div>
+                <div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5">
+                  <div class="font-bold text-amber-800">Vượt Target (&gt; 100%)</div>
+                  <div class="text-sm font-extrabold text-amber-700 mt-0.5">40.000 đ / điểm</div>
+                  <div class="text-slate-600 mt-0.5">Tách phần vượt trên từng đơn trước khi chia</div>
+                </div>
+                <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-2.5">
+                  <div class="font-bold text-indigo-800">Phối hợp CX / CHT + KTV</div>
+                  <div class="text-sm font-extrabold text-indigo-700 mt-0.5">60% / 40%</div>
+                  <div class="text-slate-600 mt-0.5">Điểm tính cho người chính; KTV nhận 40% tiền</div>
+                </div>
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                  <div class="font-bold text-slate-800">KTV độc lập / Thử việc / CHT*</div>
+                  <div class="text-sm font-extrabold text-slate-700 mt-0.5">30.000 đ cố định</div>
+                  <div class="text-slate-600 mt-0.5">*CHT chỉ tính 40K khi cửa hàng không có CX</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                <label class="block font-semibold text-slate-700">Cơ cấu CX tại cửa hàng (Mục 6)
+                  <select id="commStoreHasCxSelect" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white font-medium text-xs">
+                    <option value="true">Cửa hàng CÓ CX (CHT luôn cố định 30K/đ)</option>
+                    <option value="false">Không có CX (CHT tính 30K/40K theo Target cửa hàng)</option>
+                  </select>
+                </label>
+                <label class="block font-semibold text-slate-700">Target tổng điểm cửa hàng (tất cả nhóm SP)
+                  <input id="commStoreTargetOverrideInput" type="number" min="0" step="1" placeholder="0 = tự lấy Target tổng tháng đang chọn" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white font-medium text-xs" />
+                </label>
+                <div class="flex flex-col justify-between">
+                  <span class="font-semibold text-slate-700">Phạm vi đơn GCSM SO</span>
+                  <label class="inline-flex items-start gap-2 mt-1.5 cursor-pointer text-[11px] text-slate-700 leading-snug">
+                    <input id="commIncludeGcsmChk" type="checkbox" class="mt-0.5 rounded border-slate-300" />
+                    <span>Tính thêm <b>OPPO Care &amp; Sạc dự phòng</b> trên GCSM SO (Miếng dán, Ốp lưng &amp; Vật tư HM luôn <b>0đ</b>)</span>
+                  </label>
+                </div>
+              </div>
+
+              <form id="addCommissionStaffForm" class="flex flex-wrap gap-2 items-center">
+                <input id="newCommStaffName" type="text" required placeholder="Thêm/cập nhật nhân viên (VD: Lê Thị Mỹ Ái)..." class="flex-1 min-w-[200px] border rounded-lg px-3 py-1.5 text-xs" />
+                <select id="newCommStaffRole" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white font-medium">
+                  <option value="CX">CX (Chuyên viên trải nghiệm)</option>
+                  <option value="CHT">CHT (Cửa hàng trưởng)</option>
+                  <option value="KTV">KTV (Kỹ thuật viên)</option>
+                  <option value="CX_PROBATION">CX thử việc / chưa Target (30K)</option>
+                </select>
+                <input id="newCommStaffTarget" type="number" step="1" min="0" placeholder="Target điểm (VD: 120)" class="w-40 border rounded-lg px-3 py-1.5 text-xs text-right" />
+                <button type="submit" class="rounded-lg bg-emerald-600 text-white px-3.5 py-1.5 text-xs font-semibold hover:bg-emerald-700">Lưu nhân sự</button>
               </form>
 
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <input id="commissionSearchInput" type="text" placeholder="Tìm sản phẩm trong bảng thưởng..." class="border rounded-lg px-3 py-1.5 text-xs w-64" />
+                <span class="text-[11px] text-slate-500">Chỉnh <b>Chức danh</b> và <b>Target tổng điểm tháng</b> cho từng nhân sự bên dưới rồi bấm Lưu:</span>
                 <div class="flex flex-wrap gap-2">
-                  <label class="cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
-                    Nạp File Thưởng (.xlsx/.csv)
-                    <input id="commissionFileUpload" type="file" accept=".csv,.xlsx,.xls" class="hidden" />
-                  </label>
-                  <button id="commissionCsvDownload" type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Tải Bảng Thưởng (.csv)</button>
-                  <button id="commissionResetDefaultBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Mặc định</button>
+                  <button id="syncStaffTargetsFromAccountsBtn" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 px-3 py-1.5 text-xs font-semibold hover:bg-indigo-100">Lấy Target từ Tài khoản</button>
+                  <button id="saveCommissionPolicyBtn" type="button" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-xs font-semibold">Lưu chính sách &amp; Tính lại</button>
+                  <button id="resetCommissionPolicyBtn" type="button" class="rounded-lg border border-rose-200 text-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-50">Mặc định</button>
                 </div>
               </div>
 
-              <div class="overflow-y-auto max-h-64 border rounded-xl">
+              <div class="overflow-x-auto max-h-72 border rounded-xl">
                 <table class="w-full text-left text-xs">
                   <thead class="bg-slate-50 sticky top-0">
                     <tr class="border-b text-slate-500">
-                      <th class="py-2 px-3">Sản phẩm / Model</th>
-                      <th class="py-2 px-3 text-right">Mức thưởng (VNĐ/SP)</th>
-                      <th class="py-2 px-3 text-right">Thao tác</th>
+                      <th class="py-2 px-3">Nhân viên</th>
+                      <th class="py-2 px-3">Chức danh</th>
+                      <th class="py-2 px-3 text-right">Target điểm tháng</th>
+                      <th class="py-2 px-3 text-right">Lũy kế tháng</th>
+                      <th class="py-2 px-3 text-right">Hoa hồng (VNĐ)</th>
+                      <th class="py-2 px-3 text-right">Xóa</th>
                     </tr>
                   </thead>
-                  <tbody id="commissionTableBody" class="divide-y divide-slate-100"></tbody>
+                  <tbody id="commissionStaffConfigBody" class="divide-y divide-slate-100"></tbody>
                 </table>
               </div>
             </div>
@@ -1464,7 +1525,7 @@
                 <ol class="list-decimal pl-4 space-y-2 text-xs text-slate-600 leading-relaxed">
                   <li>Bấm <b>Center SO</b> hoặc <b>GCSM SO</b> ở thanh trên cùng hoặc cột bên trái để nạp dữ liệu tháng hiện tại.</li>
                   <li>Bấm <b>Center T-1</b> và <b>GCSM T-1</b> ngay mục <i>So Sánh Cùng Thời Điểm Tháng Trước</i> để hệ thống tự cắt đúng mốc ngày MTD (ví dụ <code>01/12–08/12</code> vs <code>01/11–08/11</code>).</li>
-                  <li><b>Quy tắc lọc chuẩn:</b> Center SO chỉ tính đơn xuất bán <i>Hiệu lực</i>; GCSM SO chỉ tính đơn <i>Completed</i> và tự chấm điểm theo <code>Rule.csv</code>.</li>
+                  <li><b>Quy tắc lọc &amp; hoa hồng điểm (30K/40K):</b> Center SO tính đơn xuất bán <i>Hiệu lực</i>; GCSM SO chấm điểm KPI theo <code>Rule.csv</code>. Hoa hồng bán hàng tính theo điểm Center SO (<b>30.000đ/đ</b> trong 100% Target, <b>40.000đ/đ</b> phần vượt, phối hợp CX+KTV chia <b>60%/40%</b>; loại trừ Miếng dán, Ốp lưng &amp; Vật tư hậu mãi kênh nhà máy).</li>
                 </ol>
               </div>
 
@@ -1719,21 +1780,22 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261211-3"></script>
-  <script src="data/default-data.js?v=20261211-3"></script>
-  <script src="data/promotions-t12.js?v=20261211-3"></script>
-  <script src="data/promotions-phone-t12.js?v=20261211-3"></script>
-  <script src="assets/store.js?v=20261211-3"></script>
-  <script src="assets/rule-engine.js?v=20261211-3"></script>
-  <script src="assets/tech-kpi-engine.js?v=20261211-3"></script>
-  <script src="assets/admin-lock.js?v=20261211-3"></script>
-  <script src="assets/supabase-auth.js?v=20261211-3"></script>
-  <script src="assets/supabase-sync.js?v=20261211-3"></script>
-  <script src="assets/tech-kpi-ui.js?v=20261211-3"></script>
-  <script src="assets/app.js?v=20261211-3"></script>
-  <script src="assets/gemini-copilot.js?v=20261211-3"></script>
-  <script src="assets/phone-promotions.js?v=20261211-3"></script>
-  <script src="assets/promotions.js?v=20261211-3"></script>
-  <script src="assets/hope-ui-theme.js?v=20261211-3"></script>
+  <script src="assets/config.js?v=20261212-1"></script>
+  <script src="data/default-data.js?v=20261212-1"></script>
+  <script src="data/promotions-t12.js?v=20261212-1"></script>
+  <script src="data/promotions-phone-t12.js?v=20261212-1"></script>
+  <script src="assets/store.js?v=20261212-1"></script>
+  <script src="assets/rule-engine.js?v=20261212-1"></script>
+  <script src="assets/commission-engine.js?v=20261212-1"></script>
+  <script src="assets/tech-kpi-engine.js?v=20261212-1"></script>
+  <script src="assets/admin-lock.js?v=20261212-1"></script>
+  <script src="assets/supabase-auth.js?v=20261212-1"></script>
+  <script src="assets/supabase-sync.js?v=20261212-1"></script>
+  <script src="assets/tech-kpi-ui.js?v=20261212-1"></script>
+  <script src="assets/app.js?v=20261212-1"></script>
+  <script src="assets/gemini-copilot.js?v=20261212-1"></script>
+  <script src="assets/phone-promotions.js?v=20261212-1"></script>
+  <script src="assets/promotions.js?v=20261212-1"></script>
+  <script src="assets/hope-ui-theme.js?v=20261212-1"></script>
 </body>
 </html>
