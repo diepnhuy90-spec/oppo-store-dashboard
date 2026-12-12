@@ -134,10 +134,19 @@
       });
     }
 
+    if (snapshot.commissionPolicy) {
+      const cp = snapshot.commissionPolicy;
+      lines.push(
+        `\nChính sách hoa hồng điểm (30K ≤100% / 40K >100%, PH 60/40): ${cp.storeHasCx ? 'Cửa hàng CÓ CX (CHT cố định 30K)' : 'Không CX (CHT tính theo Target CH)'} | Target CH: ${cp.storeCumPoints}/${cp.storeTarget}đ | Tổng hoa hồng kỳ lọc: ${cp.totalCommissionFormatted}.`
+      );
+    }
+
     if (snapshot.staff.length) {
-      lines.push('\nTop đóng góp nhân viên:');
+      lines.push('\nĐóng góp & Hoa hồng nhân viên (theo chính sách 30K/40K):');
       snapshot.staff.slice(0, 12).forEach((st, i) => {
-        lines.push(`${i + 1}. ${st.name}: ${st.points} điểm (Center: ${st.centerPoints}, GCSM: ${st.gcsmPoints}) | Doanh thu: ${st.revenueFormatted}`);
+        lines.push(
+          `${i + 1}. ${st.name} [${st.role || 'CX'}]: ${st.points} điểm (30K: ${st.inTargetPts ?? st.points}đ, 40K: ${st.overTargetPts ?? 0}đ${st.completionPct ? `, HT Target: ${st.completionPct}` : ''}) | ĐL: ${st.soloOrders ?? 0}, PH: ${st.coSellOrders ?? 0} | HH: ${st.commissionFormatted} | DT: ${st.revenueFormatted}`
+        );
       });
     }
 

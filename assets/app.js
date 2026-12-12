@@ -14,10 +14,57 @@
   // Thống nhất quy tắc doanh thu: ưu tiên doanh thu bán lẻ cho Center SO, giá bán lẻ cho GCSM SO
   const getCenterRevenue = (r) => Number(r?.retail_revenue || r?.receivable) || 0;
   const getGcsmRevenue = (r) => Number(r?.retail_price) || 0;
-  const getRecordCommission = (r, src) =>
-    window.RuleEngine?.commissionForRecord
-      ? window.RuleEngine.commissionForRecord(r, src)
-      : { eligible: false, reason: '', unitCommission: 0, commissionTotal: 0, qty: Number(r?.qty) || 1, matchedProduct: '' };
+
+  let lastCommissionLedger = null;
+
+  function getActiveStoreTotalTarget(data) {
+    const totalCat = (data?.categories || []).find((c) => c.key === 'TOTAL');
+    return Math.max(0, Number(totalCat?.target) || 0);
+  }
+
+  function computeActiveCommissionLedger() {
+    const data = window.AppStore.state.data;
+    if (!data || !window.CommissionEngine) return null;
+    const activeMonth = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
+    const from = document.getElementById('dashFrom')?.value || '';
+    const to = document.getElementById('dashTo')?.value || '';
+    const staff = document.getElementById('dashStaff')?.value || 'ALL';
+    const auth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : { members: [] };
+    const getStoreTargetForMonth = (ym) => {
+      const res = window.AppStore.getTargetsForDisplay(ym);
+      const val = res?.values?.TOTAL;
+      if (val !== undefined && val !== null && Number(val) >= 0) return Number(val);
+      return getActiveStoreTotalTarget(data);
+    };
+
+    lastCommissionLedger = window.CommissionEngine.computeCommissionLedger({
+      data,
+      defaultStoreTarget: getActiveStoreTotalTarget(data),
+      getStoreTargetForMonth,
+      activeMonth,
+      dateFrom: from,
+      dateTo: to,
+      staffFilter: staff,
+      members: auth.members || []
+    });
+    return lastCommissionLedger;
+  }
+
+  function getOrderCommissionEntry(r, srcLabel) {
+    if (!lastCommissionLedger) computeActiveCommissionLedger();
+    if (!lastCommissionLedger) return null;
+    const rows = lastCommissionLedger.allEntries || [];
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].source === srcLabel && rows[i].record === r) return rows[i];
+    }
+    return null;
+  }
+
+  function resolvePrimaryStaffName(r, src) {
+    const entry = getOrderCommissionEntry(r, src);
+    if (entry?.primaryStaff) return entry.primaryStaff;
+    return src === 'CENTER' ? resolveStaff(r.kpi_staff || r.creator) : resolveStaff(r.creator);
+  }
 
   function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
@@ -63,7 +110,7 @@
       if (from && d < from) return false;
       if (to && d > to) return false;
       if (staff !== 'ALL') {
-        const name = src === 'CENTER' ? resolveStaff(r.kpi_staff || r.creator) : resolveStaff(r.creator);
+        const name = resolvePrimaryStaffName(r, src);
         if (window.RuleEngine.normStaff(name) !== window.RuleEngine.normStaff(staff)) return false;
       }
       return true;
@@ -166,9 +213,15 @@
     if (!select || !data) return;
     const current = select.value;
     const map = new Map();
+    const policy = window.CommissionEngine ? window.CommissionEngine.getPolicy(data) : null;
     [
-      ...(data.centerRecords || []).map((r) => resolveStaff(r.kpi_staff || r.creator)),
-      ...(data.gcsmRecords || []).map((r) => resolveStaff(r.creator))
+      ...(data.centerRecords || []).flatMap((r) => [
+        resolveStaff(r.kpi_staff_1 || r.kpi_staff || r.creator),
+        resolveStaff(r.kpi_staff_2 || ''),
+        resolveStaff(r.creator)
+      ]),
+      ...(data.gcsmRecords || []).map((r) => resolveStaff(r.creator)),
+      ...Object.values(policy?.staffProfiles || {}).map((p) => resolveStaff(p.name))
     ]
       .filter((n) => n && n !== 'Chưa xác định')
       .forEach((n) => map.set(window.RuleEngine.normStaff(n), n));
@@ -1079,10 +1132,10 @@
     };
 
     centerRows.forEach((r) =>
-      addEntry(r.kpi_staff || r.creator, String(r.date || r.time || '').slice(0, 10), Number(r.points) || 0, getCenterRevenue(r), Number(r.qty) || 0)
+      addEntry(resolvePrimaryStaffName(r, 'CENTER'), String(r.date || r.time || '').slice(0, 10), Number(r.points) || 0, getCenterRevenue(r), Number(r.qty) || 0)
     );
     gcsmRows.forEach((r) =>
-      addEntry(r.creator, String(r.date || r.time || '').slice(0, 10), Number(r.points) || 0, getGcsmRevenue(r), Number(r.qty) || 0)
+      addEntry(resolvePrimaryStaffName(r, 'GCSM'), String(r.date || r.time || '').slice(0, 10), Number(r.points) || 0, getGcsmRevenue(r), Number(r.qty) || 0)
     );
 
     const sortedRawDates = Array.from(allDateSet).sort();
@@ -1345,8 +1398,8 @@
       cur.points += Number(pts) || 0;
       staffMap.set(k, cur);
     };
-    center.forEach((r) => addStaff(r.kpi_staff || r.creator, r.points));
-    gcsm.forEach((r) => addStaff(r.creator, r.points));
+    center.forEach((r) => addStaff(resolvePrimaryStaffName(r, 'CENTER'), r.points));
+    gcsm.forEach((r) => addStaff(resolvePrimaryStaffName(r, 'GCSM'), r.points));
     const staffList = Array.from(staffMap.values()).sort((a, b) => b.points - a.points);
     if (staffList.length) {
       const totalPts = staffList.reduce((s, x) => s + x.points, 0);
@@ -1381,174 +1434,216 @@
   let selectedCommissionStaffKey = null;
   let lastCommissionStaffMap = new Map();
 
-  function renderStaffCommissionDetail(staffMap) {
+  function roleBadgeHtml(role) {
+    if (role === 'CHT') {
+      return '<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">CHT</span>';
+    }
+    if (role === 'KTV') {
+      return '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">KTV</span>';
+    }
+    if (role === 'CX_PROBATION') {
+      return '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">Thử việc</span>';
+    }
+    return '<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">CX</span>';
+  }
+
+  function renderStaffCommissionDetail(ledger) {
     const panel = document.getElementById('staffCommissionDetailPanel');
-    if (!panel) return;
+    if (!panel || !ledger) return;
     const selectedFilter = document.getElementById('dashStaff')?.value || 'ALL';
     let targetKey = selectedCommissionStaffKey;
     if (selectedFilter !== 'ALL') {
       targetKey = window.RuleEngine.normStaff(selectedFilter);
     }
-    const staff = targetKey ? staffMap.get(targetKey) : null;
+    const staff = targetKey ? ledger.staffMap.get(targetKey) : null;
     if (!staff) {
       panel.classList.add('hidden');
       panel.innerHTML = '';
       return;
     }
 
-    const items = Array.from(staff.items.values()).sort(
-      (a, b) => b.commission - a.commission || b.revenue - a.revenue || b.qty - a.qty
-    );
+    const items = [...(staff.items || [])].sort((a, b) => (a.tsMs - b.tsMs) || (a.seq - b.seq));
     const rowsHtml = items
       .map((it) => {
         const srcBadge =
           it.source === 'CENTER'
-            ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold whitespace-nowrap">Center SO</span>'
-            : '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold whitespace-nowrap">GCSM SO</span>';
-        let statusHtml = '<span class="text-slate-400">Hàng tặng / 0đ</span>';
-        if (it.unitCommission > 0) {
-          statusHtml = `<span class="text-emerald-700 font-medium">${esc(it.matchedProduct || 'Khớp bảng thưởng')}</span>`;
-        } else if (it.eligible) {
-          statusHtml =
-            `<span class="inline-flex items-center gap-1.5 text-amber-800">` +
-            `<span>Chưa có mức thưởng</span>` +
-            `<button type="button" data-quick-commission-product="${esc(it.product)}" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px]">Gán</button>` +
-            `</span>`;
-        }
+            ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold whitespace-nowrap">Center</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold whitespace-nowrap">GCSM</span>';
+        const modeHtml = it.isCoSell
+          ? it.recipientRole === 'CO_TECH'
+            ? `<span class="text-indigo-700 font-semibold">Phối hợp 40% KTV</span><div class="text-[10px] text-slate-500">CX/CHT: ${esc(it.primaryStaff)}</div>`
+            : `<span class="text-amber-800 font-semibold">Phối hợp 60% Chính</span><div class="text-[10px] text-slate-500">KTV: ${esc(it.coTech)}</div>`
+          : it.isCrossStore
+          ? '<span class="text-teal-700 font-semibold">Hỗ trợ CH khác (100%)</span>'
+          : '<span class="text-slate-700 font-medium">Bán độc lập (100%)</span>';
+
+        const cumText = it.fixed30K
+          ? `${fmtNumber(it.cumBefore)} → ${fmtNumber(it.cumAfter)}đ (30K)`
+          : `${fmtNumber(it.cumBefore)} → ${fmtNumber(it.cumAfter)} / ${fmtNumber(it.targetUsed)}đ`;
+
+        const splitText =
+          it.overTargetPts !== 0
+            ? `<span class="text-emerald-700">${fmtNumber(it.inTargetPts)}×30K</span> + <span class="text-amber-700 font-bold">${fmtNumber(it.overTargetPts)}×40K</span>`
+            : `<span class="text-emerald-700">${fmtNumber(it.inTargetPts)}×30K</span>`;
+
         return (
           `<tr class="hover:bg-white/80">` +
-          `<td class="py-2 px-2.5 font-medium text-slate-800">${esc(it.product)}</td>` +
-          `<td class="py-2 px-2">${srcBadge}</td>` +
-          `<td class="py-2 px-2 text-right">${fmtNumber(it.qty)}</td>` +
-          `<td class="py-2 px-2 text-right text-slate-600">${fmtCurrency(it.revenue)}</td>` +
-          `<td class="py-2 px-2 text-right font-medium text-slate-700">${it.unitCommission > 0 ? fmtCurrency(it.unitCommission) : '0 ₫'}</td>` +
-          `<td class="py-2 px-2 text-right font-bold ${it.commission > 0 ? 'text-amber-700' : 'text-slate-400'}">${fmtCurrency(it.commission)}</td>` +
-          `<td class="py-2 px-2 text-[11px]">${statusHtml}</td>` +
+          `<td class="py-2 px-2 whitespace-nowrap"><div class="text-[11px] font-medium text-slate-700">${esc(it.time)}</div><div class="text-[10px] font-mono text-slate-500">${srcBadge} ${esc(it.order_no)}</div></td>` +
+          `<td class="py-2 px-2 font-medium text-slate-800">${esc(it.product)}<div class="text-[10px] text-slate-500">SL: ${fmtNumber(it.qty)} • ${esc(it.ruleLabel)}</div></td>` +
+          `<td class="py-2 px-2 text-[11px]">${modeHtml}</td>` +
+          `<td class="py-2 px-2 text-right font-mono text-[11px] text-slate-600 whitespace-nowrap">${cumText}</td>` +
+          `<td class="py-2 px-2 text-right text-[11px] whitespace-nowrap">${splitText}</td>` +
+          `<td class="py-2 px-2 text-right text-slate-600 whitespace-nowrap">${fmtCurrency(it.totalCommission)}</td>` +
+          `<td class="py-2 px-2 text-right font-bold ${it.recipientCommission > 0 ? 'text-amber-700' : it.recipientCommission < 0 ? 'text-rose-600' : 'text-slate-400'} whitespace-nowrap">${fmtCurrency(it.recipientCommission)} <span class="text-[10px] font-normal text-slate-500">(${it.recipientSharePct}%)</span></td>` +
           `</tr>`
         );
       })
       .join('');
 
+    const targetLabel =
+      staff.role === 'CX'
+        ? staff.personalTarget > 0
+          ? `Target cá nhân: ${fmtNumber(staff.monthlyPoints)} / ${fmtNumber(staff.personalTarget)}đ (${fmtPercent(staff.completionRate)})`
+          : 'CX chưa giao Target → tạm tính 30K/đ'
+        : staff.role === 'CHT' && !ledger.policy.storeHasCx
+        ? `Target CH (CHT kiêm CX): ${fmtNumber(ledger.storeCumPoints)} / ${fmtNumber(ledger.storeTarget)}đ (${fmtPercent(staff.completionRate)})`
+        : staff.role === 'CHT'
+        ? 'Cửa hàng trưởng (CH có CX → Cố định 30K/đ)'
+        : staff.role === 'KTV'
+        ? 'Kỹ thuật viên (40% phối hợp / 30K độc lập)'
+        : 'CX thử việc (Cố định 30K/đ)';
+
     panel.classList.remove('hidden');
     panel.innerHTML =
       `<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/80">` +
       `<div>` +
-      `<div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">` +
-      `<span>Chi tiết hoa hồng: ${esc(staff.name)}</span>` +
-      `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px]">${fmtCurrency(staff.commission)}</span>` +
+      `<div class="text-xs font-extrabold text-slate-900 flex flex-wrap items-center gap-2">` +
+      `<span>Chi tiết hoa hồng theo thời gian: ${esc(staff.name)}</span>` +
+      `${roleBadgeHtml(staff.role)}` +
+      `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px]">${fmtCurrency(staff.totalCommission)}</span>` +
       `</div>` +
-      `<div class="text-[11px] text-slate-600 mt-0.5">Tổng ${fmtNumber(staff.orders)} đơn • ${fmtNumber(staff.qty)} sản phẩm • Doanh thu ${fmtCurrency(staff.v)}</div>` +
+      `<div class="text-[11px] text-slate-600 mt-1">${targetLabel} • Độc lập: <b>${fmtCurrency(staff.soloCommission)}</b> • Phối hợp Chính (60%): <b>${fmtCurrency(staff.coSellPrimaryCommission)}</b> • Phối hợp KTV (40%): <b>${fmtCurrency(staff.coSellTechCommission)}</b></div>` +
       `</div>` +
       `<button type="button" data-close-commission-detail="true" class="rounded-lg border border-amber-300 bg-white hover:bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">Đóng chi tiết</button>` +
       `</div>` +
-      `<div class="overflow-x-auto max-h-72 rounded-lg border border-amber-200/70 bg-white">` +
+      `<div class="overflow-x-auto max-h-80 rounded-lg border border-amber-200/70 bg-white">` +
       `<table class="w-full text-left text-xs">` +
       `<thead class="bg-slate-50 sticky top-0 text-[11px] text-slate-600 border-b">` +
       `<tr>` +
-      `<th class="py-2 px-2.5">Sản phẩm bán</th>` +
-      `<th class="py-2 px-2">Nguồn</th>` +
-      `<th class="py-2 px-2 text-right">SL</th>` +
-      `<th class="py-2 px-2 text-right">Doanh thu</th>` +
-      `<th class="py-2 px-2 text-right">Đơn giá thưởng</th>` +
-      `<th class="py-2 px-2 text-right">Hoa hồng</th>` +
-      `<th class="py-2 px-2">Ghi chú áp dụng</th>` +
+      `<th class="py-2 px-2">Thời gian / Mã đơn</th>` +
+      `<th class="py-2 px-2">Sản phẩm &amp; Quy tắc</th>` +
+      `<th class="py-2 px-2">Phối hợp</th>` +
+      `<th class="py-2 px-2 text-right">Lũy kế lũy tiến</th>` +
+      `<th class="py-2 px-2 text-right">Tách 30K / 40K</th>` +
+      `<th class="py-2 px-2 text-right">Tổng HH đơn</th>` +
+      `<th class="py-2 px-2 text-right">NV thực nhận</th>` +
       `</tr>` +
       `</thead>` +
-      `<tbody class="divide-y divide-slate-100">${rowsHtml || '<tr><td colspan="7" class="py-4 text-center text-slate-400">Không có dòng sản phẩm nào.</td></tr>'}</tbody>` +
+      `<tbody class="divide-y divide-slate-100">${rowsHtml || '<tr><td colspan="7" class="py-4 text-center text-slate-400">Không có đơn hàng phát sinh hoa hồng trong kỳ lọc.</td></tr>'}</tbody>` +
       `</table>` +
       `</div>`;
   }
 
   function renderStaffAndProducts() {
-    const center = filterRecords('CENTER', true);
-    const gcsm = filterRecords('GCSM', true);
+    const ledger = computeActiveCommissionLedger();
+    const staffArr = ledger ? ledger.staffList : [];
+    lastCommissionStaffMap = ledger ? ledger.staffMap : new Map();
 
-    // 1. Staff Table + Commission Breakdown
-    const staffMap = new Map();
-    const addS = (r, srcKey, srcLabel) => {
-      const rawName = srcLabel === 'CENTER' ? r.kpi_staff || r.creator : r.creator;
-      const n = resolveStaff(rawName);
-      const k = window.RuleEngine.normStaff(n);
-      const pts = Number(r.points) || 0;
-      const rev = srcLabel === 'CENTER' ? getCenterRevenue(r) : getGcsmRevenue(r);
-      const qtyVal = Number(r.qty) || 0;
-      const comm = getRecordCommission(r, srcLabel);
-
-      const cur = staffMap.get(k) || {
-        key: k,
-        name: n,
-        c: 0,
-        g: 0,
-        p: 0,
-        v: 0,
-        commission: 0,
-        orders: 0,
-        qty: 0,
-        items: new Map()
-      };
-      cur[srcKey] += pts;
-      cur.p += pts;
-      cur.v += rev;
-      cur.commission += comm.commissionTotal;
-      cur.orders += 1;
-      cur.qty += qtyVal > 0 ? qtyVal : 1;
-
-      const prodLabel = srcLabel === 'CENTER' ? r.product || r.model || 'Chưa rõ' : r.product || r.model || 'Chưa rõ';
-      const itemKey = `${srcLabel}::${window.RuleEngine.normKey(prodLabel)}::${comm.unitCommission}::${comm.eligible ? 1 : 0}`;
-      const prevItem = cur.items.get(itemKey) || {
-        product: prodLabel,
-        source: srcLabel,
-        qty: 0,
-        revenue: 0,
-        unitCommission: comm.unitCommission,
-        commission: 0,
-        eligible: comm.eligible,
-        matchedProduct: comm.matchedProduct
-      };
-      prevItem.qty += qtyVal > 0 ? qtyVal : 1;
-      prevItem.revenue += rev;
-      prevItem.commission += comm.commissionTotal;
-      cur.items.set(itemKey, prevItem);
-
-      staffMap.set(k, cur);
-    };
-    center.forEach((r) => addS(r, 'c', 'CENTER'));
-    gcsm.forEach((r) => addS(r, 'g', 'GCSM'));
-    lastCommissionStaffMap = staffMap;
-
-    const staffArr = Array.from(staffMap.values()).sort(
-      (a, b) => b.commission - a.commission || b.p - a.p || b.v - a.v
-    );
-    const totalStaffPts = staffArr.reduce((s, x) => s + x.p, 0);
-    const totalCommission = staffArr.reduce((s, x) => s + x.commission, 0);
+    const totalStaffPts = staffArr.reduce((s, x) => s + x.pointsOwned, 0);
+    const totalCommission = staffArr.reduce((s, x) => s + x.totalCommission, 0);
 
     const totalBadge = document.getElementById('overviewCommissionTotalBadge');
     if (totalBadge) totalBadge.textContent = `Tổng hoa hồng: ${fmtCurrency(totalCommission)}`;
+
+    const policyBar = document.getElementById('overviewCommissionPolicyBar');
+    if (policyBar && ledger) {
+      const hasMissingTargetCx = staffArr.some((s) => s.role === 'CX' && s.personalTarget <= 0 && s.pointsOwned > 0);
+      const structureText = ledger.policy.storeHasCx
+        ? 'Cửa hàng CÓ CX (CHT 30K cố định)'
+        : 'Cửa hàng KHÔNG CÓ CX (CHT 30K/40K theo Target CH)';
+      const gcsmText = ledger.policy.includeGcsmEligible
+        ? 'Center SO + OPPO Care/Sạc dự phòng GCSM (loại Miếng dán/Ốp lưng)'
+        : 'Chỉ Center SO (loại trừ vật tư hậu mãi GCSM)';
+      policyBar.innerHTML =
+        `<span class="font-bold text-slate-800">Quy tắc đang chạy:</span>` +
+        `<span class="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-semibold">${structureText}</span>` +
+        `<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">Target CH: ${fmtNumber(ledger.storeCumPoints)} / ${fmtNumber(ledger.storeTarget)}đ</span>` +
+        `<span class="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 font-semibold">${gcsmText}</span>` +
+        (hasMissingTargetCx
+          ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold">Có CX chưa nhập Target cá nhân (đang tạm tính 30K/đ)</span>'
+          : '') +
+        (ledger.hasReturns
+          ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 font-bold">Có đơn trả hàng: kiểm tra đối chiếu Bán lẻ/Tài chính nếu đổi bậc 30K/40K</span>'
+          : '');
+    }
 
     document.getElementById('mgStaffBody').innerHTML =
       staffArr
         .map((x) => {
           const isOpen = selectedCommissionStaffKey === x.key;
+          let targetCell = '';
+          if (x.role === 'CX') {
+            if (x.personalTarget > 0) {
+              const pctColor = x.completionRate > 1 ? 'text-amber-700 font-extrabold' : 'text-emerald-700 font-bold';
+              targetCell =
+                `<div class="font-semibold">${fmtNumber(x.monthlyPoints)} / ${fmtNumber(x.personalTarget)}đ</div>` +
+                `<div class="text-[10px] ${pctColor}">${fmtPercent(x.completionRate)}</div>`;
+            } else {
+              targetCell = `<div class="text-[11px] text-amber-700 font-semibold">Chưa có Target</div><div class="text-[10px] text-slate-500">Tạm tính 30K/đ</div>`;
+            }
+          } else if (x.role === 'CHT') {
+            targetCell = ledger.policy.storeHasCx
+              ? '<span class="text-[11px] text-slate-600">CH có CX • 30K</span>'
+              : `<div>${fmtNumber(ledger.storeCumPoints)} / ${fmtNumber(ledger.storeTarget)}đ</div><div class="text-[10px] font-bold text-indigo-700">${fmtPercent(x.completionRate)} CH</div>`;
+          } else if (x.role === 'KTV') {
+            targetCell = '<span class="text-[11px] text-purple-700">Không giao Target CX</span>';
+          } else {
+            targetCell = '<span class="text-[11px] text-slate-600">Thử việc • 30K</span>';
+          }
+
+          const ptsCell =
+            `<div><span class="font-bold text-emerald-700">${fmtNumber(x.inTargetPts)}đ</span> (30K)` +
+            (x.overTargetPts > 0
+              ? ` <span class="font-extrabold text-amber-700">+${fmtNumber(x.overTargetPts)}đ</span> (40K)`
+              : '') +
+            `</div>` +
+            (x.coSellPointsAssisted > 0
+              ? `<div class="text-[10px] text-indigo-700">Phối hợp KTV: ${fmtNumber(x.coSellPointsAssisted)}đ</div>`
+              : '');
+
+          const modeCell =
+            `<div class="inline-flex flex-wrap justify-center gap-1 text-[10px]">` +
+            `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">ĐL: ${x.soloOrders}</span>` +
+            (x.coSellPrimaryOrders + x.coSellTechOrders > 0
+              ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">PH: ${x.coSellPrimaryOrders + x.coSellTechOrders}</span>`
+              : '') +
+            (x.crossStoreOrders > 0
+              ? `<span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700">CH khác: ${x.crossStoreOrders}</span>`
+              : '') +
+            `</div>`;
+
           return (
             `<tr class="hover:bg-slate-50">` +
-            `<td class="p-2 font-semibold">${esc(x.name)}</td>` +
-            `<td class="p-2 text-right">${fmtNumber(x.c)}</td>` +
-            `<td class="p-2 text-right">${fmtNumber(x.g)}</td>` +
-            `<td class="p-2 text-right font-bold text-emerald-700">${fmtNumber(x.p)}</td>` +
-            `<td class="p-2 text-right">${fmtCurrency(x.v)}</td>` +
-            `<td class="p-2 text-right font-extrabold text-amber-700">${fmtCurrency(x.commission)}</td>` +
+            `<td class="p-2 font-semibold"><div class="flex items-center gap-1.5">${esc(x.name)} ${roleBadgeHtml(x.role)}</div></td>` +
+            `<td class="p-2 text-right">${targetCell}</td>` +
+            `<td class="p-2 text-right">${ptsCell}</td>` +
+            `<td class="p-2 text-right">${fmtCurrency(x.revenue)}</td>` +
+            `<td class="p-2 text-center">${modeCell}</td>` +
+            `<td class="p-2 text-right font-extrabold text-amber-700">${fmtCurrency(x.totalCommission)}</td>` +
             `<td class="p-2 text-center">` +
             `<button type="button" data-commission-staff="${esc(x.key)}" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${isOpen ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'}">` +
-            `${isOpen ? 'Đang xem' : `Xem ${x.items.size} SP`}` +
+            `${isOpen ? 'Đang xem' : `Xem ${x.items.length} đơn`}` +
             `</button></td>` +
-            `<td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.p / totalStaffPts : 0)}</td></tr>`
+            `<td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.pointsOwned / totalStaffPts : 0)}</td></tr>`
           );
         })
         .join('') || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Chưa có dữ liệu giao dịch phù hợp</td></tr>';
 
-    renderStaffCommissionDetail(staffMap);
+    renderStaffCommissionDetail(ledger);
 
     // 2. Product Table & Top 10
+    const center = filterRecords('CENTER', true);
+    const gcsm = filterRecords('GCSM', true);
     const prodMap = new Map();
     const addP = (r, src) => {
       const name = src === 'CENTER' ? r.model || r.product : r.product || r.model;
@@ -1593,79 +1688,9 @@
   function renderStaffAssessment() {
     const root = document.getElementById('mgStaffAssessment');
     if (!root) return;
-    const selectedStaff = document.getElementById('dashStaff')?.value || 'ALL';
-    const centerAll = filterRecords('CENTER', false);
-    const gcsmAll = filterRecords('GCSM', false);
-
-    const rows = [];
-    centerAll.forEach((r) =>
-      rows.push({
-        name: resolveStaff(r.kpi_staff || r.creator),
-        source: 'CENTER',
-        points: Number(r.points) || 0,
-        revenue: getCenterRevenue(r),
-        commission: getRecordCommission(r, 'CENTER').commissionTotal,
-        qty: Number(r.qty) || 0,
-        product: r.model || r.product || 'Chưa rõ',
-        category: r.type || r.category || 'Khác'
-      })
-    );
-    gcsmAll.forEach((r) =>
-      rows.push({
-        name: resolveStaff(r.creator),
-        source: 'GCSM',
-        points: Number(r.points) || 0,
-        revenue: getGcsmRevenue(r),
-        commission: getRecordCommission(r, 'GCSM').commissionTotal,
-        qty: Number(r.qty) || 0,
-        product: r.product || r.model || 'Chưa rõ',
-        category: r.type || r.category || 'Khác'
-      })
-    );
-
-    const map = new Map();
-    rows.forEach((r) => {
-      const k = window.RuleEngine.normStaff(r.name);
-      if (!k) return;
-      const cur = map.get(k) || {
-        name: r.name,
-        centerPoints: 0,
-        gcsmPoints: 0,
-        points: 0,
-        revenue: 0,
-        commission: 0,
-        orders: 0,
-        qty: 0,
-        categories: new Map(),
-        products: new Map()
-      };
-      if (r.source === 'CENTER') cur.centerPoints += r.points;
-      else cur.gcsmPoints += r.points;
-      cur.points += r.points;
-      cur.revenue += r.revenue;
-      cur.commission += r.commission;
-      cur.orders++;
-      cur.qty += r.qty;
-      const c = cur.categories.get(r.category) || { points: 0, qty: 0 };
-      c.points += r.points;
-      c.qty += r.qty;
-      cur.categories.set(r.category, c);
-      const p = cur.products.get(r.product) || { points: 0, qty: 0 };
-      p.points += r.points;
-      p.qty += r.qty;
-      cur.products.set(r.product, p);
-      map.set(k, cur);
-    });
-
-    const allStaff = Array.from(map.values()).sort((a, b) => b.points - a.points || b.commission - a.commission || b.revenue - a.revenue);
-    const list =
-      selectedStaff === 'ALL'
-        ? allStaff
-        : allStaff.filter((x) => window.RuleEngine.normStaff(x.name) === window.RuleEngine.normStaff(selectedStaff));
-
-    const teamPoints = allStaff.reduce((s, x) => s + x.points, 0);
-    const teamRevenue = allStaff.reduce((s, x) => s + x.revenue, 0);
-    const teamCommission = allStaff.reduce((s, x) => s + x.commission, 0);
+    const ledger = lastCommissionLedger || computeActiveCommissionLedger();
+    const allStaffRaw = ledger ? ledger.allStaffList : [];
+    const list = ledger ? ledger.staffList : [];
 
     if (!list.length) {
       root.innerHTML =
@@ -1673,47 +1698,79 @@
       return;
     }
 
+    const catStatsMap = new Map();
+    const prodStatsMap = new Map();
+    (ledger.windowEntries || []).forEach((it) => {
+      if (!it.eligible || !it.primaryKey) return;
+      if (!catStatsMap.has(it.primaryKey)) catStatsMap.set(it.primaryKey, new Map());
+      if (!prodStatsMap.has(it.primaryKey)) prodStatsMap.set(it.primaryKey, new Map());
+      const cMap = catStatsMap.get(it.primaryKey);
+      const cCur = cMap.get(it.type || 'KHÁC') || { points: 0, qty: 0 };
+      cCur.points += it.points;
+      cCur.qty += it.qty;
+      cMap.set(it.type || 'KHÁC', cCur);
+
+      const pMap = prodStatsMap.get(it.primaryKey);
+      const pName = it.model || it.product || 'Chưa rõ';
+      const pCur = pMap.get(pName) || { points: 0, qty: 0 };
+      pCur.points += it.points;
+      pCur.qty += it.qty;
+      pMap.set(pName, pCur);
+    });
+
+    const teamPoints = allStaffRaw.reduce((s, x) => s + x.pointsOwned, 0);
+    const teamRevenue = allStaffRaw.reduce((s, x) => s + x.revenue, 0);
+    const teamCommission = allStaffRaw.reduce((s, x) => s + x.totalCommission, 0);
+
     const cats = window.AppStore.state.data.categories;
     const cards = list
       .map((x) => {
-        const idx = allStaff.indexOf(x);
-        const share = teamPoints ? x.points / teamPoints : 0;
+        const idx = allStaffRaw.indexOf(x);
+        const share = teamPoints ? x.pointsOwned / teamPoints : 0;
         const revShare = teamRevenue ? x.revenue / teamRevenue : 0;
-        const topCat = Array.from(x.categories.entries()).sort((a, b) => b[1].points - a[1].points)[0];
+        const xCats = catStatsMap.get(x.key) || new Map();
+        const xProds = prodStatsMap.get(x.key) || new Map();
+        const topCat = Array.from(xCats.entries()).sort((a, b) => b[1].points - a[1].points)[0];
         const strongest = topCat ? topCat[0] : 'Chưa xác định';
         const weakCats = cats
           .filter((c) => c.key !== 'TOTAL' && Number(c.target) > 0)
           .map((c) => {
-            const found = Array.from(x.categories.entries()).find(
+            const found = Array.from(xCats.entries()).find(
               ([name]) => window.RuleEngine.normKey(name) === window.RuleEngine.normKey(c.name) || window.RuleEngine.normKey(name) === window.RuleEngine.normKey(c.key)
             );
             return { name: c.name, points: found ? found[1].points : 0 };
           })
           .sort((a, b) => a.points - b.points);
         const weakest = weakCats.find((c) => c.points === 0) || weakCats[0];
-        const rank = idx === 0 ? 'Dẫn đầu' : idx < Math.max(2, Math.ceil(allStaff.length / 3)) ? 'Nhóm khá' : 'Cần cải thiện';
-
+        const rank = idx === 0 ? 'Dẫn đầu' : idx < Math.max(2, Math.ceil(allStaffRaw.length / 3)) ? 'Nhóm khá' : 'Cần cải thiện';
         let verdict = 'Đang có đóng góp tốt';
         let plan = [
           'Duy trì hiệu suất hiện tại và nâng tỷ lệ chuyển đổi từ khách tư vấn.',
           `Phát triển thêm nhóm ${weakest ? weakest.name : strongest} để đa dạng điểm.`,
           'Kết hợp tư vấn phụ kiện / OPPO Care khi chốt máy.'
         ];
-        if (idx === 0 && share >= 0.25) {
+        if (x.role === 'KTV' && x.pointsOwned === 0) {
+          verdict = 'KTV phối hợp bán hàng';
+          plan = [
+            'Tiếp tục hỗ trợ CX chốt đơn phối hợp (hưởng 40% hoa hồng đơn).',
+            'Ghi nhận đầy đủ tên KTV phối hợp trên Center SO để chia đúng 60/40.',
+            'Chủ động tư vấn phụ kiện/dịch vụ cho khách sửa chữa để tăng đơn KTV.'
+          ];
+        } else if (idx === 0 && share >= 0.25) {
           verdict = 'Nhân sự dẫn đầu';
           plan = [
             'Duy trì nhịp bán và chia sẻ kinh nghiệm chốt đơn cho đội nhóm.',
             `Tiếp tục khai thác nhóm ${strongest} đồng thời mở rộng thêm nhóm hàng khác.`,
-            'Theo dõi chất lượng đơn và chăm sóc khách hàng sau bán.'
+            'Theo dõi chất lượng đơn và đẩy mạnh điểm vượt Target (>100% đạt 40K/đ).'
           ];
-        } else if (x.points === 0) {
+        } else if (x.pointsOwned === 0) {
           verdict = 'Chưa phát sinh điểm';
           plan = [
             'Rà soát các giao dịch chưa có điểm hoặc thông tin người lên đơn.',
             'Chủ động tiếp cận khách hàng có nhu cầu Phone, IoT và phụ kiện.',
             'Theo dõi kết quả theo từng ca làm việc.'
           ];
-        } else if (share < 0.1 || idx >= Math.ceil(allStaff.length * 0.67)) {
+        } else if (share < 0.1 || idx >= Math.ceil(allStaffRaw.length * 0.67)) {
           verdict = 'Cần tăng tốc';
           plan = [
             'Tăng lượt tiếp cận và đặt mục tiêu giao dịch tối thiểu mỗi ca.',
@@ -1722,7 +1779,7 @@
           ];
         }
 
-        const topProds = Array.from(x.products.entries())
+        const topProds = Array.from(xProds.entries())
           .sort((a, b) => b[1].qty - a[1].qty)
           .slice(0, 2)
           .map(([n]) => esc(n))
@@ -1731,24 +1788,24 @@
         return (
           `<article class="rounded-xl border border-slate-200 overflow-hidden">` +
           `<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 bg-slate-50 px-4 py-3 border-b border-slate-100">` +
-          `<div><div class="font-bold text-sm text-slate-900">${idx + 1}. ${esc(x.name)}</div>` +
-          `<div class="text-[11px] text-slate-500 mt-0.5">Xếp hạng ${idx + 1}/${allStaff.length} • ${esc(rank)} • ${esc(verdict)}</div></div>` +
-          `<div class="flex flex-wrap items-center gap-2"><span class="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">Hoa hồng: ${fmtCurrency(x.commission)}</span>` +
-          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.points)} điểm <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div></div>` +
+          `<div><div class="font-bold text-sm text-slate-900 flex flex-wrap items-center gap-1.5">${idx + 1}. ${esc(x.name)} ${roleBadgeHtml(x.role)}</div>` +
+          `<div class="text-[11px] text-slate-500 mt-0.5">Xếp hạng ${idx + 1}/${allStaffRaw.length} • ${esc(rank)} • ${esc(verdict)}</div></div>` +
+          `<div class="flex flex-wrap items-center gap-2"><span class="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">Hoa hồng: ${fmtCurrency(x.totalCommission)}</span>` +
+          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.pointsOwned)} điểm <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div></div>` +
           `<div class="grid grid-cols-2 lg:grid-cols-6 gap-2 p-3">` +
           [
-            ['Center SO', `${fmtNumber(x.centerPoints)} điểm`],
-            ['GCSM SO', `${fmtNumber(x.gcsmPoints)} điểm`],
+            ['Điểm 30K (≤100%)', `${fmtNumber(x.inTargetPts)} đ`],
+            ['Điểm 40K (>100%)', `${fmtNumber(x.overTargetPts)} đ`],
             ['Doanh thu', fmtCurrency(x.revenue)],
-            ['Hoa hồng', fmtCurrency(x.commission)],
-            ['Giao dịch', fmtNumber(x.orders)],
+            ['Hoa hồng 30K/40K', fmtCurrency(x.totalCommission)],
+            ['ĐL / Phối hợp', `${x.soloOrders} ĐL / ${x.coSellPrimaryOrders + x.coSellTechOrders} PH`],
             ['Số lượng', `${fmtNumber(x.qty)} SP`]
           ]
             .map((z) => `<div class="rounded-lg bg-white border border-slate-100 p-2"><div class="text-[10px] text-slate-500">${z[0]}</div><div class="text-xs font-bold text-slate-800 mt-1">${z[1]}</div></div>`)
             .join('') +
           `</div><div class="grid grid-cols-1 lg:grid-cols-2 gap-3 px-4 pb-4">` +
           `<div class="rounded-lg border border-slate-100 p-3"><div class="text-xs font-bold text-slate-700 mb-2">Nhận xét kết quả</div>` +
-          `<p class="text-xs text-slate-600">Đóng góp ${fmtPercent(share)} điểm, ${fmtPercent(revShare)} doanh thu nhóm và <b>${fmtCurrency(x.commission)}</b> hoa hồng. Thế mạnh: <b>${esc(strongest)}</b>.</p>` +
+          `<p class="text-xs text-slate-600">Đóng góp ${fmtPercent(share)} điểm, ${fmtPercent(revShare)} doanh thu nhóm và <b>${fmtCurrency(x.totalCommission)}</b> hoa hồng (Độc lập ${fmtCurrency(x.soloCommission)} • Phối hợp ${fmtCurrency(x.coSellPrimaryCommission + x.coSellTechCommission)}). Thế mạnh: <b>${esc(strongest)}</b>.</p>` +
           `<p class="text-[11px] text-slate-500 mt-2">Sản phẩm nổi bật: ${topProds || 'Chưa có'}</p></div>` +
           `<div class="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3"><div class="text-xs font-bold text-slate-700 mb-2">Kế hoạch hành động</div>` +
           `<ol class="list-decimal pl-4 space-y-1 text-xs text-slate-600">${plan.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div></div></article>`
@@ -1758,11 +1815,11 @@
 
     root.innerHTML =
       `<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">` +
-      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Nhân viên có đơn</div><div class="text-xl font-extrabold mt-1">${list.length}</div></div>` +
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Nhân sự có phát sinh</div><div class="text-xl font-extrabold mt-1">${list.length}</div></div>` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng điểm đội nhóm</div><div class="text-xl font-extrabold mt-1">${fmtNumber(teamPoints)}</div></div>` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng doanh thu</div><div class="text-lg font-extrabold mt-1">${fmtCurrency(teamRevenue)}</div></div>` +
       `<div class="rounded-xl bg-amber-50 border border-amber-200/70 p-3"><div class="text-[11px] text-amber-800 font-semibold">Tổng hoa hồng nhóm</div><div class="text-lg font-extrabold text-amber-700 mt-1">${fmtCurrency(teamCommission)}</div></div>` +
-      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng giao dịch</div><div class="text-xl font-extrabold mt-1">${fmtNumber(rows.length)}</div></div></div>${cards}`;
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng đơn hợp lệ</div><div class="text-xl font-extrabold mt-1">${fmtNumber((ledger.windowEntries || []).filter((e) => e.eligible).length)}</div></div></div>${cards}`;
   }
 
   function populateTransactionFilters() {
@@ -1789,78 +1846,105 @@
   function renderTransactionsTable() {
     const sourceFilter = document.getElementById('txSourceFilter')?.value || 'ALL';
     const typeFilter = document.getElementById('txTypeFilter')?.value || 'ALL';
+    const commFilter = document.getElementById('txCommFilter')?.value || 'ALL';
     const search = (document.getElementById('txSearchInput')?.value || '').toLowerCase().trim();
+    const ledger = lastCommissionLedger || computeActiveCommissionLedger();
+    const entries = ledger ? ledger.filteredEntries || [] : [];
+    const staffDir = (ledger?.directory || []).slice().sort((a, b) => {
+      const aTech = a.role === 'KTV' ? 0 : 1;
+      const bTech = b.role === 'KTV' ? 0 : 1;
+      return (aTech - bTech) || a.name.localeCompare(b.name, 'vi');
+    });
+    const canEditOrders = !window.AppStore.state.workspaceReadOnly && (!window.SupabaseAuth?.isConfigured?.() || window.SupabaseAuth.getState().isAdmin || window.AppStore.state.workspaceScope === 'personal');
 
-    const unified = [];
-    if (sourceFilter === 'ALL' || sourceFilter === 'CENTER') {
-      filterRecords('CENTER', true).forEach((r) => {
-        const comm = getRecordCommission(r, 'CENTER');
-        unified.push({
-          source: 'Center SO',
-          time: r.time,
-          order_no: r.order_no,
-          product: r.product || r.model,
-          type: String(r.type || r.category || '').toUpperCase(),
-          staff: resolveStaff(r.kpi_staff || r.creator),
-          qty: r.qty,
-          revenue: getCenterRevenue(r),
-          points: r.points,
-          commission: comm.commissionTotal,
-          commissionNote: comm.matchedProduct || comm.reason
-        });
-      });
-    }
-    if (sourceFilter === 'ALL' || sourceFilter === 'GCSM') {
-      filterRecords('GCSM', true).forEach((r) => {
-        const comm = getRecordCommission(r, 'GCSM');
-        unified.push({
-          source: 'GCSM SO',
-          time: r.time,
-          order_no: r.order_no,
-          product: r.product,
-          type: String(r.type || '').toUpperCase(),
-          staff: resolveStaff(r.creator),
-          qty: r.qty,
-          revenue: getGcsmRevenue(r),
-          points: r.points,
-          commission: comm.commissionTotal,
-          commissionNote: comm.matchedProduct || comm.reason
-        });
-      });
-    }
-
-    const filtered = unified
+    const filtered = entries
       .filter((item) => {
+        if (sourceFilter !== 'ALL' && item.source !== sourceFilter) return false;
         if (typeFilter !== 'ALL' && item.type !== typeFilter) return false;
+        if (commFilter === 'SOLO' && (!item.eligible || item.isCoSell)) return false;
+        if (commFilter === 'COSELL' && (!item.eligible || !item.isCoSell)) return false;
+        if (commFilter === 'OVER_TARGET' && !(item.overTargetPts > 0)) return false;
+        if (commFilter === 'CROSS_STORE' && !item.isCrossStore) return false;
+        if (commFilter === 'EXCLUDED' && item.eligible) return false;
         if (search) {
-          const hay = `${item.order_no} ${item.product} ${item.staff} ${item.type}`.toLowerCase();
+          const hay = `${item.order_no} ${item.product} ${item.primaryStaff} ${item.coTech} ${item.type}`.toLowerCase();
           if (!hay.includes(search)) return false;
         }
         return true;
       })
-      .sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+      .sort((a, b) => (b.tsMs - a.tsMs) || (b.seq - a.seq));
 
     const displayList = filtered.slice(0, 200);
     document.getElementById('txTableBody').innerHTML =
       displayList
-        .map(
-          (item) => `
-      <tr class="hover:bg-slate-50">
-        <td class="py-2 px-3">
-          <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${item.source === 'Center SO' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}">${item.source}</span>
-        </td>
-        <td class="py-2 px-3 text-slate-500 whitespace-nowrap">${esc(item.time)}</td>
-        <td class="py-2 px-3 font-mono text-[11px] text-slate-600">${esc(item.order_no)}</td>
-        <td class="py-2 px-3 font-medium text-slate-800">${esc(item.product)}</td>
-        <td class="py-2 px-3 text-slate-500">${esc(item.type || '-')}</td>
-        <td class="py-2 px-3 text-slate-700">${esc(item.staff)}</td>
-        <td class="py-2 px-3 text-right">${fmtNumber(item.qty)}</td>
-        <td class="py-2 px-3 text-right text-slate-600">${fmtCurrency(item.revenue)}</td>
-        <td class="py-2 px-3 text-right font-bold ${item.points > 0 ? 'text-emerald-700' : 'text-slate-400'}">${fmtNumber(item.points)}</td>
-        <td class="py-2 px-3 text-right font-bold ${item.commission > 0 ? 'text-amber-700' : 'text-slate-400'}" title="${esc(item.commissionNote || '')}">${fmtCurrency(item.commission)}</td>
-      </tr>`
-        )
-        .join('') || '<tr><td colspan="10" class="py-6 text-center text-slate-400">Không có giao dịch nào phù hợp bộ lọc.</td></tr>';
+        .map((item) => {
+          const ov = item.override || { mode: 'AUTO', coTech: '', crossStore: false };
+          const effectiveMode = ov.mode || 'AUTO';
+          const showCoTechPicker = effectiveMode === 'COSELL' || (effectiveMode === 'AUTO' && item.isCoSell);
+          const selectedCoTech = ov.coTech || item.coTech || '';
+          const techOptionsHtml =
+            '<option value="">-- Chọn KTV phối hợp --</option>' +
+            staffDir
+              .filter((s) => s.key !== item.primaryKey)
+              .map(
+                (s) =>
+                  `<option value="${esc(s.name)}" ${window.RuleEngine.normStaff(selectedCoTech) === s.key ? 'selected' : ''}>${esc(s.name)} (${s.role === 'KTV' ? 'KTV' : s.role})</option>`
+              )
+              .join('');
+
+          const controlHtml = canEditOrders
+            ? `<div class="space-y-1 min-w-[165px]">` +
+              `<select data-tx-mode="${esc(item.orderKey)}" class="w-full border border-slate-200 rounded px-1.5 py-1 text-[11px] bg-white font-medium">` +
+              `<option value="AUTO" ${effectiveMode === 'AUTO' ? 'selected' : ''}>Tự động (${item.isCoSell && ov.mode !== 'COSELL' ? 'PH 60/40' : 'Độc lập'})</option>` +
+              `<option value="COSELL" ${effectiveMode === 'COSELL' ? 'selected' : ''}>Phối hợp KTV (60/40)</option>` +
+              `<option value="SOLO" ${effectiveMode === 'SOLO' ? 'selected' : ''}>Ép Độc lập (100%)</option>` +
+              `<option value="EXCLUDE" ${effectiveMode === 'EXCLUDE' ? 'selected' : ''}>Loại trừ / Vật tư HM</option>` +
+              `</select>` +
+              (showCoTechPicker
+                ? `<select data-tx-cotech="${esc(item.orderKey)}" class="w-full border border-indigo-200 rounded px-1.5 py-1 text-[10px] bg-indigo-50/70 text-indigo-900 font-semibold">${techOptionsHtml}</select>`
+                : '') +
+              `<label class="inline-flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer">` +
+              `<input type="checkbox" data-tx-cross="${esc(item.orderKey)}" ${item.isCrossStore ? 'checked' : ''} class="rounded border-slate-300" />` +
+              `<span>Hỗ trợ CH khác</span>` +
+              `</label></div>`
+            : `<div class="text-[11px]">` +
+              (item.isCoSell
+                ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">PH 60/40 • KTV: ${esc(item.coTech)}</span>`
+                : item.eligible
+                ? '<span class="text-slate-600">Độc lập 100%</span>'
+                : `<span class="text-slate-400">${esc(item.eligReason)}</span>`) +
+              (item.isCrossStore ? '<div class="text-[10px] text-teal-700">Hỗ trợ CH khác</div>' : '') +
+              `</div>`;
+
+          const ptsHtml = !item.eligible
+            ? `<span class="text-slate-400">${fmtNumber(item.rawPoints)}</span>`
+            : item.overTargetPts !== 0
+            ? `<div><span class="text-emerald-700">${fmtNumber(item.inTargetPts)}</span>+<span class="text-amber-700 font-extrabold">${fmtNumber(item.overTargetPts)}</span></div><div class="text-[10px] text-slate-400">${fmtNumber(item.cumBefore)}→${fmtNumber(item.cumAfter)}</div>`
+            : `<div>${fmtNumber(item.points)}</div><div class="text-[10px] text-slate-400">${fmtNumber(item.cumBefore)}→${fmtNumber(item.cumAfter)}</div>`;
+
+          const commHtml = !item.eligible
+            ? `<div class="text-slate-400">0 ₫</div><div class="text-[10px] text-slate-400">${esc(item.eligReason)}</div>`
+            : item.isCoSell
+            ? `<div class="font-extrabold text-amber-700">${fmtCurrency(item.totalCommission)}</div><div class="text-[10px] text-indigo-700">60%: ${fmtCurrency(item.primaryCommission)} • 40%: ${fmtCurrency(item.techCommission)}</div>`
+            : `<div class="font-bold text-amber-700">${fmtCurrency(item.totalCommission)}</div><div class="text-[10px] text-slate-500">${item.overTargetPts > 0 ? 'Có 40K/đ' : '30K/đ'}</div>`;
+
+          return (
+            `<tr class="hover:bg-slate-50">` +
+            `<td class="py-2 px-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-semibold ${item.source === 'CENTER' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}">${item.source === 'CENTER' ? 'Center SO' : 'GCSM SO'}</span></td>` +
+            `<td class="py-2 px-2.5 text-slate-500 whitespace-nowrap">${esc(item.time)}</td>` +
+            `<td class="py-2 px-2.5 font-mono text-[11px] text-slate-600">${esc(item.order_no)}</td>` +
+            `<td class="py-2 px-2.5 font-medium text-slate-800">${esc(item.product)}</td>` +
+            `<td class="py-2 px-2.5 text-slate-500">${esc(item.type || '-')}</td>` +
+            `<td class="py-2 px-2.5"><div class="font-semibold text-slate-700">${esc(item.primaryStaff)}</div><div>${roleBadgeHtml(item.primaryRole)}</div></td>` +
+            `<td class="py-2 px-2.5">${controlHtml}</td>` +
+            `<td class="py-2 px-2 text-right">${fmtNumber(item.qty)}</td>` +
+            `<td class="py-2 px-2.5 text-right text-slate-600">${fmtCurrency(item.revenue)}</td>` +
+            `<td class="py-2 px-2.5 text-right font-bold ${item.points > 0 ? 'text-emerald-700' : 'text-slate-400'}">${ptsHtml}</td>` +
+            `<td class="py-2 px-2.5 text-right" title="${esc(item.ruleLabel || '')}">${commHtml}</td>` +
+            `</tr>`
+          );
+        })
+        .join('') || '<tr><td colspan="11" class="py-6 text-center text-slate-400">Không có giao dịch nào phù hợp bộ lọc.</td></tr>';
 
     document.getElementById('txPaginationInfo').textContent = `Hiển thị ${displayList.length} / ${filtered.length} giao dịch phù hợp`;
   }
@@ -2278,34 +2362,79 @@
     populateTargetOwnerSelect();
     renderTargetEditorInputs();
     renderRuleTable();
-    renderCommissionTable();
+    renderCommissionPolicyEditor();
     populateSettingsForm();
     renderAdminMembersTable(false);
   }
 
-  function renderCommissionTable() {
-    const tbody = document.getElementById('commissionTableBody');
-    if (!tbody || !window.RuleEngine?.getAllCommissionRules) return;
-    const search = (document.getElementById('commissionSearchInput')?.value || '').toLowerCase().trim();
-    const all = window.RuleEngine.getAllCommissionRules();
-    const filtered = all.filter((r) => !search || r.product.toLowerCase().includes(search));
+  function renderCommissionPolicyEditor() {
+    const tbody = document.getElementById('commissionStaffConfigBody');
+    if (!tbody || !window.CommissionEngine) return;
+    const ledger = lastCommissionLedger || computeActiveCommissionLedger();
+    const policy = ledger ? ledger.policy : window.CommissionEngine.getPolicy(window.AppStore.state.data);
+    const dir = ledger ? ledger.directory : [];
+
+    const hasCxEl = document.getElementById('commStoreHasCxSelect');
+    if (hasCxEl) hasCxEl.value = policy.storeHasCx ? 'true' : 'false';
+    const gcsmChk = document.getElementById('commIncludeGcsmChk');
+    if (gcsmChk) gcsmChk.checked = Boolean(policy.includeGcsmEligible);
+    const targetOvEl = document.getElementById('commStoreTargetOverrideInput');
+    if (targetOvEl) targetOvEl.value = policy.storeTargetOverride > 0 ? String(policy.storeTargetOverride) : '';
     const countEl = document.getElementById('commissionCountText');
-    if (countEl) countEl.textContent = `${all.length} mức thưởng`;
+    if (countEl) {
+      const storeTxt = ledger ? `Target CH: ${fmtNumber(ledger.storeTarget)}đ` : '';
+      countEl.textContent = `${dir.length} nhân sự${storeTxt ? ` • ${storeTxt}` : ''}`;
+    }
 
     tbody.innerHTML =
-      filtered
-        .map(
-          (r) => `
-      <tr class="hover:bg-slate-50">
-        <td class="py-1.5 px-3 font-medium text-slate-800">${esc(r.product)}</td>
-        <td class="py-1.5 px-3 text-right font-bold text-amber-700">${fmtCurrency(r.reward)}</td>
-        <td class="py-1.5 px-3 text-right whitespace-nowrap space-x-2">
-          <button type="button" data-edit-commission="${esc(r.product)}" data-edit-reward="${r.reward}" class="text-emerald-700 hover:underline text-xs font-semibold">Sửa</button>
-          <button type="button" data-delete-commission="${esc(r.product)}" class="text-rose-600 hover:underline text-xs">Xóa</button>
-        </td>
-      </tr>`
-        )
-        .join('') || '<tr><td colspan="3" class="py-4 text-center text-slate-400">Không tìm thấy mức thưởng phù hợp.</td></tr>';
+      dir
+        .map((s) => {
+          const stats = ledger?.staffMap?.get(s.key) || null;
+          const role = s.role || 'CX';
+          const disableTarget = role === 'KTV' || role === 'CX_PROBATION' || role === 'CHT';
+          const targetPlaceholder =
+            role === 'CHT'
+              ? policy.storeHasCx
+                ? '30K cố định'
+                : 'Dùng Target CH'
+              : role === 'KTV'
+              ? 'Không giao Target'
+              : role === 'CX_PROBATION'
+              ? 'Thử việc 30K'
+              : 'Nhập Target CX...';
+          const monthlyPts = stats ? stats.monthlyPoints : 0;
+          const pctTxt =
+            role === 'CX' && s.personalTarget > 0
+              ? ` (${fmtPercent(monthlyPts / s.personalTarget)})`
+              : role === 'CHT' && !policy.storeHasCx && ledger?.storeTarget > 0
+              ? ` (${fmtPercent(ledger.storeCumPoints / ledger.storeTarget)})`
+              : '';
+          const commAmt = stats ? stats.totalCommission : 0;
+          const isSavedProfile = Boolean(policy.staffProfiles?.[s.key]);
+
+          return (
+            `<tr class="hover:bg-slate-50" data-comm-staff-row="${esc(s.key)}" data-comm-name="${esc(s.name)}">` +
+            `<td class="py-2 px-3 font-semibold text-slate-800">${esc(s.name)} ${roleBadgeHtml(role)}</td>` +
+            `<td class="py-2 px-3">` +
+            `<select data-comm-role="${esc(s.key)}" class="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white font-medium">` +
+            `<option value="CX" ${role === 'CX' ? 'selected' : ''}>CX (30K / 40K Target riêng)</option>` +
+            `<option value="CHT" ${role === 'CHT' ? 'selected' : ''}>CHT (Cửa hàng trưởng)</option>` +
+            `<option value="KTV" ${role === 'KTV' ? 'selected' : ''}>KTV (40% PH / 30K ĐL)</option>` +
+            `<option value="CX_PROBATION" ${role === 'CX_PROBATION' ? 'selected' : ''}>CX thử việc (30K cố định)</option>` +
+            `</select></td>` +
+            `<td class="py-2 px-3 text-right">` +
+            `<input type="number" min="0" step="1" data-comm-target="${esc(s.key)}" value="${disableTarget ? '' : s.personalTarget || ''}" ${disableTarget ? 'disabled' : ''} placeholder="${esc(targetPlaceholder)}" class="w-32 border border-slate-300 rounded-lg px-2 py-1 text-xs text-right disabled:bg-slate-100 disabled:text-slate-400" />` +
+            `</td>` +
+            `<td class="py-2 px-3 text-right text-slate-700 font-medium">${fmtNumber(monthlyPts)}đ${pctTxt}</td>` +
+            `<td class="py-2 px-3 text-right font-bold ${commAmt > 0 ? 'text-amber-700' : 'text-slate-400'}">${fmtCurrency(commAmt)}</td>` +
+            `<td class="py-2 px-3 text-right">` +
+            (isSavedProfile
+              ? `<button type="button" data-comm-remove="${esc(s.key)}" class="text-rose-600 hover:underline text-xs">Đặt lại</button>`
+              : '<span class="text-[10px] text-slate-400">Mặc định</span>') +
+            `</td></tr>`
+          );
+        })
+        .join('') || '<tr><td colspan="6" class="py-4 text-center text-slate-400">Chưa có nhân sự nào trong dữ liệu.</td></tr>';
   }
 
   function renderRuleTable() {
@@ -2364,19 +2493,9 @@
       };
     });
 
-    const staffMap = new Map();
     const prodMap = new Map();
-    const pushRow = (name, source, points, rev, commission, qty, prod, type) => {
-      const sk = window.RuleEngine.normStaff(name);
-      if (sk) {
-        const cur = staffMap.get(sk) || { name, centerPoints: 0, gcsmPoints: 0, points: 0, revenue: 0, commission: 0 };
-        if (source === 'CENTER') cur.centerPoints += points;
-        else cur.gcsmPoints += points;
-        cur.points += points;
-        cur.revenue += rev;
-        cur.commission += commission;
-        staffMap.set(sk, cur);
-      }
+    const ledger = lastCommissionLedger || computeActiveCommissionLedger();
+    const pushProd = (prod, type, points, qty, rev) => {
       const pk = window.RuleEngine.normKey(prod) || 'khac';
       const pcur = prodMap.get(pk) || { name: prod || 'Chưa rõ', type: type || 'Khác', qty: 0, points: 0, revenue: 0 };
       pcur.qty += qty;
@@ -2386,40 +2505,30 @@
     };
 
     center.forEach((r) =>
-      pushRow(
-        resolveStaff(r.kpi_staff || r.creator),
-        'CENTER',
-        Number(r.points) || 0,
-        getCenterRevenue(r),
-        getRecordCommission(r, 'CENTER').commissionTotal,
-        Number(r.qty) || 0,
-        r.model || r.product,
-        r.type || r.category
-      )
+      pushProd(r.model || r.product, r.type || r.category, Number(r.points) || 0, Number(r.qty) || 0, getCenterRevenue(r))
     );
     gcsm.forEach((r) =>
-      pushRow(
-        resolveStaff(r.creator),
-        'GCSM',
-        Number(r.points) || 0,
-        getGcsmRevenue(r),
-        getRecordCommission(r, 'GCSM').commissionTotal,
-        Number(r.qty) || 0,
-        r.product || r.model,
-        r.type || r.category
-      )
+      pushProd(r.product || r.model, r.type || r.category, Number(r.points) || 0, Number(r.qty) || 0, getGcsmRevenue(r))
     );
 
-    const staff = Array.from(staffMap.values())
-      .sort((a, b) => b.points - a.points || b.commission - a.commission || b.revenue - a.revenue)
-      .map((x) => ({
-        ...x,
-        points: Number(x.points.toFixed(1)),
-        centerPoints: Number(x.centerPoints.toFixed(1)),
-        gcsmPoints: Number(x.gcsmPoints.toFixed(1)),
-        revenueFormatted: fmtCurrency(x.revenue),
-        commissionFormatted: fmtCurrency(x.commission)
-      }));
+    const staff = (ledger?.staffList || []).map((x) => ({
+      name: x.name,
+      role: x.role,
+      personalTarget: x.personalTarget,
+      monthlyPoints: Number(x.monthlyPoints.toFixed(1)),
+      completionPct: x.completionRate > 0 ? fmtPercent(x.completionRate) : null,
+      centerPoints: Number(x.centerPoints.toFixed(1)),
+      gcsmPoints: Number(x.gcsmPoints.toFixed(1)),
+      points: Number(x.pointsOwned.toFixed(1)),
+      inTargetPts: Number(x.inTargetPts.toFixed(1)),
+      overTargetPts: Number(x.overTargetPts.toFixed(1)),
+      soloOrders: x.soloOrders,
+      coSellOrders: x.coSellPrimaryOrders + x.coSellTechOrders,
+      revenue: x.revenue,
+      commission: x.totalCommission,
+      revenueFormatted: fmtCurrency(x.revenue),
+      commissionFormatted: fmtCurrency(x.totalCommission)
+    }));
 
     const topProducts = Array.from(prodMap.values())
       .sort((a, b) => b.points - a.points || b.qty - a.qty)
@@ -2490,6 +2599,16 @@
         totalFormatted: fmtCurrency(centerRev + gcsmRev)
       },
       categories,
+      commissionPolicy: ledger
+        ? {
+            storeHasCx: ledger.policy.storeHasCx,
+            includeGcsmEligible: ledger.policy.includeGcsmEligible,
+            storeTarget: ledger.storeTarget,
+            storeCumPoints: ledger.storeCumPoints,
+            totalCommission: (ledger.staffList || []).reduce((s, x) => s + x.totalCommission, 0),
+            totalCommissionFormatted: fmtCurrency((ledger.staffList || []).reduce((s, x) => s + x.totalCommission, 0))
+          }
+        : null,
       staff,
       topProducts,
       inventory,
@@ -3116,6 +3235,7 @@
     recalculateActuals();
     updateHeaderAndBadges();
     populateStaffSelect();
+    computeActiveCommissionLedger();
     renderHeroCards();
     renderCategoryGrid();
     renderMomComparison();
@@ -3234,6 +3354,7 @@
       showToast('Vui lòng chọn ngày cần xuất báo cáo.', 'error');
       return;
     }
+    const ledger = computeActiveCommissionLedger();
     const center = filterRecords('CENTER', true).filter((r) => String(r.date || r.time || '').slice(0, 10) === date);
     const gcsm = filterRecords('GCSM', true).filter((r) => String(r.date || r.time || '').slice(0, 10) === date);
     if (!center.length && !gcsm.length) {
@@ -3241,46 +3362,39 @@
       return;
     }
 
-    const centerRows = center.map((r) => {
-      const comm = getRecordCommission(r, 'CENTER');
+    const mapOrderRow = (r, srcLabel) => {
+      const e = getOrderCommissionEntry(r, srcLabel);
       return {
-        Nguon: 'Center SO',
+        Nguon: srcLabel === 'CENTER' ? 'Center SO' : 'GCSM SO',
         Ngay: r.date,
         Thoi_gian: r.time,
         Ma_don: r.order_no,
         San_pham: r.product || r.model,
         Nhom_hang: r.type || r.category,
-        Nhan_vien: resolveStaff(r.kpi_staff || r.creator),
+        Nguoi_chinh: e ? e.primaryStaff : resolveStaff(srcLabel === 'CENTER' ? r.kpi_staff || r.creator : r.creator),
+        KTV_phoi_hop: e?.isCoSell ? e.coTech : '',
         So_luong: Number(r.qty) || 0,
-        Doanh_thu: getCenterRevenue(r),
-        Diem: Number(r.points) || 0,
-        Hoa_hong: comm.commissionTotal,
+        Doanh_thu: srcLabel === 'CENTER' ? getCenterRevenue(r) : getGcsmRevenue(r),
+        Diem: e ? e.points : Number(r.points) || 0,
+        Diem_30K: e ? e.inTargetPts : 0,
+        Diem_40K: e ? e.overTargetPts : 0,
+        Hoa_hong: e ? e.totalCommission : 0,
+        HH_Chinh_VND: e ? e.primaryCommission : 0,
+        HH_KTV_VND: e ? e.techCommission : 0,
+        Quy_tac: e ? e.ruleLabel : '',
         Trang_thai: r.status
       };
-    });
-    const gcsmRows = gcsm.map((r) => {
-      const comm = getRecordCommission(r, 'GCSM');
-      return {
-        Nguon: 'GCSM SO',
-        Ngay: r.date,
-        Thoi_gian: r.time,
-        Ma_don: r.order_no,
-        San_pham: r.product || r.model,
-        Nhom_hang: r.type,
-        Nhan_vien: resolveStaff(r.creator),
-        So_luong: Number(r.qty) || 0,
-        Doanh_thu: getGcsmRevenue(r),
-        Diem: Number(r.points) || 0,
-        Hoa_hong: comm.commissionTotal,
-        Trang_thai: r.status
-      };
-    });
+    };
+
+    const centerRows = center.map((r) => mapOrderRow(r, 'CENTER'));
+    const gcsmRows = gcsm.map((r) => mapOrderRow(r, 'GCSM'));
 
     const staffMap = new Map();
-    [...centerRows, ...gcsmRows].forEach((r) => {
-      const k = window.RuleEngine.normStaff(r.Nhan_vien);
+    const addDailyStaff = (name, src, rev, qty, pts, comm, countOrder) => {
+      const k = window.RuleEngine.normStaff(name);
+      if (!k) return;
       const x = staffMap.get(k) || {
-        Nhan_vien: r.Nhan_vien,
+        Nhan_vien: name,
         Center_SO_Diem: 0,
         GCSM_SO_Diem: 0,
         Tong_diem: 0,
@@ -3289,14 +3403,21 @@
         So_luong: 0,
         So_giao_dich: 0
       };
-      if (r.Nguon === 'Center SO') x.Center_SO_Diem += r.Diem;
-      else x.GCSM_SO_Diem += r.Diem;
-      x.Tong_diem += r.Diem;
-      x.Tong_doanh_thu += r.Doanh_thu;
-      x.Hoa_hong_VND += r.Hoa_hong;
-      x.So_luong += r.So_luong;
-      x.So_giao_dich++;
+      if (src === 'Center SO') x.Center_SO_Diem += pts;
+      else x.GCSM_SO_Diem += pts;
+      x.Tong_diem += pts;
+      x.Tong_doanh_thu += rev;
+      x.Hoa_hong_VND += comm;
+      x.So_luong += qty;
+      if (countOrder) x.So_giao_dich++;
       staffMap.set(k, x);
+    };
+
+    [...centerRows, ...gcsmRows].forEach((r) => {
+      addDailyStaff(r.Nguoi_chinh, r.Nguon, r.Doanh_thu, r.So_luong, r.Diem, r.HH_Chinh_VND, true);
+      if (r.KTV_phoi_hop) {
+        addDailyStaff(r.KTV_phoi_hop, r.Nguon, 0, 0, 0, r.HH_KTV_VND, true);
+      }
     });
 
     const sum = (rows, key) => rows.reduce((s, r) => s + (Number(r[key]) || 0), 0);
@@ -3318,65 +3439,82 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Tong quan');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(centerRows), 'Center SO');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gcsmRows), 'GCSM SO');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Array.from(staffMap.values()).sort((a, b) => b.Tong_diem - a.Tong_diem)), 'Nhan vien');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Array.from(staffMap.values()).sort((a, b) => b.Hoa_hong_VND - a.Hoa_hong_VND || b.Tong_diem - a.Tong_diem)), 'Nhan vien');
     XLSX.writeFile(wb, `Bao_Cao_Ngay_${date}.xlsx`);
     showToast(`Đã xuất file Excel báo cáo ngày ${date}.`);
   }
 
   function exportCommissionExcel() {
-    const center = filterRecords('CENTER', true);
-    const gcsm = filterRecords('GCSM', true);
-    if (!center.length && !gcsm.length) {
+    const ledger = computeActiveCommissionLedger();
+    if (!ledger || !(ledger.filteredEntries || []).length) {
       showToast('Không có giao dịch nào trong kỳ đang lọc để xuất hoa hồng.', 'error');
       return;
     }
 
-    const staffRows = Array.from(lastCommissionStaffMap.values())
-      .sort((a, b) => b.commission - a.commission || b.p - a.p)
-      .map((x, i) => ({
-        Hang: i + 1,
-        Nhan_vien: x.name,
-        Center_SO_Diem: x.c,
-        GCSM_SO_Diem: x.g,
-        Tong_diem: x.p,
-        So_don: x.orders,
-        So_luong: x.qty,
-        Doanh_thu_VND: x.v,
-        Hoa_hong_VND: x.commission
-      }));
-
-    const detailRows = [];
-    Array.from(lastCommissionStaffMap.values())
-      .sort((a, b) => b.commission - a.commission || b.p - a.p)
-      .forEach((x) => {
-        Array.from(x.items.values())
-          .sort((a, b) => b.commission - a.commission || b.qty - a.qty)
-          .forEach((it) => {
-            detailRows.push({
-              Nhan_vien: x.name,
-              Nguon: it.source === 'CENTER' ? 'Center SO' : 'GCSM SO',
-              San_pham_ban: it.product,
-              Muc_thuong_khop: it.matchedProduct || (it.eligible ? 'Chưa có trong bảng thưởng' : 'Hàng tặng / 0đ'),
-              So_luong: it.qty,
-              Doanh_thu_VND: it.revenue,
-              Don_gia_thuong_VND: it.unitCommission,
-              Thanh_tien_hoa_hong_VND: it.commission
-            });
-          });
-      });
-
-    const ruleRows = (window.RuleEngine?.getAllCommissionRules ? window.RuleEngine.getAllCommissionRules() : []).map((r) => ({
-      San_pham: r.product,
-      Muc_thuong_VND: r.reward
+    const staffRows = (ledger.staffList || []).map((x, i) => ({
+      Hang: i + 1,
+      Nhan_vien: x.name,
+      Vai_tro: window.CommissionEngine.ROLE_META[x.role]?.short || x.role,
+      Target_diem_thang: x.effectiveTarget || 0,
+      Luy_ke_thang_diem: x.monthlyPoints,
+      Ty_le_hoan_thanh: x.effectiveTarget > 0 ? `${(x.completionRate * 100).toFixed(1)}%` : '-',
+      Diem_trong_ky: x.pointsOwned,
+      Diem_30K: x.inTargetPts,
+      Diem_40K: x.overTargetPts,
+      Don_doc_lap: x.soloOrders,
+      Don_PH_Chinh_60: x.coSellPrimaryOrders,
+      Don_PH_KTV_40: x.coSellTechOrders,
+      Ho_tro_CH_khac: x.crossStoreOrders,
+      HH_Doc_lap_VND: x.soloCommission,
+      HH_PH_Chinh_60_VND: x.coSellPrimaryCommission,
+      HH_PH_KTV_40_VND: x.coSellTechCommission,
+      Tong_hoa_hong_VND: x.totalCommission,
+      Doanh_thu_VND: x.revenue
     }));
+
+    const chronoEntries = [...(ledger.filteredEntries || [])].sort((a, b) => (a.tsMs - b.tsMs) || (a.seq - b.seq));
+    const orderRows = chronoEntries.map((it, idx) => ({
+      STT_Thoi_gian: idx + 1,
+      Thoi_gian_hoan_tat: it.time,
+      Nguon: it.source === 'CENTER' ? 'Center SO' : 'GCSM SO',
+      Ma_don: it.order_no,
+      San_pham: it.product,
+      Nhom_hang: it.type || '-',
+      So_luong: it.qty,
+      Doanh_thu_VND: it.revenue,
+      Nguoi_ban_chinh: it.primaryStaff,
+      Vai_tro: window.CommissionEngine.ROLE_META[it.primaryRole]?.short || it.primaryRole,
+      KTV_phoi_hop: it.isCoSell ? it.coTech : '',
+      Ho_tro_CH_khac: it.isCrossStore ? 'Có' : 'Không',
+      Trang_thai: it.eligible ? 'Tính hoa hồng' : 'Loại trừ / 0đ',
+      Luy_ke_truoc: it.cumBefore,
+      Luy_ke_sau: it.cumAfter,
+      Target_ap_dung: it.targetUsed || 0,
+      Diem_don: it.points,
+      Diem_30K: it.inTargetPts,
+      Diem_40K: it.overTargetPts,
+      Tong_HH_don_VND: it.totalCommission,
+      HH_Chinh_60_or_100_VND: it.primaryCommission,
+      HH_KTV_40_VND: it.techCommission,
+      Quy_tac_ap_dung: it.ruleLabel || it.eligReason
+    }));
+
+    const configRows = [
+      { Thong_so: 'Cơ cấu cửa hàng', Gia_tri: ledger.policy.storeHasCx ? 'Có CX (CHT cố định 30K/đ)' : 'Không có CX (CHT tính 30K/40K theo Target CH)' },
+      { Thong_so: 'Đơn giá trong Target (≤100%)', Gia_tri: `${fmtCurrency(ledger.policy.rateInTarget)}/điểm` },
+      { Thong_so: 'Đơn giá vượt Target (>100%)', Gia_tri: `${fmtCurrency(ledger.policy.rateOverTarget)}/điểm` },
+      { Thong_so: 'Tỷ lệ chia phối hợp CX/CHT + KTV', Gia_tri: '60% Chính / 40% KTV' },
+      { Thong_so: 'Phạm vi GCSM SO', Gia_tri: ledger.policy.includeGcsmEligible ? 'Tính thêm OPPO Care & Sạc dự phòng (loại Miếng dán/Ốp lưng)' : 'Chỉ Center SO (loại vật tư hậu mãi GCSM)' },
+      { Thong_so: 'Target tổng điểm cửa hàng', Gia_tri: `${ledger.storeTarget} điểm (Lũy kế: ${ledger.storeCumPoints} điểm)` }
+    ];
 
     const stamp = new Date().toISOString().slice(0, 10);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(staffRows), 'Tong hop Nhan vien');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailRows), 'Chi tiet SP Nhan vien');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ruleRows), 'Bang Muc Thuong');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orderRows), 'Chi tiet Don Theo Thu Tu');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(configRows), 'Cau hinh Chinh sach');
     XLSX.writeFile(wb, `Bao_Cao_Hoa_Hong_${stamp}.xlsx`);
-    showToast(`Đã xuất file Bao_Cao_Hoa_Hong_${stamp}.xlsx (${staffRows.length} nhân viên).`);
+    showToast(`Đã xuất file Bao_Cao_Hoa_Hong_${stamp}.xlsx (${staffRows.length} nhân sự, ${orderRows.length} đơn theo thời gian).`);
   }
 
   function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') {
@@ -3509,10 +3647,46 @@
       });
     });
 
-    // Transaction filters
+    // Transaction filters & interactive co-selling / cross-store controls
     document.getElementById('txSourceFilter')?.addEventListener('change', renderTransactionsTable);
     document.getElementById('txTypeFilter')?.addEventListener('change', renderTransactionsTable);
+    document.getElementById('txCommFilter')?.addEventListener('change', renderTransactionsTable);
     document.getElementById('txSearchInput')?.addEventListener('input', renderTransactionsTable);
+    document.getElementById('txTableBody')?.addEventListener('change', (e) => {
+      const target = e.target;
+      const orderKey =
+        target.getAttribute('data-tx-mode') ||
+        target.getAttribute('data-tx-cotech') ||
+        target.getAttribute('data-tx-cross');
+      if (!orderKey || !window.CommissionEngine) return;
+      if (!ensureAdminAccess('Cập nhật phối hợp hoa hồng đơn hàng')) {
+        renderTransactionsTable();
+        return;
+      }
+
+      const policy = window.CommissionEngine.getPolicy(window.AppStore.state.data);
+      const prev = policy.orderOverrides[orderKey] || { mode: 'AUTO', coTech: '', crossStore: false };
+
+      if (target.hasAttribute('data-tx-mode')) {
+        prev.mode = target.value;
+        if (prev.mode === 'SOLO') prev.coTech = '';
+      } else if (target.hasAttribute('data-tx-cotech')) {
+        prev.coTech = target.value;
+        prev.mode = prev.coTech ? 'COSELL' : 'AUTO';
+      } else if (target.hasAttribute('data-tx-cross')) {
+        prev.crossStore = target.checked;
+      }
+
+      if (prev.mode === 'AUTO' && !prev.coTech && !prev.crossStore) {
+        delete policy.orderOverrides[orderKey];
+      } else {
+        policy.orderOverrides[orderKey] = prev;
+      }
+
+      window.CommissionEngine.savePolicy(policy, true);
+      renderDashboard();
+      showToast('Đã cập nhật trạng thái hoa hồng đơn hàng và tính lại toàn bảng.');
+    });
 
     // Upload Center SO & GCSM SO (tháng hiện tại & tháng trước T-1)
     document.getElementById('mgCenterFile')?.addEventListener('change', (e) => {
@@ -3891,93 +4065,158 @@
       if (e.target.closest('[data-close-commission-detail]')) {
         selectedCommissionStaffKey = null;
         renderStaffAndProducts();
-        return;
-      }
-      const quickBtn = e.target.closest('[data-quick-commission-product]');
-      if (quickBtn) {
-        if (!ensureAdminAccess('Gán mức thưởng hoa hồng')) return;
-        const prod = quickBtn.getAttribute('data-quick-commission-product') || '';
-        if (window.SupabaseAuth) window.SupabaseAuth.navigateTo('management');
-        else window.activateOppoTab?.('management');
-        setTimeout(() => {
-          const card = document.getElementById('commissionRulesCard');
-          const inp = document.getElementById('newCommissionProduct');
-          const amt = document.getElementById('newCommissionAmount');
-          card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          if (inp) inp.value = prod;
-          amt?.focus();
-        }, 120);
       }
     });
 
-    // Commission Rules Editor & File Upload/Export
-    document.getElementById('commissionSearchInput')?.addEventListener('input', renderCommissionTable);
-    document.getElementById('addCommissionForm')?.addEventListener('submit', (e) => {
+    // Points-Based Commission Policy Editor (30K / 40K, Roles, 60/40 Split)
+    const saveCommissionPolicyFromDom = (toastMessage) => {
+      if (!window.CommissionEngine) return false;
+      if (!ensureAdminAccess('Cập nhật chính sách hoa hồng điểm')) {
+        renderCommissionPolicyEditor();
+        return false;
+      }
+      const policy = window.CommissionEngine.getPolicy(window.AppStore.state.data);
+      const hasCxEl = document.getElementById('commStoreHasCxSelect');
+      const gcsmChk = document.getElementById('commIncludeGcsmChk');
+      const targetOvEl = document.getElementById('commStoreTargetOverrideInput');
+
+      if (hasCxEl) policy.storeHasCx = hasCxEl.value !== 'false';
+      if (gcsmChk) policy.includeGcsmEligible = Boolean(gcsmChk.checked);
+      if (targetOvEl) policy.storeTargetOverride = Math.max(0, Number(targetOvEl.value) || 0);
+
+      document.querySelectorAll('[data-comm-staff-row]').forEach((row) => {
+        const key = row.getAttribute('data-comm-staff-row');
+        const name = row.getAttribute('data-comm-name') || key;
+        const role = row.querySelector('[data-comm-role]')?.value || 'CX';
+        const rawTarget = Number(row.querySelector('[data-comm-target]')?.value) || 0;
+        policy.staffProfiles[key] = {
+          name,
+          role,
+          personalTarget: role === 'CX' ? Math.max(0, rawTarget) : 0
+        };
+      });
+
+      window.CommissionEngine.savePolicy(policy, true);
+      renderDashboard();
+      if (toastMessage) showToast(toastMessage);
+      return true;
+    };
+
+    document.getElementById('commStoreHasCxSelect')?.addEventListener('change', () => {
+      saveCommissionPolicyFromDom('Đã cập nhật cơ cấu CX tại cửa hàng và tính lại hoa hồng.');
+    });
+
+    document.getElementById('commIncludeGcsmChk')?.addEventListener('change', () => {
+      saveCommissionPolicyFromDom('Đã cập nhật phạm vi nguồn GCSM SO.');
+    });
+
+    document.getElementById('commStoreTargetOverrideInput')?.addEventListener('change', () => {
+      saveCommissionPolicyFromDom('Đã cập nhật Target cửa hàng và tính lại hoa hồng.');
+    });
+
+    document.getElementById('saveCommissionPolicyBtn')?.addEventListener('click', () => {
+      saveCommissionPolicyFromDom('Đã lưu cấu hình chức danh, Target nhân viên và tính lại hoa hồng.');
+    });
+
+    document.getElementById('addCommissionStaffForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!ensureAdminAccess('Thêm/cập nhật mức thưởng hoa hồng')) return;
-      const product = document.getElementById('newCommissionProduct').value.trim();
-      const reward = Math.max(0, Number(document.getElementById('newCommissionAmount').value) || 0);
-      if (!product) return;
-      const list = window.RuleEngine.getAllCommissionRules().filter(
-        (r) => window.RuleEngine.normKey(r.product) !== window.RuleEngine.normKey(product)
-      );
-      list.unshift({ product, reward });
-      window.RuleEngine.setCommissionRules(list, true);
-      document.getElementById('newCommissionProduct').value = '';
-      document.getElementById('newCommissionAmount').value = '';
+      if (!window.CommissionEngine) return;
+      if (!ensureAdminAccess('Thêm nhân sự vào chính sách hoa hồng')) return;
+      const name = window.CommissionEngine.resolveStaff(document.getElementById('newCommStaffName')?.value);
+      const role = document.getElementById('newCommStaffRole')?.value || 'CX';
+      const target = role === 'CX' ? Math.max(0, Number(document.getElementById('newCommStaffTarget')?.value) || 0) : 0;
+      if (!name || name === 'Chưa xác định') return;
+
+      const policy = window.CommissionEngine.getPolicy(window.AppStore.state.data);
+      const key = window.CommissionEngine.normStaff(name);
+      policy.staffProfiles[key] = { name, role, personalTarget: target };
+      window.CommissionEngine.savePolicy(policy, true);
+      const nameEl = document.getElementById('newCommStaffName');
+      const targetEl = document.getElementById('newCommStaffTarget');
+      if (nameEl) nameEl.value = '';
+      if (targetEl) targetEl.value = '';
       renderDashboard();
-      showToast(`Đã lưu mức thưởng "${product}": ${fmtCurrency(reward)}/SP.`);
+      showToast(`Đã lưu nhân sự "${name}" (${role}${role === 'CX' && target > 0 ? ` • Target ${target}đ` : ''}).`);
     });
 
-    document.getElementById('commissionTableBody')?.addEventListener('click', (e) => {
-      const editBtn = e.target.closest('[data-edit-commission]');
-      if (editBtn) {
-        if (!ensureAdminAccess('Sửa mức thưởng hoa hồng')) return;
-        const prod = editBtn.getAttribute('data-edit-commission') || '';
-        const rew = editBtn.getAttribute('data-edit-reward') || '0';
-        const prodInp = document.getElementById('newCommissionProduct');
-        const amtInp = document.getElementById('newCommissionAmount');
-        if (prodInp) prodInp.value = prod;
-        if (amtInp) {
-          amtInp.value = rew;
-          amtInp.focus();
+    document.getElementById('commissionStaffConfigBody')?.addEventListener('change', (e) => {
+      const roleSel = e.target.closest('[data-comm-role]');
+      if (!roleSel) return;
+      const row = roleSel.closest('[data-comm-staff-row]');
+      const input = row?.querySelector('[data-comm-target]');
+      const storeHasCx = document.getElementById('commStoreHasCxSelect')?.value !== 'false';
+      const role = roleSel.value;
+      if (input) {
+        const disabled = role !== 'CX';
+        input.disabled = disabled;
+        if (disabled) input.value = '';
+        input.placeholder =
+          role === 'CHT'
+            ? storeHasCx
+              ? '30K cố định'
+              : 'Dùng Target CH'
+            : role === 'KTV'
+            ? 'Không giao Target'
+            : role === 'CX_PROBATION'
+            ? 'Thử việc 30K'
+            : 'Nhập Target CX...';
+      }
+    });
+
+    document.getElementById('commissionStaffConfigBody')?.addEventListener('click', (e) => {
+      const remBtn = e.target.closest('[data-comm-remove]');
+      if (!remBtn || !window.CommissionEngine) return;
+      if (!ensureAdminAccess('Đặt lại thông tin nhân sự')) return;
+      const key = remBtn.getAttribute('data-comm-remove');
+      const policy = window.CommissionEngine.getPolicy(window.AppStore.state.data);
+      delete policy.staffProfiles[key];
+      window.CommissionEngine.savePolicy(policy, true);
+      renderDashboard();
+      showToast('Đã đặt lại cấu hình mặc định cho nhân sự.');
+    });
+
+    document.getElementById('syncStaffTargetsFromAccountsBtn')?.addEventListener('click', async () => {
+      if (!window.CommissionEngine) return;
+      if (!ensureAdminAccess('Đồng bộ Target từ tài khoản')) return;
+      const auth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : { configured: false, members: [] };
+      const month = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
+      if (auth.configured && auth.isAdmin && window.StoreSync?.loadAllMemberTargets) {
+        memberMonthTargetsCache = await window.StoreSync.loadAllMemberTargets(month);
+      }
+      const policy = window.CommissionEngine.getPolicy(window.AppStore.state.data);
+      let synced = 0;
+      (auth.members || []).forEach((m) => {
+        const cleanName = window.CommissionEngine.resolveStaff(m.display_name || '');
+        if (!cleanName || cleanName === 'Chưa xác định') return;
+        const key = window.CommissionEngine.normStaff(cleanName);
+        const t =
+          m.user_id === window.AppStore.state.personalTargetUserId
+            ? window.AppStore.state.personalTargets?.[month]?.TOTAL
+            : memberMonthTargetsCache?.[m.user_id]?.TOTAL;
+        if (t !== undefined && Number(t) > 0) {
+          const existing = policy.staffProfiles[key] || { name: cleanName, role: 'CX', personalTarget: 0 };
+          if (existing.role === 'CX') {
+            policy.staffProfiles[key] = { ...existing, name: existing.name || cleanName, personalTarget: Number(t) };
+            synced++;
+          }
         }
+      });
+      if (!synced) {
+        showToast('Chưa tìm thấy Target riêng của tài khoản CX nào khớp tên trong tháng đang chọn.', 'info');
         return;
       }
-      const delBtn = e.target.closest('[data-delete-commission]');
-      if (!delBtn) return;
-      if (!ensureAdminAccess('Xóa mức thưởng hoa hồng')) return;
-      const product = delBtn.getAttribute('data-delete-commission');
-      const next = window.RuleEngine.getAllCommissionRules().filter((r) => r.product !== product);
-      window.RuleEngine.setCommissionRules(next, true);
+      window.CommissionEngine.savePolicy(policy, true);
       renderDashboard();
-      showToast(`Đã xóa mức thưởng "${product}".`);
+      showToast(`Đã đồng bộ Target điểm tháng ${month} cho ${synced} CX từ tài khoản.`);
     });
 
-    document.getElementById('commissionFileUpload')?.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      if (!ensureAdminAccess('Nạp file mức thưởng hoa hồng')) return;
-      try {
-        const rows = await window.RuleEngine.parseTabularFile(file);
-        const list = window.RuleEngine.parseCommissionRows(rows);
-        renderDashboard();
-        showToast(`Đã nạp ${list.length} mức thưởng từ ${file.name} và tính lại hoa hồng.`);
-      } catch (err) {
-        showToast(err.message || 'Không đọc được file mức thưởng.', 'error');
-      }
-    });
-
-    document.getElementById('commissionCsvDownload')?.addEventListener('click', () => {
-      downloadTextFile('Bang_Muc_Thuong_Hoa_Hong.csv', window.RuleEngine.toCsvCommissionText(), 'text/csv;charset=utf-8');
-    });
-
-    document.getElementById('commissionResetDefaultBtn')?.addEventListener('click', () => {
-      if (!ensureAdminAccess('Khôi phục bảng mức thưởng mặc định')) return;
-      const list = window.RuleEngine.resetCommissionRulesToDefault(true);
+    document.getElementById('resetCommissionPolicyBtn')?.addEventListener('click', () => {
+      if (!window.CommissionEngine) return;
+      if (!ensureAdminAccess('Khôi phục chính sách hoa hồng mặc định')) return;
+      if (!window.confirm('Khôi phục cấu hình vai trò, Target nhân sự và phân chia đơn về mặc định ban đầu?')) return;
+      window.CommissionEngine.savePolicy(window.CommissionEngine.DEFAULT_POLICY, true);
       renderDashboard();
-      showToast(`Đã khôi phục ${list.length} mức thưởng mặc định.`);
+      showToast('Đã khôi phục cấu hình chính sách hoa hồng mặc định.');
     });
     document.getElementById('aiOverviewAnalyzeBtn')?.addEventListener('click', () => {
       window.GeminiCopilot?.openDrawer(

@@ -313,14 +313,6 @@
       if (typeof window.RuleEngine.applyRulesToData === 'function') {
         window.RuleEngine.applyRulesToData(state.data, state.storageSource === 'local');
       }
-      const savedCommissions = loadJson(scopedKey(KEYS.COMMISSIONS, id), null);
-      if (Array.isArray(savedCommissions) && savedCommissions.length && typeof window.RuleEngine.setCommissionRules === 'function') {
-        window.RuleEngine.setCommissionRules(savedCommissions, false);
-      } else if (Array.isArray(state.data?.meta?.commissionRules) && state.data.meta.commissionRules.length && typeof window.RuleEngine.setCommissionRules === 'function') {
-        window.RuleEngine.setCommissionRules(state.data.meta.commissionRules, false);
-      } else if (typeof window.RuleEngine.resetCommissionRulesToDefault === 'function') {
-        window.RuleEngine.resetCommissionRulesToDefault(false);
-      }
     }
     return state.data;
   }
@@ -518,7 +510,6 @@
       targets: loadJson(scopedKey(KEYS.TARGETS), {}),
       personalTargets: state.personalTargets || {},
       rules: window.RuleEngine ? window.RuleEngine.getAllRules() : [],
-      commissions: window.RuleEngine?.getAllCommissionRules ? window.RuleEngine.getAllCommissionRules() : [],
       inventory: state.inventory
     };
     return JSON.stringify(payload, null, 2);
@@ -543,9 +534,6 @@
     }
     if (Array.isArray(parsed.rules) && window.RuleEngine) {
       window.RuleEngine.setRules(parsed.rules, false);
-    }
-    if (Array.isArray(parsed.commissions) && window.RuleEngine?.setCommissionRules) {
-      window.RuleEngine.setCommissionRules(parsed.commissions, false);
     }
     if (parsed.inventory && Array.isArray(parsed.inventory.stock)) {
       saveInventory(parsed.inventory, { sync: false });
