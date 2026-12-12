@@ -1092,11 +1092,15 @@
                 <label class="block font-semibold text-slate-700">Target tổng điểm cửa hàng (tất cả nhóm SP)
                   <input id="commStoreTargetOverrideInput" type="number" min="0" step="1" placeholder="0 = tự lấy Target tổng tháng đang chọn" class="mt-1 w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white font-medium text-xs" />
                 </label>
-                <div class="flex flex-col justify-between">
+                <div class="flex flex-col justify-between space-y-1.5">
                   <span class="font-semibold text-slate-700">Phạm vi đơn GCSM SO</span>
-                  <label class="inline-flex items-start gap-2 mt-1.5 cursor-pointer text-[11px] text-slate-700 leading-snug">
+                  <label class="inline-flex items-start gap-2 cursor-pointer text-[11px] text-slate-700 leading-snug">
+                    <input id="commIncludeGcsmMdclChk" type="checkbox" class="mt-0.5 rounded border-slate-300" />
+                    <span>Tính hoa hồng <b>MDCL (Miếng dán có phí)</b> trên GCSM SO (30K/40K)</span>
+                  </label>
+                  <label class="inline-flex items-start gap-2 cursor-pointer text-[11px] text-slate-700 leading-snug">
                     <input id="commIncludeGcsmChk" type="checkbox" class="mt-0.5 rounded border-slate-300" />
-                    <span>Tính thêm <b>OPPO Care &amp; Sạc dự phòng</b> trên GCSM SO (Miếng dán, Ốp lưng &amp; Vật tư HM luôn <b>0đ</b>)</span>
+                    <span>Tính thêm <b>OPPO Care &amp; Sạc dự phòng</b> trên GCSM SO (Ốp lưng &amp; Vật tư HM khác: <b>0đ</b>)</span>
                   </label>
                 </div>
               </div>
@@ -1782,22 +1786,22 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261212-2"></script>
-  <script src="data/default-data.js?v=20261212-2"></script>
-  <script src="data/promotions-t12.js?v=20261212-2"></script>
-  <script src="data/promotions-phone-t12.js?v=20261212-2"></script>
-  <script src="assets/store.js?v=20261212-2"></script>
-  <script src="assets/rule-engine.js?v=20261212-2"></script>
-  <script src="assets/commission-engine.js?v=20261212-2"></script>
-  <script src="assets/tech-kpi-engine.js?v=20261212-2"></script>
-  <script src="assets/admin-lock.js?v=20261212-2"></script>
-  <script src="assets/supabase-auth.js?v=20261212-2"></script>
-  <script src="assets/supabase-sync.js?v=20261212-2"></script>
-  <script src="assets/tech-kpi-ui.js?v=20261212-2"></script>
-  <script src="assets/app.js?v=20261212-2"></script>
-  <script src="assets/gemini-copilot.js?v=20261212-2"></script>
-  <script src="assets/phone-promotions.js?v=20261212-2"></script>
-  <script src="assets/promotions.js?v=20261212-2"></script>
-  <script src="assets/hope-ui-theme.js?v=20261212-2"></script>
+  <script src="assets/config.js?v=20261212-3"></script>
+  <script src="data/default-data.js?v=20261212-3"></script>
+  <script src="data/promotions-t12.js?v=20261212-3"></script>
+  <script src="data/promotions-phone-t12.js?v=20261212-3"></script>
+  <script src="assets/store.js?v=20261212-3"></script>
+  <script src="assets/rule-engine.js?v=20261212-3"></script>
+  <script src="assets/commission-engine.js?v=20261212-3"></script>
+  <script src="assets/tech-kpi-engine.js?v=20261212-3"></script>
+  <script src="assets/admin-lock.js?v=20261212-3"></script>
+  <script src="assets/supabase-auth.js?v=20261212-3"></script>
+  <script src="assets/supabase-sync.js?v=20261212-3"></script>
+  <script src="assets/tech-kpi-ui.js?v=20261212-3"></script>
+  <script src="assets/app.js?v=20261212-3"></script>
+  <script src="assets/gemini-copilot.js?v=20261212-3"></script>
+  <script src="assets/phone-promotions.js?v=20261212-3"></script>
+  <script src="assets/promotions.js?v=20261212-3"></script>
+  <script src="assets/hope-ui-theme.js?v=20261212-3"></script>
 </body>
 </html>
