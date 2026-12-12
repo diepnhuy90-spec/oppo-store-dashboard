@@ -109,16 +109,16 @@
 
       <hr class="hope-nav-divider" />
 
-      <div class="hope-sidebar-section-label"><span class="label-full" data-i18n="nav_quick_actions">Thao tác nhanh</span></div>
+      <div class="write-action-control hope-sidebar-section-label"><span class="label-full" data-i18n="nav_quick_actions">Thao tác nhanh</span></div>
       <ul class="hope-nav-list">
-        <li>
+        <li class="write-action-control">
           <label for="mgCenterFile" class="hope-nav-link" title="Tải lên file Excel Center SO">
             <span class="hope-nav-icon text-blue-600"><i data-lucide="store" class="w-4 h-4"></i></span>
             <span class="hope-nav-text" data-i18n="nav_upload_center">Tải lên Center SO</span>
             <span id="mgCenterStatus" class="hope-nav-pill text-[10px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold max-w-[74px] truncate">0 dòng</span>
           </label>
         </li>
-        <li>
+        <li class="write-action-control">
           <label for="mgGcsmFile" class="hope-nav-link" title="Tải lên file Excel GCSM SO">
             <span class="hope-nav-icon text-violet-600"><i data-lucide="layers" class="w-4 h-4"></i></span>
             <span class="hope-nav-text" data-i18n="nav_upload_gcsm">Tải lên GCSM SO</span>
@@ -177,11 +177,11 @@
 
       <!-- Right Action Controls -->
       <div class="flex flex-wrap items-center gap-2">
-        <label for="mgCenterFile" class="cursor-pointer hope-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-sm">
+        <label for="mgCenterFile" class="write-action-control cursor-pointer hope-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-sm">
           <i data-lucide="upload" class="w-3.5 h-3.5"></i>
           <span>Center SO</span>
         </label>
-        <label for="mgGcsmFile" class="cursor-pointer hope-btn-outline inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
+        <label for="mgGcsmFile" class="write-action-control cursor-pointer hope-btn-outline inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
           <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
           <span>GCSM SO</span>
         </label>
@@ -226,11 +226,11 @@
           <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
           <span class="hidden sm:inline">Mở tự do</span>
         </button>
-        <button id="loadDemoBtn" type="button" title="Nạp dữ liệu Demo kiểm thử" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition">
+        <button id="loadDemoBtn" type="button" title="Nạp dữ liệu Demo kiểm thử" class="write-action-control inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition">
           <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
           <span class="hidden md:inline">Demo</span>
         </button>
-        <button id="resetStorageBtn" type="button" title="Xóa dữ liệu về trạng thái trống ban đầu" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition">
+        <button id="resetStorageBtn" type="button" title="Xóa dữ liệu về trạng thái trống ban đầu" class="write-action-control inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition">
           <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
           <span class="hidden md:inline">Reset</span>
         </button>
@@ -300,9 +300,14 @@
               OPPO Experience &amp; Service Store Bạc Liêu
             </h1>
             <button id="editRegionBtn" type="button" title="Chỉnh sửa tên khu vực / cửa hàng cho tài khoản này"
-              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/30 backdrop-blur-sm transition shrink-0">
+              class="write-action-control inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/30 backdrop-blur-sm transition shrink-0">
               <i data-lucide="map-pin" class="w-3 h-3"></i>
               <span>Đổi khu vực</span>
+            </button>
+            <button id="copyPublicShareBtn" type="button" title="Sao chép link gửi người khác xem báo cáo (không cần đăng nhập)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/20 hover:bg-white/30 text-white border border-white/35 backdrop-blur-sm transition shrink-0">
+              <i data-lucide="share-2" class="w-3 h-3"></i>
+              <span>Chia sẻ link xem</span>
             </button>
           </div>
           <p id="shopSubtitle" class="text-xs sm:text-sm text-white/85 mt-1">
@@ -1232,9 +1237,14 @@
                     <div class="text-xs font-bold text-slate-900">Lưu Trữ Online &amp; Bảo Mật Tuyến Đường (Supabase Auth + Realtime)</div>
                     <p class="text-[11px] text-slate-500 mt-0.5">Đồng bộ Đơn hàng, Target tháng, Tồn kho &amp; Rule.csv giữa nhiều máy. Chỉ dùng <b>Publishable Key</b> (<code>sb_publishable_...</code>), tuyệt đối không dán Secret / service_role key.</p>
                   </div>
-                  <button id="sbCopySqlBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 text-xs font-semibold transition">
-                    <i data-lucide="database" class="w-3.5 h-3.5"></i> Copy SQL thiết lập
-                  </button>
+                  <div class="flex flex-wrap gap-2">
+                    <button id="sbCopyPublicReadSqlBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 px-3 py-1.5 text-xs font-semibold transition">
+                      <i data-lucide="eye" class="w-3.5 h-3.5"></i> Copy SQL mở xem công khai
+                    </button>
+                    <button id="sbCopySqlBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 text-xs font-semibold transition">
+                      <i data-lucide="database" class="w-3.5 h-3.5"></i> Copy SQL thiết lập
+                    </button>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -1786,22 +1796,22 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261212-3"></script>
-  <script src="data/default-data.js?v=20261212-3"></script>
-  <script src="data/promotions-t12.js?v=20261212-3"></script>
-  <script src="data/promotions-phone-t12.js?v=20261212-3"></script>
-  <script src="assets/store.js?v=20261212-3"></script>
-  <script src="assets/rule-engine.js?v=20261212-3"></script>
-  <script src="assets/commission-engine.js?v=20261212-3"></script>
-  <script src="assets/tech-kpi-engine.js?v=20261212-3"></script>
-  <script src="assets/admin-lock.js?v=20261212-3"></script>
-  <script src="assets/supabase-auth.js?v=20261212-3"></script>
-  <script src="assets/supabase-sync.js?v=20261212-3"></script>
-  <script src="assets/tech-kpi-ui.js?v=20261212-3"></script>
-  <script src="assets/app.js?v=20261212-3"></script>
-  <script src="assets/gemini-copilot.js?v=20261212-3"></script>
-  <script src="assets/phone-promotions.js?v=20261212-3"></script>
-  <script src="assets/promotions.js?v=20261212-3"></script>
-  <script src="assets/hope-ui-theme.js?v=20261212-3"></script>
+  <script src="assets/config.js?v=20261212-4"></script>
+  <script src="data/default-data.js?v=20261212-4"></script>
+  <script src="data/promotions-t12.js?v=20261212-4"></script>
+  <script src="data/promotions-phone-t12.js?v=20261212-4"></script>
+  <script src="assets/store.js?v=20261212-4"></script>
+  <script src="assets/rule-engine.js?v=20261212-4"></script>
+  <script src="assets/commission-engine.js?v=20261212-4"></script>
+  <script src="assets/tech-kpi-engine.js?v=20261212-4"></script>
+  <script src="assets/admin-lock.js?v=20261212-4"></script>
+  <script src="assets/supabase-auth.js?v=20261212-4"></script>
+  <script src="assets/supabase-sync.js?v=20261212-4"></script>
+  <script src="assets/tech-kpi-ui.js?v=20261212-4"></script>
+  <script src="assets/app.js?v=20261212-4"></script>
+  <script src="assets/gemini-copilot.js?v=20261212-4"></script>
+  <script src="assets/phone-promotions.js?v=20261212-4"></script>
+  <script src="assets/promotions.js?v=20261212-4"></script>
+  <script src="assets/hope-ui-theme.js?v=20261212-4"></script>
 </body>
 </html>

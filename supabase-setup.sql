@@ -230,11 +230,21 @@ DROP POLICY IF EXISTS "dashboard_state_admin_insert" ON public.dashboard_state;
 DROP POLICY IF EXISTS "dashboard_state_admin_update" ON public.dashboard_state;
 
 REVOKE ALL ON TABLE public.dashboard_state FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON TABLE public.dashboard_state TO anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.dashboard_state TO authenticated;
 
 -- Đọc:
+--   * Khách công khai chưa đăng nhập (anon): chỉ được đọc duy nhất dòng dữ liệu chung cửa hàng (id = 'main', scope = 'shared')
 --   * Dữ liệu chung (scope = 'shared'): mọi thành viên đã duyệt (admin/staff/viewer)
 --   * Dữ liệu cá nhân (scope = 'personal'): chính chủ sở hữu HOẶC admin giám sát
+DROP POLICY IF EXISTS "dashboard_state_anon_read_shared" ON public.dashboard_state;
+CREATE POLICY "dashboard_state_anon_read_shared"
+  ON public.dashboard_state
+  FOR SELECT
+  TO anon
+  USING (scope = 'shared' AND owner_id IS NULL AND id = 'main');
+
 CREATE POLICY "dashboard_state_select_scoped"
   ON public.dashboard_state
   FOR SELECT
