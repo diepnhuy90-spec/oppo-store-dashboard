@@ -1469,22 +1469,28 @@
           it.source === 'CENTER'
             ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold whitespace-nowrap">Center</span>'
             : '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold whitespace-nowrap">GCSM</span>';
-        const modeHtml = it.isCoSell
-          ? it.recipientRole === 'CO_TECH'
-            ? `<span class="text-indigo-700 font-semibold">Phối hợp 40% KTV</span><div class="text-[10px] text-slate-500">CX/CHT: ${esc(it.primaryStaff)}</div>`
-            : `<span class="text-amber-800 font-semibold">Phối hợp 60% Chính</span><div class="text-[10px] text-slate-500">KTV: ${esc(it.coTech)}</div>`
-          : it.isCrossStore
-          ? '<span class="text-teal-700 font-semibold">Hỗ trợ CH khác (100%)</span>'
-          : '<span class="text-slate-700 font-medium">Bán độc lập (100%)</span>';
+        const modeHtml =
+          it.recipientRole === 'KPI_ONLY' || !it.eligible
+            ? `<span class="text-slate-400 font-medium">Chỉ tính điểm KPI</span><div class="text-[10px] text-slate-400">${esc(it.eligReason)}</div>`
+            : it.isCoSell
+            ? it.recipientRole === 'CO_TECH'
+              ? `<span class="text-indigo-700 font-semibold">Phối hợp 40% KTV</span><div class="text-[10px] text-slate-500">CX/CHT: ${esc(it.primaryStaff)}</div>`
+              : `<span class="text-amber-800 font-semibold">Phối hợp 60% Chính</span><div class="text-[10px] text-slate-500">KTV: ${esc(it.coTech)}</div>`
+            : it.isCrossStore
+            ? '<span class="text-teal-700 font-semibold">Hỗ trợ CH khác (100%)</span>'
+            : '<span class="text-slate-700 font-medium">Bán độc lập (100%)</span>';
 
-        const cumText = it.fixed30K
+        const cumText = !it.eligible
+          ? `<span class="text-slate-400">KPI: ${fmtNumber(it.rawPoints)}đ (0đ HH)</span>`
+          : it.fixed30K
           ? `${fmtNumber(it.cumBefore)} → ${fmtNumber(it.cumAfter)}đ (30K)`
           : `${fmtNumber(it.cumBefore)} → ${fmtNumber(it.cumAfter)} / ${fmtNumber(it.targetUsed)}đ`;
 
-        const splitText =
-          it.overTargetPts !== 0
-            ? `<span class="text-emerald-700">${fmtNumber(it.inTargetPts)}×30K</span> + <span class="text-amber-700 font-bold">${fmtNumber(it.overTargetPts)}×40K</span>`
-            : `<span class="text-emerald-700">${fmtNumber(it.inTargetPts)}×30K</span>`;
+        const splitText = !it.eligible
+          ? '<span class="text-slate-400">0đ HH</span>'
+          : it.overTargetPts !== 0
+          ? `<span class="text-emerald-700">${fmtNumber(it.inTargetPts)}×30K</span> + <span class="text-amber-700 font-bold">${fmtNumber(it.overTargetPts)}×40K</span>`
+          : `<span class="text-emerald-700">${fmtNumber(it.inTargetPts)}×30K</span>`;
 
         return (
           `<tr class="hover:bg-white/80">` +
@@ -1549,7 +1555,7 @@
     const staffArr = ledger ? ledger.staffList : [];
     lastCommissionStaffMap = ledger ? ledger.staffMap : new Map();
 
-    const totalStaffPts = staffArr.reduce((s, x) => s + x.pointsOwned, 0);
+    const totalStaffPts = staffArr.reduce((s, x) => s + x.kpiTotalPoints, 0);
     const totalCommission = staffArr.reduce((s, x) => s + x.totalCommission, 0);
 
     const totalBadge = document.getElementById('overviewCommissionTotalBadge');
@@ -1563,11 +1569,12 @@
         : 'Cửa hàng KHÔNG CÓ CX (CHT 30K/40K theo Target CH)';
       const gcsmText = ledger.policy.includeGcsmEligible
         ? 'Center SO + OPPO Care/Sạc dự phòng GCSM (loại Miếng dán/Ốp lưng)'
-        : 'Chỉ Center SO (loại trừ vật tư hậu mãi GCSM)';
+        : 'Chỉ tính HH Center SO (GCSM tính điểm KPI)';
       policyBar.innerHTML =
         `<span class="font-bold text-slate-800">Quy tắc đang chạy:</span>` +
         `<span class="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-semibold">${structureText}</span>` +
-        `<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">Target CH: ${fmtNumber(ledger.storeCumPoints)} / ${fmtNumber(ledger.storeTarget)}đ</span>` +
+        `<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">KPI toàn CH: ${fmtNumber(ledger.storeKpiTotalPoints)} / ${fmtNumber(ledger.storeTarget)}đ (CT ${fmtNumber(ledger.storeKpiCenterPoints)} + GC ${fmtNumber(ledger.storeKpiGcsmPoints)})</span>` +
+        `<span class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">Điểm tính HH: ${fmtNumber(ledger.storeCumPoints)}đ</span>` +
         `<span class="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 font-semibold">${gcsmText}</span>` +
         (hasMissingTargetCx
           ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold">Có CX chưa nhập Target cá nhân (đang tạm tính 30K/đ)</span>'
@@ -1581,32 +1588,38 @@
       staffArr
         .map((x) => {
           const isOpen = selectedCommissionStaffKey === x.key;
-          let targetCell = '';
+          let targetSubHtml = '';
           if (x.role === 'CX') {
             if (x.personalTarget > 0) {
               const pctColor = x.completionRate > 1 ? 'text-amber-700 font-extrabold' : 'text-emerald-700 font-bold';
-              targetCell =
-                `<div class="font-semibold">${fmtNumber(x.monthlyPoints)} / ${fmtNumber(x.personalTarget)}đ</div>` +
-                `<div class="text-[10px] ${pctColor}">${fmtPercent(x.completionRate)}</div>`;
-            } else {
-              targetCell = `<div class="text-[11px] text-amber-700 font-semibold">Chưa có Target</div><div class="text-[10px] text-slate-500">Tạm tính 30K/đ</div>`;
+              targetSubHtml = `<div class="text-[10px] ${pctColor}">Target: ${fmtNumber(x.monthlyPoints)}/${fmtNumber(x.personalTarget)}đ (${fmtPercent(x.completionRate)})</div>`;
+            } else if (x.pointsOwned > 0) {
+              targetSubHtml = '<div class="text-[10px] text-amber-700 font-semibold">Chưa có Target → tạm 30K</div>';
             }
           } else if (x.role === 'CHT') {
-            targetCell = ledger.policy.storeHasCx
-              ? '<span class="text-[11px] text-slate-600">CH có CX • 30K</span>'
-              : `<div>${fmtNumber(ledger.storeCumPoints)} / ${fmtNumber(ledger.storeTarget)}đ</div><div class="text-[10px] font-bold text-indigo-700">${fmtPercent(x.completionRate)} CH</div>`;
+            targetSubHtml = ledger.policy.storeHasCx
+              ? '<div class="text-[10px] text-slate-500">CH có CX • Cố định 30K</div>'
+              : `<div class="text-[10px] text-indigo-700 font-bold">Target CH: ${fmtNumber(ledger.storeCumPoints)}/${fmtNumber(ledger.storeTarget)}đ (${fmtPercent(x.completionRate)})</div>`;
           } else if (x.role === 'KTV') {
-            targetCell = '<span class="text-[11px] text-purple-700">Không giao Target CX</span>';
+            targetSubHtml = '<div class="text-[10px] text-purple-700">KTV (40% PH / 30K ĐL)</div>';
           } else {
-            targetCell = '<span class="text-[11px] text-slate-600">Thử việc • 30K</span>';
+            targetSubHtml = '<div class="text-[10px] text-slate-500">Thử việc • Cố định 30K</div>';
           }
 
-          const ptsCell =
+          const gcsmSubHtml =
+            x.kpiGcsmPoints > 0 && x.gcsmPoints !== x.kpiGcsmPoints
+              ? x.gcsmPoints > 0
+                ? `<div class="text-[10px] text-blue-700">Tính HH: ${fmtNumber(x.gcsmPoints)}đ</div>`
+                : '<div class="text-[10px] text-slate-400">0đ HH (HM/tắt)</div>'
+              : '';
+
+          const ptsCommHtml =
             `<div><span class="font-bold text-emerald-700">${fmtNumber(x.inTargetPts)}đ</span> (30K)` +
             (x.overTargetPts > 0
               ? ` <span class="font-extrabold text-amber-700">+${fmtNumber(x.overTargetPts)}đ</span> (40K)`
               : '') +
             `</div>` +
+            targetSubHtml +
             (x.coSellPointsAssisted > 0
               ? `<div class="text-[10px] text-indigo-700">Phối hợp KTV: ${fmtNumber(x.coSellPointsAssisted)}đ</div>`
               : '');
@@ -1625,8 +1638,10 @@
           return (
             `<tr class="hover:bg-slate-50">` +
             `<td class="p-2 font-semibold"><div class="flex items-center gap-1.5">${esc(x.name)} ${roleBadgeHtml(x.role)}</div></td>` +
-            `<td class="p-2 text-right">${targetCell}</td>` +
-            `<td class="p-2 text-right">${ptsCell}</td>` +
+            `<td class="p-2 text-right font-medium text-slate-700">${fmtNumber(x.kpiCenterPoints)}</td>` +
+            `<td class="p-2 text-right font-medium text-slate-700">${fmtNumber(x.kpiGcsmPoints)}${gcsmSubHtml}</td>` +
+            `<td class="p-2 text-right font-bold text-emerald-700">${fmtNumber(x.kpiTotalPoints)}</td>` +
+            `<td class="p-2 text-right">${ptsCommHtml}</td>` +
             `<td class="p-2 text-right">${fmtCurrency(x.revenue)}</td>` +
             `<td class="p-2 text-center">${modeCell}</td>` +
             `<td class="p-2 text-right font-extrabold text-amber-700">${fmtCurrency(x.totalCommission)}</td>` +
@@ -1634,10 +1649,10 @@
             `<button type="button" data-commission-staff="${esc(x.key)}" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${isOpen ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'}">` +
             `${isOpen ? 'Đang xem' : `Xem ${x.items.length} đơn`}` +
             `</button></td>` +
-            `<td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.pointsOwned / totalStaffPts : 0)}</td></tr>`
+            `<td class="p-2 text-right">${fmtPercent(totalStaffPts ? x.kpiTotalPoints / totalStaffPts : 0)}</td></tr>`
           );
         })
-        .join('') || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Chưa có dữ liệu giao dịch phù hợp</td></tr>';
+        .join('') || '<tr><td colspan="10" class="p-4 text-center text-slate-400">Chưa có dữ liệu giao dịch phù hợp</td></tr>';
 
     renderStaffCommissionDetail(ledger);
 
@@ -1701,24 +1716,25 @@
     const catStatsMap = new Map();
     const prodStatsMap = new Map();
     (ledger.windowEntries || []).forEach((it) => {
-      if (!it.eligible || !it.primaryKey) return;
+      if (!it.primaryKey) return;
+      const kPts = Number(it.rawPoints) || 0;
       if (!catStatsMap.has(it.primaryKey)) catStatsMap.set(it.primaryKey, new Map());
       if (!prodStatsMap.has(it.primaryKey)) prodStatsMap.set(it.primaryKey, new Map());
       const cMap = catStatsMap.get(it.primaryKey);
       const cCur = cMap.get(it.type || 'KHÁC') || { points: 0, qty: 0 };
-      cCur.points += it.points;
+      cCur.points += kPts;
       cCur.qty += it.qty;
       cMap.set(it.type || 'KHÁC', cCur);
 
       const pMap = prodStatsMap.get(it.primaryKey);
       const pName = it.model || it.product || 'Chưa rõ';
       const pCur = pMap.get(pName) || { points: 0, qty: 0 };
-      pCur.points += it.points;
+      pCur.points += kPts;
       pCur.qty += it.qty;
       pMap.set(pName, pCur);
     });
 
-    const teamPoints = allStaffRaw.reduce((s, x) => s + x.pointsOwned, 0);
+    const teamPoints = allStaffRaw.reduce((s, x) => s + x.kpiTotalPoints, 0);
     const teamRevenue = allStaffRaw.reduce((s, x) => s + x.revenue, 0);
     const teamCommission = allStaffRaw.reduce((s, x) => s + x.totalCommission, 0);
 
@@ -1726,7 +1742,7 @@
     const cards = list
       .map((x) => {
         const idx = allStaffRaw.indexOf(x);
-        const share = teamPoints ? x.pointsOwned / teamPoints : 0;
+        const share = teamPoints ? x.kpiTotalPoints / teamPoints : 0;
         const revShare = teamRevenue ? x.revenue / teamRevenue : 0;
         const xCats = catStatsMap.get(x.key) || new Map();
         const xProds = prodStatsMap.get(x.key) || new Map();
@@ -1791,11 +1807,11 @@
           `<div><div class="font-bold text-sm text-slate-900 flex flex-wrap items-center gap-1.5">${idx + 1}. ${esc(x.name)} ${roleBadgeHtml(x.role)}</div>` +
           `<div class="text-[11px] text-slate-500 mt-0.5">Xếp hạng ${idx + 1}/${allStaffRaw.length} • ${esc(rank)} • ${esc(verdict)}</div></div>` +
           `<div class="flex flex-wrap items-center gap-2"><span class="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">Hoa hồng: ${fmtCurrency(x.totalCommission)}</span>` +
-          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.pointsOwned)} điểm <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div></div>` +
+          `<div class="text-sm font-extrabold text-emerald-700">${fmtNumber(x.kpiTotalPoints)} điểm KPI <span class="text-xs font-medium text-slate-500">(${fmtPercent(share)})</span></div></div></div>` +
           `<div class="grid grid-cols-2 lg:grid-cols-6 gap-2 p-3">` +
           [
-            ['Điểm 30K (≤100%)', `${fmtNumber(x.inTargetPts)} đ`],
-            ['Điểm 40K (>100%)', `${fmtNumber(x.overTargetPts)} đ`],
+            ['Center SO / GCSM SO', `${fmtNumber(x.kpiCenterPoints)} / ${fmtNumber(x.kpiGcsmPoints)} đ`],
+            ['Điểm HH (30K / 40K)', `${fmtNumber(x.inTargetPts)} / ${fmtNumber(x.overTargetPts)} đ`],
             ['Doanh thu', fmtCurrency(x.revenue)],
             ['Hoa hồng 30K/40K', fmtCurrency(x.totalCommission)],
             ['ĐL / Phối hợp', `${x.soloOrders} ĐL / ${x.coSellPrimaryOrders + x.coSellTechOrders} PH`],
@@ -1819,7 +1835,7 @@
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng điểm đội nhóm</div><div class="text-xl font-extrabold mt-1">${fmtNumber(teamPoints)}</div></div>` +
       `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng doanh thu</div><div class="text-lg font-extrabold mt-1">${fmtCurrency(teamRevenue)}</div></div>` +
       `<div class="rounded-xl bg-amber-50 border border-amber-200/70 p-3"><div class="text-[11px] text-amber-800 font-semibold">Tổng hoa hồng nhóm</div><div class="text-lg font-extrabold text-amber-700 mt-1">${fmtCurrency(teamCommission)}</div></div>` +
-      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng đơn hợp lệ</div><div class="text-xl font-extrabold mt-1">${fmtNumber((ledger.windowEntries || []).filter((e) => e.eligible).length)}</div></div></div>${cards}`;
+      `<div class="rounded-xl bg-slate-50 p-3"><div class="text-[11px] text-slate-500">Tổng giao dịch</div><div class="text-xl font-extrabold mt-1">${fmtNumber((ledger.windowEntries || []).length)}</div></div></div>${cards}`;
   }
 
   function populateTransactionFilters() {
@@ -2403,6 +2419,9 @@
               ? 'Thử việc 30K'
               : 'Nhập Target CX...';
           const monthlyPts = stats ? stats.monthlyPoints : 0;
+          const kpiCt = stats ? stats.kpiCenterPoints : 0;
+          const kpiGc = stats ? stats.kpiGcsmPoints : 0;
+          const kpiTot = stats ? stats.kpiTotalPoints : 0;
           const pctTxt =
             role === 'CX' && s.personalTarget > 0
               ? ` (${fmtPercent(monthlyPts / s.personalTarget)})`
@@ -2425,7 +2444,7 @@
             `<td class="py-2 px-3 text-right">` +
             `<input type="number" min="0" step="1" data-comm-target="${esc(s.key)}" value="${disableTarget ? '' : s.personalTarget || ''}" ${disableTarget ? 'disabled' : ''} placeholder="${esc(targetPlaceholder)}" class="w-32 border border-slate-300 rounded-lg px-2 py-1 text-xs text-right disabled:bg-slate-100 disabled:text-slate-400" />` +
             `</td>` +
-            `<td class="py-2 px-3 text-right text-slate-700 font-medium">${fmtNumber(monthlyPts)}đ${pctTxt}</td>` +
+            `<td class="py-2 px-3 text-right text-slate-700 font-medium"><div>HH: ${fmtNumber(monthlyPts)}đ${pctTxt}</div><div class="text-[10px] text-slate-500">KPI: ${fmtNumber(kpiTot)}đ (CT ${fmtNumber(kpiCt)} + GC ${fmtNumber(kpiGc)})</div></td>` +
             `<td class="py-2 px-3 text-right font-bold ${commAmt > 0 ? 'text-amber-700' : 'text-slate-400'}">${fmtCurrency(commAmt)}</td>` +
             `<td class="py-2 px-3 text-right">` +
             (isSavedProfile
@@ -2517,9 +2536,9 @@
       personalTarget: x.personalTarget,
       monthlyPoints: Number(x.monthlyPoints.toFixed(1)),
       completionPct: x.completionRate > 0 ? fmtPercent(x.completionRate) : null,
-      centerPoints: Number(x.centerPoints.toFixed(1)),
-      gcsmPoints: Number(x.gcsmPoints.toFixed(1)),
-      points: Number(x.pointsOwned.toFixed(1)),
+      centerPoints: Number(x.kpiCenterPoints.toFixed(1)),
+      gcsmPoints: Number(x.kpiGcsmPoints.toFixed(1)),
+      points: Number(x.kpiTotalPoints.toFixed(1)),
       inTargetPts: Number(x.inTargetPts.toFixed(1)),
       overTargetPts: Number(x.overTargetPts.toFixed(1)),
       soloOrders: x.soloOrders,
@@ -3455,10 +3474,13 @@
       Hang: i + 1,
       Nhan_vien: x.name,
       Vai_tro: window.CommissionEngine.ROLE_META[x.role]?.short || x.role,
+      Center_SO_Diem_KPI: x.kpiCenterPoints,
+      GCSM_SO_Diem_KPI: x.kpiGcsmPoints,
+      Tong_diem_KPI: x.kpiTotalPoints,
       Target_diem_thang: x.effectiveTarget || 0,
-      Luy_ke_thang_diem: x.monthlyPoints,
+      Luy_ke_HH_thang_diem: x.monthlyPoints,
       Ty_le_hoan_thanh: x.effectiveTarget > 0 ? `${(x.completionRate * 100).toFixed(1)}%` : '-',
-      Diem_trong_ky: x.pointsOwned,
+      Diem_tinh_HH_trong_ky: x.pointsOwned,
       Diem_30K: x.inTargetPts,
       Diem_40K: x.overTargetPts,
       Don_doc_lap: x.soloOrders,
@@ -3490,7 +3512,8 @@
       Luy_ke_truoc: it.cumBefore,
       Luy_ke_sau: it.cumAfter,
       Target_ap_dung: it.targetUsed || 0,
-      Diem_don: it.points,
+      Diem_KPI: it.rawPoints,
+      Diem_tinh_HH: it.points,
       Diem_30K: it.inTargetPts,
       Diem_40K: it.overTargetPts,
       Tong_HH_don_VND: it.totalCommission,

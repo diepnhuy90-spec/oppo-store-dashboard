@@ -246,7 +246,7 @@
     const amount = toNum(r?.receivable);
     const sales = normKey(r?.sales_type);
     const salesPackage = sales === 'sales package fulfillment';
-    if (!ret && !(amount > 0 || (amount === 0 && salesPackage))) {
+    if (!ret && !(amount > 0 || toNum(r?.retail_price) > 0 || salesPackage)) {
       return { eligible: false, isReturn: false, reason: 'Hàng tặng / miễn trừ 0đ' };
     }
     if (hasAfterSalesMaterialKeywords(r)) {
@@ -412,16 +412,20 @@
       name,
       role: profile?.role || 'CX',
       personalTarget: Number(profile?.personalTarget) || 0,
-      monthlyPoints: 0, // Điểm tích lũy cả tháng thuộc trách nhiệm nhân sự này (dùng tính % Target)
-      pointsOwned: 0,   // Điểm hợp lệ trong khoảng lọc hiện tại
-      centerPoints: 0,
-      gcsmPoints: 0,
+      monthlyPoints: 0, // Điểm tích lũy cả tháng tính hoa hồng (dùng tính % Target 30K/40K)
+      pointsOwned: 0,   // Điểm tính hoa hồng trong khoảng lọc hiện tại
+      centerPoints: 0,  // Điểm tính hoa hồng Center SO
+      gcsmPoints: 0,    // Điểm tính hoa hồng GCSM SO
+      kpiCenterPoints: 0, // Toàn bộ điểm KPI Center SO (kể cả 0đ HH)
+      kpiGcsmPoints: 0,   // Toàn bộ điểm KPI GCSM SO (gồm MDCL, Ốp lưng, Care, SDP...)
+      kpiTotalPoints: 0,  // Tổng điểm KPI = kpiCenterPoints + kpiGcsmPoints
       coSellPointsAssisted: 0, // Điểm của các đơn KTV phụ giúp CX/CHT (chỉ hiển thị tham khảo, không cộng kép)
       inTargetPts: 0,
       overTargetPts: 0,
       revenue: 0,
       qty: 0,
       orders: 0,
+      eligibleOrders: 0,
       soloOrders: 0,
       coSellPrimaryOrders: 0,
       coSellTechOrders: 0,
@@ -515,6 +519,7 @@
       const seq = seqCounter++;
       const elig = checkEligibility(r, src, policy, override);
       const parts = resolveParticipants(r, src, policy, override);
+      const rawPtsSigned = roundPts(elig.isReturn ? -Math.abs(toNum(r?.points)) : toNum(r?.points));
       const rawPts = Math.abs(toNum(r?.points));
       const signedPts = elig.eligible ? (elig.isReturn ? -rawPts : rawPts) : 0;
 
@@ -533,7 +538,7 @@
         type: toText(r?.type || r?.category || '').toUpperCase(),
         qty: toNum(r?.qty),
         revenue: computeRecordRevenue(r, src),
-        rawPoints: toNum(r?.points),
+        rawPoints: rawPtsSigned,
         points: roundPts(signedPts),
         eligible: elig.eligible,
         isReturn: elig.isReturn,
@@ -761,12 +766,39 @@
       crossStoreCount: 0,
       excludedCount: 0,
       totalInTargetPts: 0,
-      totalOverTargetPts: 0
+      totalOverTargetPts: 0,
+      storeKpiCenterPoints: 0,
+      storeKpiGcsmPoints: 0,
+      storeKpiTotalPoints: 0
     };
 
     windowEntries.forEach((it) => {
+      const kpiPts = Number(it.rawPoints) || 0;
+      if (it.source === 'CENTER') totals.storeKpiCenterPoints = roundPts(totals.storeKpiCenterPoints + kpiPts);
+      else totals.storeKpiGcsmPoints = roundPts(totals.storeKpiGcsmPoints + kpiPts);
+      totals.storeKpiTotalPoints = roundPts(totals.storeKpiTotalPoints + kpiPts);
+
+      const primaryBucket = ensureStaff(it.primaryKey, it.primaryStaff);
+      if (primaryBucket) {
+        if (it.source === 'CENTER') primaryBucket.kpiCenterPoints = roundPts(primaryBucket.kpiCenterPoints + kpiPts);
+        else primaryBucket.kpiGcsmPoints = roundPts(primaryBucket.kpiGcsmPoints + kpiPts);
+        primaryBucket.kpiTotalPoints = roundPts(primaryBucket.kpiTotalPoints + kpiPts);
+        primaryBucket.revenue += it.revenue;
+        primaryBucket.qty += it.qty;
+        primaryBucket.orders++;
+      }
+
       if (!it.eligible || it.points === 0) {
         totals.excludedCount++;
+        if (primaryBucket) {
+          primaryBucket.items.push({
+            ...it,
+            recipientRole: 'KPI_ONLY',
+            recipientSharePct: 0,
+            recipientCommission: 0,
+            recipientPoints: 0
+          });
+        }
         return;
       }
 
@@ -780,16 +812,13 @@
       totals.totalInTargetPts = roundPts(totals.totalInTargetPts + it.inTargetPts);
       totals.totalOverTargetPts = roundPts(totals.totalOverTargetPts + it.overTargetPts);
 
-      const primaryBucket = ensureStaff(it.primaryKey, it.primaryStaff);
       if (primaryBucket) {
         primaryBucket.pointsOwned = roundPts(primaryBucket.pointsOwned + it.points);
         if (it.source === 'CENTER') primaryBucket.centerPoints = roundPts(primaryBucket.centerPoints + it.points);
         else primaryBucket.gcsmPoints = roundPts(primaryBucket.gcsmPoints + it.points);
         primaryBucket.inTargetPts = roundPts(primaryBucket.inTargetPts + it.inTargetPts);
         primaryBucket.overTargetPts = roundPts(primaryBucket.overTargetPts + it.overTargetPts);
-        primaryBucket.revenue += it.revenue;
-        primaryBucket.qty += it.qty;
-        primaryBucket.orders++;
+        primaryBucket.eligibleOrders++;
         if (it.isCrossStore) primaryBucket.crossStoreOrders++;
         if (it.isCoSell) {
           primaryBucket.coSellPrimaryOrders++;
@@ -814,6 +843,7 @@
           // KTV nhận 40% hoa hồng từ đơn phối hợp, KHÔNG cộng điểm cá nhân (tránh tính trùng)
           techBucket.coSellPointsAssisted = roundPts(techBucket.coSellPointsAssisted + it.points);
           techBucket.coSellTechOrders++;
+          techBucket.eligibleOrders++;
           techBucket.orders++;
           techBucket.coSellTechCommission += it.techCommission;
           techBucket.totalCommission += it.techCommission;
@@ -833,7 +863,7 @@
       : windowEntries;
 
     const allStaffList = Array.from(staffMap.values()).sort(
-      (a, b) => b.totalCommission - a.totalCommission || b.pointsOwned - a.pointsOwned || b.revenue - a.revenue
+      (a, b) => b.totalCommission - a.totalCommission || b.kpiTotalPoints - a.kpiTotalPoints || b.revenue - a.revenue
     );
     const staffList = staffFilterKey
       ? allStaffList.filter((s) => s.key === staffFilterKey)
@@ -845,6 +875,9 @@
       month: latestMonth,
       storeTarget: latestStoreTarget,
       storeCumPoints: latestStoreCum,
+      storeKpiCenterPoints: totals.storeKpiCenterPoints,
+      storeKpiGcsmPoints: totals.storeKpiGcsmPoints,
+      storeKpiTotalPoints: totals.storeKpiTotalPoints,
       hasReturns,
       allEntries,
       windowEntries,
