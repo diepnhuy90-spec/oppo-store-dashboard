@@ -4488,10 +4488,25 @@
     }
 
     // Supabase Cloud Controls (Test / Push / Pull / Copy SQL)
+    document.getElementById('copyPublicShareBtn')?.addEventListener('click', () => {
+      const url = `${window.location.origin}${window.location.pathname}#overview`;
+      navigator.clipboard?.writeText(url)
+        .then(() => showToast('Đã sao chép link xem Dashboard (người nhận mở xem ngay không cần đăng nhập)!'))
+        .catch(() => window.prompt('Nhấn Ctrl+C để sao chép link chia sẻ:', url));
+    });
+
+    document.getElementById('sbCopyPublicReadSqlBtn')?.addEventListener('click', () => {
+      const sql = window.StoreSync?.getPublicReadMigrationSql ? window.StoreSync.getPublicReadMigrationSql() : '';
+      if (!sql) return;
+      navigator.clipboard?.writeText(sql)
+        .then(() => showToast('Đã sao chép SQL mở quyền xem công khai cho khách (chạy 1 lần trong Supabase SQL Editor)!'))
+        .catch(() => window.prompt('Nhấn Ctrl+C để sao chép SQL:', sql));
+    });
+
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261209-16', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261212-4', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
@@ -4499,7 +4514,7 @@
       }
       if (!sql) return;
       navigator.clipboard?.writeText(sql)
-        .then(() => showToast('Đã sao chép toàn bộ SQL thiết lập Supabase (bao gồm Xóa tài khoản, Auth, RLS & Realtime)!'))
+        .then(() => showToast('Đã sao chép toàn bộ SQL thiết lập Supabase (bao gồm Mở xem công khai, Xóa tài khoản, Auth, RLS & Realtime)!'))
         .catch(() => window.prompt('Nhấn Ctrl+C để sao chép SQL:', sql));
     });
 

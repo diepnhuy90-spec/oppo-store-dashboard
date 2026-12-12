@@ -280,12 +280,31 @@
 
     const { data, error } = wsRes;
     if (error) {
+      const isRlsDenied = error.code === '42501' || /permission denied|row-level security/i.test(String(error.message || ''));
       const hint =
-        error.code === '42501'
+        !authState.isAuthenticated && isRlsDenied
+          ? 'Chưa bật quyền xem công khai cho khách (chạy 1 lần SQL "Mở xem công khai")'
+          : error.code === '42501'
           ? 'Bị chặn bởi RLS (kiểm tra quyền tài khoản)'
           : 'Lỗi đọc Supabase (kiểm tra bảng/RLS)';
       setStatus(hint, 'bad');
       console.error('Supabase read error:', error);
+      if (!authState.isAuthenticated && isRlsDenied) {
+        const banner = document.getElementById('syncConflictBanner');
+        if (banner) {
+          banner.className = 'rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm';
+          banner.innerHTML =
+            '<div class="flex items-start gap-2">' +
+            '<i data-lucide="lock" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>' +
+            '<div>' +
+            '<div class="font-bold">Dữ liệu Cloud chưa mở quyền xem công khai cho khách chưa đăng nhập</div>' +
+            '<div class="text-[11px] text-amber-900 mt-0.5">Quản trị viên (Admin) hãy bấm <b>Đăng nhập → Quản lý dữ liệu → Copy SQL mở xem công khai</b> và chạy 1 lần trong Supabase SQL Editor để link chia sẻ tải được số liệu mới nhất.</div>' +
+            '</div></div>' +
+            '<button type="button" onclick="window.SupabaseAuth?.navigateTo?.(\'login\')" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 font-semibold shrink-0">Đăng nhập Admin</button>';
+          banner.classList.remove('hidden');
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }
       if (options.verbose && window.showToast) {
         window.showToast(`Không tải được từ Supabase: ${error.message}`, 'error');
       }
@@ -530,8 +549,11 @@
     const cfg = window.AppStore.getConfig();
     const sharedId = cfg.supabaseRowId || 'main';
 
-    if (!auth.configured || !auth.isAuthenticated) {
+    if (!auth.configured) {
       return { id: sharedId, scope: 'shared', ownerId: null, readOnly: false, label: 'Dữ liệu cục bộ' };
+    }
+    if (!auth.isAuthenticated) {
+      return { id: sharedId, scope: 'shared', ownerId: null, readOnly: true, label: 'Dữ liệu chung cửa hàng (Chỉ xem công khai)' };
     }
 
     const myPersonalId = `user:${auth.user.id}`;
@@ -845,8 +867,22 @@ REVOKE ALL ON FUNCTION public.admin_delete_member(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_delete_member(uuid) TO authenticated;`;
   }
 
+  function getPublicReadMigrationSql() {
+    return `-- Cho phép khách mở link xem dữ liệu chung cửa hàng không cần đăng nhập (CHỈ ĐỌC id = 'main')
+-- Không mở quyền sửa/xóa và không lộ dữ liệu riêng nhân viên (personal) hay danh sách email (store_members)
+GRANT USAGE ON SCHEMA public TO anon;
+GRANT SELECT ON TABLE public.dashboard_state TO anon;
+
+DROP POLICY IF EXISTS "dashboard_state_anon_read_shared" ON public.dashboard_state;
+CREATE POLICY "dashboard_state_anon_read_shared"
+  ON public.dashboard_state
+  FOR SELECT
+  TO anon
+  USING (scope = 'shared' AND owner_id IS NULL AND id = 'main');`;
+  }
+
   function getSetupSql() {
-    return getDeleteAccountMigrationSql();
+    return `${getPublicReadMigrationSql()}\n\n${getDeleteAccountMigrationSql()}`;
   }
 
   window.StoreSync = {
@@ -862,6 +898,7 @@ GRANT EXECUTE ON FUNCTION public.admin_delete_member(uuid) TO authenticated;`;
     loadAllMemberTargets,
     testConnection,
     getSetupSql,
+    getPublicReadMigrationSql,
     getDeleteAccountMigrationSql,
     isConfigured,
     isReady: () => remoteReady,

@@ -491,7 +491,7 @@
 
         <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>Mỗi tài khoản có dữ liệu &amp; Target riêng (không ghi đè nhau)</span>
-          ${!fullScreenBlock ? '<button type="button" id="authGateCancelBtn" class="text-emerald-700 font-semibold hover:underline">Quay lại</button>' : ''}
+          ${!fullScreenBlock || !requireAuthForAllRoutes() ? '<button type="button" id="authGateCancelBtn" class="text-emerald-700 font-semibold hover:underline">Quay lại Xem Báo Cáo</button>' : ''}
         </div>
 
         ${
@@ -738,10 +738,17 @@
       pinBtn.classList.toggle('hidden', s.configured);
     }
 
-    // Ẩn/hiện các khối chỉ dành riêng cho Admin (quản lý phân quyền thành viên, cài đặt hệ thống cửa hàng)
+    // Ẩn/hiện các khối chỉ dành riêng cho Admin và nút sửa/upload đối với khách chỉ xem
     document.querySelectorAll('.admin-only-panel').forEach((el) => {
       el.classList.toggle('hidden', s.configured && !s.isAdmin);
     });
+    document.querySelectorAll('.write-action-control').forEach((el) => {
+      el.classList.toggle('hidden', s.configured && !s.canWritePersonal);
+    });
+    const goCommBtn = document.getElementById('overviewGoCommissionRulesBtn');
+    if (goCommBtn) {
+      goCommBtn.classList.toggle('hidden', s.configured && !s.canWritePersonal);
+    }
 
     if (mgmtTab) {
       const locked = s.configured && !s.canWritePersonal;
@@ -750,8 +757,10 @@
         lockIcon = document.createElement('span');
         lockIcon.setAttribute('data-route-lock', '1');
         lockIcon.className = 'ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold';
-        lockIcon.textContent = 'Chỉ xem';
+        lockIcon.textContent = !s.isAuthenticated ? 'Admin' : 'Chỉ xem';
         mgmtTab.appendChild(lockIcon);
+      } else if (locked && lockIcon) {
+        lockIcon.textContent = !s.isAuthenticated ? 'Admin' : 'Chỉ xem';
       } else if (!locked && lockIcon) {
         lockIcon.remove();
       }
@@ -771,10 +780,15 @@
       });
     } else if (!s.isAuthenticated) {
       slot.innerHTML = `
-        <button id="headerSignInBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
-          <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
-          <span>Đăng nhập</span>
-        </button>`;
+        <div class="inline-flex items-center gap-1.5">
+          <span class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">
+            <i data-lucide="eye" class="w-3 h-3"></i> Chỉ xem
+          </span>
+          <button id="headerSignInBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+            <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+            <span>Đăng nhập</span>
+          </button>
+        </div>`;
       document.getElementById('headerSignInBtn')?.addEventListener('click', () => navigateTo('login'));
     } else {
       const meta = ROLE_META[s.role] || { label: 'Chờ quyền', badgeClass: 'bg-amber-100 text-amber-800' };

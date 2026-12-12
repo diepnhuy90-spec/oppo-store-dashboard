@@ -20,8 +20,8 @@ window.STORE_DEFAULT_CONFIG = {
   supabaseRowId: 'main',
   // Bảo vệ tuyến đường bằng Supabase Auth (chỉ có hiệu lực khi đã cấu hình supabaseUrl + Key):
   // - true: Bắt buộc đăng nhập để xem toàn bộ Dashboard (#overview, #sales, #transactions, #promotions, #management).
-  // - false: Cho phép xem báo cáo công khai, chỉ bắt buộc đăng nhập Admin cho #management và thao tác Upload/Sửa/Reset.
-  requireAuthForAllRoutes: true,
+  // - false: Cho phép khách mở link xem báo cáo chung công khai (Chỉ xem), chỉ bắt buộc đăng nhập Admin/Staff để sửa/tải file.
+  requireAuthForAllRoutes: false,
   // Cấu hình Gemini API (tùy chọn): API Key KHÔNG lưu ở đây — chỉ nhập trên trình duyệt (LocalStorage/SessionStorage).
   geminiModel: 'gemini-4-hydrogen',
   geminiProxyUrl: '',
