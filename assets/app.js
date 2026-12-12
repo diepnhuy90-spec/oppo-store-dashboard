@@ -1567,8 +1567,11 @@
       const structureText = ledger.policy.storeHasCx
         ? 'Cửa hàng CÓ CX (CHT 30K cố định)'
         : 'Cửa hàng KHÔNG CÓ CX (CHT 30K/40K theo Target CH)';
-      const gcsmText = ledger.policy.includeGcsmEligible
-        ? 'Center SO + OPPO Care/Sạc dự phòng GCSM (loại Miếng dán/Ốp lưng)'
+      const gcsmParts = [];
+      if (ledger.policy.includeGcsmMdcl) gcsmParts.push('MDCL');
+      if (ledger.policy.includeGcsmEligible) gcsmParts.push('OPPO Care/Sạc DP');
+      const gcsmText = gcsmParts.length
+        ? `Center SO + ${gcsmParts.join(' + ')} GCSM (loại Ốp lưng/VT HM)`
         : 'Chỉ tính HH Center SO (GCSM tính điểm KPI)';
       policyBar.innerHTML =
         `<span class="font-bold text-slate-800">Quy tắc đang chạy:</span>` +
@@ -2392,6 +2395,8 @@
 
     const hasCxEl = document.getElementById('commStoreHasCxSelect');
     if (hasCxEl) hasCxEl.value = policy.storeHasCx ? 'true' : 'false';
+    const gcsmMdclChk = document.getElementById('commIncludeGcsmMdclChk');
+    if (gcsmMdclChk) gcsmMdclChk.checked = Boolean(policy.includeGcsmMdcl);
     const gcsmChk = document.getElementById('commIncludeGcsmChk');
     if (gcsmChk) gcsmChk.checked = Boolean(policy.includeGcsmEligible);
     const targetOvEl = document.getElementById('commStoreTargetOverrideInput');
@@ -3527,7 +3532,7 @@
       { Thong_so: 'Đơn giá trong Target (≤100%)', Gia_tri: `${fmtCurrency(ledger.policy.rateInTarget)}/điểm` },
       { Thong_so: 'Đơn giá vượt Target (>100%)', Gia_tri: `${fmtCurrency(ledger.policy.rateOverTarget)}/điểm` },
       { Thong_so: 'Tỷ lệ chia phối hợp CX/CHT + KTV', Gia_tri: '60% Chính / 40% KTV' },
-      { Thong_so: 'Phạm vi GCSM SO', Gia_tri: ledger.policy.includeGcsmEligible ? 'Tính thêm OPPO Care & Sạc dự phòng (loại Miếng dán/Ốp lưng)' : 'Chỉ Center SO (loại vật tư hậu mãi GCSM)' },
+      { Thong_so: 'Phạm vi GCSM SO', Gia_tri: `${ledger.policy.includeGcsmMdcl ? 'Có tính MDCL (Miếng dán có phí)' : 'Không tính MDCL'} • ${ledger.policy.includeGcsmEligible ? 'Có tính OPPO Care & Sạc dự phòng' : 'Không tính OPPO Care/SDP'} (Ốp lưng/VT HM: 0đ)` },
       { Thong_so: 'Target tổng điểm cửa hàng', Gia_tri: `${ledger.storeTarget} điểm (Lũy kế: ${ledger.storeCumPoints} điểm)` }
     ];
 
@@ -4100,10 +4105,12 @@
       }
       const policy = window.CommissionEngine.getPolicy(window.AppStore.state.data);
       const hasCxEl = document.getElementById('commStoreHasCxSelect');
+      const gcsmMdclChk = document.getElementById('commIncludeGcsmMdclChk');
       const gcsmChk = document.getElementById('commIncludeGcsmChk');
       const targetOvEl = document.getElementById('commStoreTargetOverrideInput');
 
       if (hasCxEl) policy.storeHasCx = hasCxEl.value !== 'false';
+      if (gcsmMdclChk) policy.includeGcsmMdcl = Boolean(gcsmMdclChk.checked);
       if (gcsmChk) policy.includeGcsmEligible = Boolean(gcsmChk.checked);
       if (targetOvEl) policy.storeTargetOverride = Math.max(0, Number(targetOvEl.value) || 0);
 
@@ -4130,7 +4137,11 @@
     });
 
     document.getElementById('commIncludeGcsmChk')?.addEventListener('change', () => {
-      saveCommissionPolicyFromDom('Đã cập nhật phạm vi nguồn GCSM SO.');
+      saveCommissionPolicyFromDom('Đã cập nhật phạm vi OPPO Care & Sạc dự phòng trên GCSM SO.');
+    });
+
+    document.getElementById('commIncludeGcsmMdclChk')?.addEventListener('change', () => {
+      saveCommissionPolicyFromDom('Đã cập nhật tính hoa hồng cho MDCL (Miếng dán có phí) trên GCSM SO.');
     });
 
     document.getElementById('commStoreTargetOverrideInput')?.addEventListener('change', () => {

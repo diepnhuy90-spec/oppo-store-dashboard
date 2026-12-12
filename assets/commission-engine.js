@@ -15,6 +15,7 @@
     coSellTechShare: 0.4,
     storeHasCx: true,
     includeGcsmEligible: false,
+    includeGcsmMdcl: true,
     storeTargetOverride: 0,
     staffProfiles: {},
     orderOverrides: {}
@@ -27,12 +28,15 @@
     CX_PROBATION: { code: 'CX_PROBATION', label: 'CX thử việc / chưa Target (30K)', short: 'Thử việc' }
   };
 
-  const AFTER_SALES_MATERIAL_PATTERNS = [
+  const MDCL_FILM_PATTERNS = [
     'mieng dan',
     'kinh cuong luc',
     'cuong luc',
     'protective film',
-    'paid film',
+    'paid film'
+  ];
+
+  const AFTER_SALES_MATERIAL_PATTERNS = [
     'op lung',
     'protective case',
     'protective shell',
@@ -130,6 +134,7 @@
           : DEFAULT_POLICY.coSellTechShare,
       storeHasCx: src.storeHasCx !== undefined ? Boolean(src.storeHasCx) : DEFAULT_POLICY.storeHasCx,
       includeGcsmEligible: Boolean(src.includeGcsmEligible),
+      includeGcsmMdcl: src.includeGcsmMdcl !== undefined ? Boolean(src.includeGcsmMdcl) : DEFAULT_POLICY.includeGcsmMdcl,
       storeTargetOverride: Math.max(0, Number(src.storeTargetOverride) || 0),
       staffProfiles,
       orderOverrides
@@ -177,7 +182,17 @@
     return d.slice(0, 10);
   }
 
+  function isGcsmMdclFilm(r) {
+    const hay = normKey(
+      `${r?.product || ''} ${r?.model || ''} ${r?.ruleType || ''} ${r?.level3 || ''} ${r?.type || ''}`
+    );
+    if (!hay) return false;
+    if (normKey(r?.type) === 'mdcl') return true;
+    return MDCL_FILM_PATTERNS.some((p) => hay.includes(p));
+  }
+
   function hasAfterSalesMaterialKeywords(r) {
+    if (isGcsmMdclFilm(r)) return true;
     const hay = normKey(
       `${r?.product || ''} ${r?.model || ''} ${r?.ruleType || ''} ${r?.level3 || ''} ${r?.type || ''}`
     );
@@ -249,11 +264,25 @@
     if (!ret && !(amount > 0 || toNum(r?.retail_price) > 0 || salesPackage)) {
       return { eligible: false, isReturn: false, reason: 'Hàng tặng / miễn trừ 0đ' };
     }
+    if (isGcsmMdclFilm(r)) {
+      if (!policy.includeGcsmMdcl) {
+        return {
+          eligible: false,
+          isReturn: false,
+          reason: 'MDCL (Miếng dán) đang tắt hoa hồng theo chính sách vật tư HM — bật trong Cấu hình để tính 30K/40K'
+        };
+      }
+      const mdclPts = Math.abs(toNum(r?.points));
+      if (mdclPts <= 0) {
+        return { eligible: false, isReturn: ret, reason: 'Sản phẩm không có điểm KPI (0đ)' };
+      }
+      return { eligible: true, isReturn: ret, reason: 'GCSM hợp lệ (MDCL / Miếng dán có phí)' };
+    }
     if (hasAfterSalesMaterialKeywords(r)) {
       return {
         eligible: false,
         isReturn: false,
-        reason: 'Vật tư hậu mãi nhà máy (Ốp lưng / Miếng dán / LK) — 0đ theo chính sách'
+        reason: 'Vật tư hậu mãi nhà máy (Ốp lưng / Linh kiện) — 0đ theo chính sách'
       };
     }
     if (!policy.includeGcsmEligible) {
