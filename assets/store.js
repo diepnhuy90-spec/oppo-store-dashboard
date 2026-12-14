@@ -261,21 +261,44 @@
     targetData.meta.customBranding = true;
   }
 
-  function loadWorkspaceFromLocal(wsId = state.workspaceId) {
+  function hasValidPublicSnapshot(snap = window.PUBLIC_SHOP_SNAPSHOT) {
+    return Boolean(
+      snap &&
+        snap.data &&
+        Array.isArray(snap.data.categories) &&
+        Array.isArray(snap.data.centerRecords) &&
+        Array.isArray(snap.data.gcsmRecords)
+    );
+  }
+
+  function loadWorkspaceFromLocal(wsId = state.workspaceId, options = {}) {
     const saved = loadJson(scopedKey(KEYS.DATA, wsId), null);
-    if (saved && Array.isArray(saved.categories) && Array.isArray(saved.centerRecords) && Array.isArray(saved.gcsmRecords)) {
+    const hasSaved = Boolean(saved && Array.isArray(saved.categories) && Array.isArray(saved.centerRecords) && Array.isArray(saved.gcsmRecords));
+    const canUseSnap = wsId === 'main' && !options.skipSnapshot && hasValidPublicSnapshot();
+    const useSnapshot = canUseSnap && (options.preferSnapshot || !hasSaved);
+
+    if (useSnapshot) {
+      const snap = window.PUBLIC_SHOP_SNAPSHOT;
+      state.data = clone(snap.data);
+      state.storageSource = 'snapshot';
+      state.targets = snap.targets && typeof snap.targets === 'object' ? clone(snap.targets) : loadJson(scopedKey(KEYS.TARGETS, wsId), {});
+      state.inventory = snap.inventory && Array.isArray(snap.inventory.stock) ? clone(snap.inventory) : loadJson(scopedKey(KEYS.INVENTORY, wsId), null);
+    } else if (hasSaved) {
       state.data = saved;
       state.storageSource = 'local';
+      state.targets = loadJson(scopedKey(KEYS.TARGETS, wsId), {});
+      state.inventory = loadJson(scopedKey(KEYS.INVENTORY, wsId), null);
     } else {
       state.data = clone(window.DEFAULT_SHOP_DATA);
       state.storageSource = 'default';
+      state.targets = loadJson(scopedKey(KEYS.TARGETS, wsId), {});
+      state.inventory = loadJson(scopedKey(KEYS.INVENTORY, wsId), null);
     }
-    state.targets = loadJson(scopedKey(KEYS.TARGETS, wsId), {});
-    state.inventory = loadJson(scopedKey(KEYS.INVENTORY, wsId), null);
-    const savedBranding = loadJson(scopedKey(KEYS.BRANDING, wsId), null);
+
+    const savedBranding = options.preferSnapshot ? null : loadJson(scopedKey(KEYS.BRANDING, wsId), null);
     if (savedBranding && savedBranding.customBranding) {
       applyBrandingToMeta(state.data, savedBranding);
-    } else if (wsId === 'main') {
+    } else if (wsId === 'main' && !(useSnapshot && state.data.meta?.customBranding && state.data.meta?.shopName)) {
       const cfg = getConfig();
       if (cfg.shopName && state.data.meta) {
         state.data.meta.shopName = cfg.shopName;
@@ -291,19 +314,25 @@
     return loadWorkspaceFromLocal(state.workspaceId);
   }
 
-  function setActiveWorkspace({ id = 'main', scope = 'shared', ownerId = null, readOnly = false, label = '' }) {
+  function setActiveWorkspace({ id = 'main', scope = 'shared', ownerId = null, readOnly = false, label = '', preferSnapshot = false }) {
     state.workspaceId = id;
     state.workspaceScope = scope;
     state.workspaceOwnerId = ownerId || null;
     state.workspaceReadOnly = Boolean(readOnly);
     state.workspaceLabel = label || (scope === 'personal' ? 'Không gian riêng của tôi' : 'Dữ liệu chung cửa hàng');
-    loadWorkspaceFromLocal(id);
+    loadWorkspaceFromLocal(id, { preferSnapshot });
 
-    // Nạp quy tắc riêng của không gian nếu đã lưu cục bộ
+    // Nạp quy tắc riêng của không gian nếu đã lưu cục bộ (hoặc từ snapshot công khai)
     if (window.RuleEngine) {
-      const savedRules = loadJson(scopedKey(KEYS.RULES, id), null);
+      const savedRules = preferSnapshot ? null : loadJson(scopedKey(KEYS.RULES, id), null);
       if (Array.isArray(savedRules) && savedRules.length) {
         window.RuleEngine.setRules(savedRules, false);
+      } else if (
+        state.storageSource === 'snapshot' &&
+        Array.isArray(window.PUBLIC_SHOP_SNAPSHOT?.rules) &&
+        window.PUBLIC_SHOP_SNAPSHOT.rules.length
+      ) {
+        window.RuleEngine.setRules(clone(window.PUBLIC_SHOP_SNAPSHOT.rules), false);
       } else {
         window.RuleEngine.resetRulesToDefault(false);
       }
@@ -543,9 +572,76 @@
     return true;
   }
 
+  function buildPublicSnapshotPayload() {
+    if (!state.data || !Array.isArray(state.data.categories)) {
+      throw new Error('Chưa có dữ liệu hợp lệ để xuất bản công khai.');
+    }
+    const safeData = clone(state.data);
+    if (safeData.meta && typeof safeData.meta === 'object') {
+      delete safeData.meta.updatedBy;
+      delete safeData.meta.updated_by;
+    }
+    if (safeData.commissionPolicy && typeof safeData.commissionPolicy === 'object') {
+      delete safeData.commissionPolicy.updatedBy;
+    }
+    const cfg = getConfig();
+    const sharedId = cfg.supabaseRowId || 'main';
+    const targets =
+      state.workspaceScope === 'shared'
+        ? clone(loadJson(scopedKey(KEYS.TARGETS, sharedId), state.targets || {}))
+        : clone(state.targets || {});
+    return {
+      format: 'oppo-store-public-snapshot-v1',
+      cloudVersion: window.StoreSync?.getVersion ? window.StoreSync.getVersion() : null,
+      exportedAt: new Date().toISOString(),
+      data: safeData,
+      targets: targets && typeof targets === 'object' ? targets : {},
+      inventory: state.inventory && Array.isArray(state.inventory.stock) ? clone(state.inventory) : null,
+      rules: window.RuleEngine ? clone(window.RuleEngine.getAllRules()) : []
+    };
+  }
+
+  function exportPublicSnapshotJson() {
+    return JSON.stringify(buildPublicSnapshotPayload());
+  }
+
+  function exportPublicSnapshotJs() {
+    const payload = buildPublicSnapshotPayload();
+    const json = JSON.stringify(payload)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+    return `/**\n * Bản chụp dữ liệu công khai cửa hàng (OPPO Store Dashboard).\n * Cập nhật lúc: ${payload.exportedAt}\n */\nwindow.PUBLIC_SHOP_SNAPSHOT = ${json};\n`;
+  }
+
+  async function loadPublicSnapshotFallback() {
+    if (typeof window === 'undefined' || window.location?.protocol === 'file:') {
+      return hasValidPublicSnapshot();
+    }
+    try {
+      const resp = await fetch('data/public-snapshot.json', { cache: 'no-store' });
+      if (resp.ok) {
+        const fetched = await resp.json();
+        if (hasValidPublicSnapshot(fetched)) {
+          const curTime = window.PUBLIC_SHOP_SNAPSHOT?.exportedAt ? Date.parse(window.PUBLIC_SHOP_SNAPSHOT.exportedAt) || 0 : -1;
+          const nextTime = fetched.exportedAt ? Date.parse(fetched.exportedAt) || 0 : 0;
+          if (!hasValidPublicSnapshot() || nextTime >= curTime) {
+            window.PUBLIC_SHOP_SNAPSHOT = fetched;
+          }
+        }
+      }
+    } catch (e) {
+      // Bỏ qua nếu chưa có public-snapshot.json
+    }
+    return hasValidPublicSnapshot();
+  }
+
   window.AppStore = {
     KEYS,
     state,
+    clone,
+    hasValidPublicSnapshot,
+    loadPublicSnapshotFallback,
     scopedKey,
     personalTargetStorageKey,
     loadJson,
@@ -578,6 +674,8 @@
     saveCommissionsLocal,
     loadCommissionsLocal,
     exportBackupJson,
+    exportPublicSnapshotJson,
+    exportPublicSnapshotJs,
     importBackupJson
   };
 })();

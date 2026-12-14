@@ -4,41 +4,130 @@
  */
 (function () {
   const DEFAULT_RULES = [
-    ['Find N6', 9, 'PHONE'], ['Find X9 Ultra', 9, 'PHONE'],
-    ['Find X9s 12GB+256GB', 7, 'PHONE'], ['Find X9s 12GB+512GB', 7, 'PHONE'],
-    ['Find X9 16GB+512GB', 7, 'PHONE'], ['Find X9 12+256', 8, 'PHONE'],
-    ['Reno16 Pro 5G 12GB+256GB', 7, 'PHONE'], ['Reno16 5G 8GB+256GB', 6, 'PHONE'],
-    ['Reno16 F 5G 8GB+256GB', 6, 'PHONE'], ['Reno16 F 5G 8GB+128GB', 6, 'PHONE'],
-    ['Reno15 F 5G 12GB+256GB', 5, 'PHONE'], ['Reno15 Pro 5G 12GB+256GB', 8, 'PHONE'],
-    ['Reno15 5G 12GB+256GB', 8, 'PHONE'], ['Reno15 5G 8GB+256GB', 8, 'PHONE'],
-    ['A7 Pro 5G 8GB+256GB', 6, 'PHONE'], ['A7 Pro 5G 8GB+128GB', 6, 'PHONE'],
-    ['A7 Pro 5G 6GB+256GB', 6, 'PHONE'], ['A6 Pro 5G 12GB+256GB', 3, 'PHONE'],
-    ['A6 Pro 5G 8GB+256GB', 3, 'PHONE'], ['A6 8GB+128GB', 3, 'PHONE'],
-    ['A6 Pro 8GB+256GB', 3, 'PHONE'], ['A6t Pro 8GB+128GB', 3, 'PHONE'],
-    ['A6 Pro 8GB+128GB', 2, 'PHONE'], ['A6x 6GB+256GB', 2, 'PHONE'],
-    ['A6x 4GB+128GB', 2, 'PHONE'], ['A6x 4GB+64GB', 2, 'PHONE'],
-    ['A6c 4GB+128GB', 2, 'PHONE'], ['A6c 4GB+64GB', 2, 'PHONE'],
-    ['A5i 4GB+64GB', 2, 'PHONE'], ['A6t 6GB+256GB', 2, 'PHONE'],
-    ['A6t 4GB+128GB', 2, 'PHONE'], ['A6t 4GB+64GB', 2, 'PHONE'],
-    ['Enco Buds 2', 2, 'TAI NGHE'], ['Enco Buds 2 Pro', 2, 'TAI NGHE'],
-    ['Enco Buds3 Pro', 2, 'TAI NGHE'], ['Enco Buds3', 2, 'TAI NGHE'],
-    ['Enco Air 3', 2, 'TAI NGHE'], ['Enco Air 2 Pro', 2, 'TAI NGHE'],
-    ['Enco Air 4', 3, 'TAI NGHE'], ['Enco Air 4 Pro', 3, 'TAI NGHE'],
-    ['Enco Air5', 3, 'TAI NGHE'], ['Enco Air5s', 3, 'TAI NGHE'],
-    ['Enco Air 5 Pro', 3, 'TAI NGHE'], ['Enco X3S', 5, 'TAI NGHE'],
-    ['Enco Clip2', 5, 'TAI NGHE'], ['Pad Neo 6GB', 2, 'PAD'],
-    ['Pad Neo 8GB', 2, 'PAD'], ['Pad SE Wifi (4-128)', 4, 'PAD'],
-    ['Pad SE Wifi (4-128) Mate', 4, 'PAD'], ['Pad SE LTE (4-128)', 4, 'PAD'],
-    ['Pad SE LTE (8-256) Mate', 4, 'PAD'], ['Pad 3', 7, 'PAD'],
-    ['Pad 5', 8, 'PAD'], ['OPPO Watch X2', 8, 'WATCH'],
-    ['OPPO Watch X2 Mini', 8, 'WATCH'], ['OPPO Watch S (OWWE262)', 8, 'WATCH'],
-    ['OPPO Watch X3', 9, 'WATCH'], ['OPPO Bubble', 8, 'PHỤ KIỆN'],
-    ['Miếng dán có phí', 1, 'MDCL'], ['Sạc dự phòng', 3, 'SẠC DỰ PHÒNG'],
-    ['Ốp Lưng', 3, 'ỐP LƯNG'], ['Oppo Care', 4, 'OPPO CARE'],
-    ['Ống kính Tele OPPO Hasselblad Earth Explorer Kit', 5, 'PHỤ KIỆN'],
-    ['Find X10 Pro Max 16GB+512GB', 9, 'PHONE'],
-    ['Find X10 Pro Max in Titanium Grey Hasselblad Teleconverter Kit', 5, 'PHỤ KIỆN'],
-    ['Find X10 12GB+256GB', 8, 'PHONE']
+    // Bảng Rule tính điểm mới (103 sản phẩm chuẩn + các bí danh tương thích đơn cũ)
+    ['Find N6', 27, 'PHONE'],
+    ['Find X10 Pro Max 16GB+512GB', 22, 'PHONE'],
+    ['Find X9 Ultra', 22, 'PHONE'],
+    ['OPPO Pad Mini MDE (8GB+256GB)', 21, 'PAD'],
+    ['Find X10 12GB+512GB', 14, 'PHONE'],
+    ['Find X10 12GB+256GB', 13, 'PHONE'],
+    ['Find X9 Pro', 12, 'PHONE'],
+    ['OPPO Pad 5 Matte Display Edition', 12, 'PAD'],
+    ['Ống kính Tele OPPO Hasselblad Earth Explorer Kit', 12, 'PHỤ KIỆN'],
+    ['Find X9s 12GB+256GB', 11, 'PHONE'],
+    ['Find X9s 12GB+512GB', 11, 'PHONE'],
+    ['OPPO Watch X3 Titan (OWWE261)', 11, 'WATCH'],
+    ['OPPO Pad SE Matte Display Edition', 9, 'PAD'],
+    ['Reno16 Pro 5G 12GB+256GB', 9, 'PHONE'],
+    ['OPPO Watch S (OWWE262)', 8, 'WATCH'],
+    ['OPPO Watch X2', 8, 'WATCH'],
+    ['Find X10 Hasselblad Teleconverter Kit', 7, 'PHỤ KIỆN'],
+    ['Find X10 Pro Max in Luna White Hasselblad Teleconverter Kit', 7, 'PHỤ KIỆN'],
+    ['Find X10 Pro Max in Titanium Grey Hasselblad Teleconverter Kit', 7, 'PHỤ KIỆN'],
+    ['OPPO Pad SE 4G', 7, 'PAD'],
+    ['Pad Neo 8GB', 7, 'PAD'],
+    ['Reno15 Pro 5G 12GB+512GB', 7, 'PHONE'],
+    ['Reno16 5G 8GB+256GB', 7, 'PHONE'],
+    ['OPPO Pad SE Matte Display Edition Wifi', 6, 'PAD'],
+    ['OPPO Pad SE Wifi', 6, 'PAD'],
+    ['Pad Neo 6GB', 6, 'PAD'],
+    ['Reno15 5G 12GB+256GB', 6, 'PHONE'],
+    ['Reno15 5G 8GB+256GB', 6, 'PHONE'],
+    ['Reno15 F 5G 12GB+256GB', 6, 'PHONE'],
+    ['Reno15 Pro 5G 12GB+256GB', 6, 'PHONE'],
+    ['Reno16 F 5G 8GB+128GB', 6, 'PHONE'],
+    ['Reno16 F 5G 8GB+256GB', 6, 'PHONE'],
+    ['A7 Pro 5G 6GB+256GB', 5, 'PHONE'],
+    ['A7 Pro 5G 8GB+256GB', 5, 'PHONE'],
+    ['A6 Pro 5G 12GB+256GB', 4, 'PHONE'],
+    ['A6 Pro 5G 8GB+256GB', 4, 'PHONE'],
+    ['A6 Pro 8GB+256GB', 4, 'PHONE'],
+    ['A6t Pro 8GB+128GB', 4, 'PHONE'],
+    ['A7 Pro 5G 8GB+128GB', 4, 'PHONE'],
+    ['Enco X3s', 4, 'TAI NGHE'],
+    ['OPPO Enco Clip2 Open Earbuds', 4, 'TAI NGHE'],
+    ['A6 8GB+128GB', 3, 'PHONE'],
+    ['A6t 6GB+256GB', 3, 'PHONE'],
+    ['A6x 6GB+256GB', 3, 'PHONE'],
+    ['Enco Air5', 3, 'TAI NGHE'],
+    ['Màn hình điện tử OPPO Bubble', 3, 'PHỤ KIỆN'],
+    ['Oppo Care 2 屏碎保', 3, 'OPPO CARE'],
+    ['A6c 4GB+128GB', 2, 'PHONE'],
+    ['A6c 4GB+64GB', 2, 'PHONE'],
+    ['A6t 4GB+128GB', 2, 'PHONE'],
+    ['A6t 4GB+64GB', 2, 'PHONE'],
+    ['A6x 4GB+128GB', 2, 'PHONE'],
+    ['A6x 4GB+64GB', 2, 'PHONE'],
+    ['Enco Air 2 Pro (W33)', 2, 'TAI NGHE'],
+    ['Enco Air 3', 2, 'TAI NGHE'],
+    ['Enco Air 4', 2, 'TAI NGHE'],
+    ['Enco Air4 Pro', 2, 'TAI NGHE'],
+    ['Enco Air5 Pro', 2, 'TAI NGHE'],
+    ['Enco Air5s', 2, 'TAI NGHE'],
+    ['Enco Buds 2', 2, 'TAI NGHE'],
+    ['Enco Buds3', 2, 'TAI NGHE'],
+    ['Enco Buds3 Pro', 2, 'TAI NGHE'],
+    ['OPPO Enco Buds2 Pro', 2, 'TAI NGHE'],
+    ['Sạc dự phòng', 2, 'SẠC DỰ PHÒNG'],
+    ['Ốp lưng bảo vệ RORO JUMP cho OPPO Reno16', 2, 'ỐP LƯNG'],
+    ['Ốp lưng bảo vệ RORO JUMP cho OPPO Reno16 F', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH CÚN CON PHÔ MAI OPPO RENO 15', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính GGSHARE cho OPPO Reno 15 F(Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính GGSHARE cho OPPO Reno 15 Pro (Magnet)', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH GGSHARE MÈO MASSAGE OPPO FIND X9', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH GGSHARE MÈO MẶT TRĂNG OPPO FIND X9', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH GGSHARE MÈO ĐĨA THAN OPPORENO15PRO', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính GGSHARE Panda Butt OPPO Find X9 Ultra', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính GGSHASRE cho OPPO Reno16 (Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính GGSHASRE cho OPPO Reno16 F (Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK Art Collage Series OPPO Find X9 Ultra', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK cho OPPO Reno 15 F(Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK cho OPPO Reno 15 Pro (Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK cho OPPO Reno16 (Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK cho OPPO Reno16 F (Magnet)', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH ROCK DÒNG GRAFFITI OPPO RENO 15PRO', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH ROCK KỲ NGHỈ DƯỠNG OPPO FIND X9', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH ROCK TRANH GHÉP NGHỆ THUẬT OPPO FIND X9', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK ULTRASLEEK Transparent OPPO Find X9 Ultra', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính ROCK Undaunted Series OPPO Find X9 Ultra', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính RORO JUMP cho OPPO Reno 15 F(Magnet)', 2, 'ỐP LƯNG'],
+    ['Ốp lưng từ tính RORO JUMP cho OPPO Reno16 F (Magnet)', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH ROROJUMP NHIỀU CHỦ ĐỀ OPPO FIND X9', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH THIÊN THẦN TỎA SÁNG OPPO RENO 15', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH TITA HÈ RỰC RỠ OPPO RENO 15', 2, 'ỐP LƯNG'],
+    ['ỐP LƯNG TỪ TÍNH TITA VÀ CHÓ LẠP XƯỞNG OPPO RENO 15', 2, 'ỐP LƯNG'],
+    ['Cáp Type C SuperVOOC 1m OPPO DL129', 1, 'PHỤ KIỆN'],
+    ['GGSHARE Need Coffee Magnetic Protective Case For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
+    ['Liquid Silicone Rotatable Stand Protective Case For OPPO Find X10 Rock Gray UNIVERSAL', 1, 'ỐP LƯNG'],
+    ['Miếng Dán Cường Lực Reno16 5G/16Pro_K64', 1, 'MDCL'],
+    ['Miếng Dán Cường Lực Reno16F_K23', 1, 'MDCL'],
+    ['Oppo Care 1', 1, 'OPPO CARE'],
+    ['ROCK Rotatable Stand Protective Case Black For OPPO Find X10 Pro Max UNIVERSAL', 1, 'ỐP LƯNG'],
+    ['ROCK Rotatable Stand Protective Case White For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
+    ['ROCK Soft-Touch Series Magnetic Protective Case Sea Salt Blue For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
+    ['ROCK Soft-Touch Series Magnetic Protective Case Space Gray For OPPO Find X10 Pro Max UNIVERSAL', 1, 'ỐP LƯNG'],
+    ['Tai nghe Jack 3.5mm OPPO MH135', 1, 'TAI NGHE'],
+    ['Tai nghe Type C - MH135-3', 1, 'TAI NGHE'],
+    // Bí danh tương thích tên gọi ngắn & nhóm chung GCSM/Center SO
+    ['Pad 5', 12, 'PAD'],
+    ['OPPO Watch X3', 11, 'WATCH'],
+    ['Enco Clip2', 4, 'TAI NGHE'],
+    ['OPPO Bubble', 3, 'PHỤ KIỆN'],
+    ['Enco Air 2 Pro', 2, 'TAI NGHE'],
+    ['Pad SE Wifi (4-128)', 6, 'PAD'],
+    ['Pad SE Wifi (4-128) Mate', 6, 'PAD'],
+    ['Pad SE LTE (4-128)', 7, 'PAD'],
+    ['Pad SE LTE (8-256) Mate', 9, 'PAD'],
+    ['Miếng dán có phí', 1, 'MDCL'],
+    ['Ốp Lưng', 2, 'ỐP LƯNG'],
+    ['Oppo Care', 3, 'OPPO CARE'],
+    // Model cũ giữ tương thích lịch sử
+    ['Find X9 16GB+512GB', 7, 'PHONE'],
+    ['Find X9 12+256', 8, 'PHONE'],
+    ['A6 Pro 8GB+128GB', 2, 'PHONE'],
+    ['A5i 4GB+64GB', 2, 'PHONE'],
+    ['Pad 3', 7, 'PAD'],
+    ['OPPO Watch X2 Mini', 8, 'WATCH']
   ];
 
   // Đã chuyển sang tính hoa hồng theo điểm số (assets/commission-engine.js)
@@ -249,6 +338,10 @@
       model: 'Sạc dự phòng',
       points: 3,
       type: 'SẠC DỰ PHÒNG'
+    },
+    {
+      id: 'rule-update-20261214',
+      syncDefaults: true
     }
   ];
 
@@ -261,21 +354,36 @@
     let migrated = false;
     let currentRules = null;
 
+    const upsertRuleInList = (list, model, points, type) => {
+      const targetKey = normKey(model);
+      const targetTok = tokenizeRuleKey(model);
+      let matched = false;
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (normKey(r.model) === targetKey || (targetTok && tokenizeRuleKey(r.model) === targetTok)) {
+          list[i] = {
+            ...r,
+            model: normKey(r.model) === targetKey ? model : r.model,
+            points,
+            type: type || r.type
+          };
+          matched = true;
+        }
+      }
+      if (!matched) {
+        list.push({ model, points, type });
+      }
+    };
+
     RULE_MIGRATIONS.forEach((m) => {
       if (applied.includes(m.id)) return;
       if (!currentRules) currentRules = getAllRules().map((r) => ({ ...r }));
-      const targetKey = normKey(m.model);
-      const idx = currentRules.findIndex((r) => normKey(r.model) === targetKey);
-      if (idx >= 0) {
-        if (Number(currentRules[idx].points) !== m.points) {
-          currentRules[idx] = {
-            ...currentRules[idx],
-            points: m.points,
-            type: currentRules[idx].type || m.type
-          };
-        }
+      if (m.syncDefaults) {
+        DEFAULT_RULES.forEach(([model, points, type]) => {
+          upsertRuleInList(currentRules, model, points, type);
+        });
       } else {
-        currentRules.push({ model: m.model, points: m.points, type: m.type });
+        upsertRuleInList(currentRules, m.model, m.points, m.type);
       }
       applied.push(m.id);
       migrated = true;
@@ -309,7 +417,8 @@
     const n = p.toLowerCase();
     const k = normKey(p);
     if (!p || n.includes('túi giấy') || k.includes('tui giay')) return '';
-    if (n.includes('ốp lưng') || k.includes('op lung')) return 'Ốp Lưng';
+    if (ruleFor(p)) return p;
+    if (n.includes('ốp lưng') || k.includes('op lung') || k.includes('protective case')) return 'Ốp Lưng';
     if (isPowerBankText(p)) return 'Sạc dự phòng';
     if (n.includes('cường lực') || k.includes('cuong luc')) return 'Miếng dán có phí';
     return p;
@@ -317,9 +426,9 @@
 
   function gcsmDashboardGroup(ruleType) {
     const k = normKey(ruleType);
-    if (k === 'mieng dan co phi') return 'MDCL';
+    if (k === 'mieng dan co phi' || k.includes('cuong luc')) return 'MDCL';
     if (k === 'sac du phong') return 'SẠC DỰ PHÒNG';
-    if (k === 'oppo care') return 'OPPO CARE';
+    if (k === 'oppo care' || k.startsWith('oppo care ')) return 'OPPO CARE';
     return '';
   }
 
@@ -331,7 +440,13 @@
     const completed = status === 'completed';
     const salesPackage = sales === 'sales package fulfillment';
     if (!completed || !(amount > 0 || (amount === 0 && salesPackage))) return '';
-    if (amount > 0 && sales === 'warranty service') return 'Oppo Care';
+    if (amount > 0 && sales === 'warranty service') {
+      const prod = `${toText(r.product)} ${toText(r.model)} ${toText(r.raw_type || r.type)}`;
+      const pk = normKey(prod);
+      if (pk.includes('oppo care 1') || /\bcare 1\b/.test(pk)) return 'Oppo Care 1';
+      if (pk.includes('oppo care 2') || /\bcare 2\b/.test(pk) || prod.includes('屏碎保')) return 'Oppo Care 2 屏碎保';
+      return 'Oppo Care';
+    }
     if (amount === 0 && salesPackage) return 'Miếng dán có phí';
     if (level === 'paid film' || level === 'protective film') return 'Miếng dán có phí';
     if (

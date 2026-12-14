@@ -281,6 +281,38 @@
     const { data, error } = wsRes;
     if (error) {
       const isRlsDenied = error.code === '42501' || /permission denied|row-level security/i.test(String(error.message || ''));
+      let hasSnap = false;
+      let snapUpdated = false;
+      if (!authState.isAuthenticated && isRlsDenied) {
+        const prevSnapRef = window.PUBLIC_SHOP_SNAPSHOT;
+        if (typeof window.AppStore.loadPublicSnapshotFallback === 'function') {
+          hasSnap = await window.AppStore.loadPublicSnapshotFallback();
+          snapUpdated = prevSnapRef !== window.PUBLIC_SHOP_SNAPSHOT;
+        } else {
+          hasSnap = Boolean(window.AppStore.hasValidPublicSnapshot?.());
+        }
+      }
+      if (!authState.isAuthenticated && isRlsDenied && hasSnap) {
+        if (window.AppStore.state.storageSource !== 'snapshot' || snapUpdated) {
+          window.AppStore.setActiveWorkspace({
+            ...resolveWorkspaceDescriptor(null),
+            preferSnapshot: true
+          });
+        }
+        const snap = window.PUBLIC_SHOP_SNAPSHOT;
+        const snapVer = snap?.cloudVersion ? ` • v${snap.cloudVersion}` : '';
+        const snapAt = snap?.exportedAt ? ` • ${new Date(snap.exportedAt).toLocaleString('vi-VN')}` : '';
+        conflictInfo = null;
+        renderConflictBanner();
+        remoteReady = true;
+        setStatus(`Bản công khai đã nhúng${snapVer}${snapAt} (Chỉ xem)`, 'good');
+        console.info('Supabase public read disabled; displaying embedded public snapshot.');
+        if (typeof window.renderDashboard === 'function') {
+          window.renderDashboard();
+        }
+        return { ok: true, hasData: true, source: 'snapshot' };
+      }
+
       const hint =
         !authState.isAuthenticated && isRlsDenied
           ? 'Chưa bật quyền xem công khai cho khách (chạy 1 lần SQL "Mở xem công khai")'
@@ -288,8 +320,8 @@
           ? 'Bị chặn bởi RLS (kiểm tra quyền tài khoản)'
           : 'Lỗi đọc Supabase (kiểm tra bảng/RLS)';
       setStatus(hint, 'bad');
-      console.error('Supabase read error:', error);
       if (!authState.isAuthenticated && isRlsDenied) {
+        console.warn('Supabase guest read denied by RLS (public read SQL not yet executed).');
         const banner = document.getElementById('syncConflictBanner');
         if (banner) {
           banner.className = 'rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm';
@@ -304,6 +336,8 @@
           banner.classList.remove('hidden');
           if (window.lucide) window.lucide.createIcons();
         }
+      } else {
+        console.error('Supabase read error:', error);
       }
       if (options.verbose && window.showToast) {
         window.showToast(`Không tải được từ Supabase: ${error.message}`, 'error');
@@ -611,8 +645,10 @@
     }
 
     if (isConfigured() && auth.canViewApp) {
-      await loadSharedState();
-      subscribe();
+      const loadRes = await loadSharedState();
+      if (auth.isAuthenticated || (loadRes?.ok && loadRes?.source !== 'snapshot')) {
+        subscribe();
+      }
     } else if (typeof window.renderDashboard === 'function') {
       window.renderDashboard();
     }
@@ -755,11 +791,16 @@
 
       // Tự động chọn không gian mặc định an toàn theo vai trò (Staff -> Không gian riêng; Admin -> Chung; Viewer -> Chung chỉ đọc)
       const defaultDesc = resolveWorkspaceDescriptor(null);
-      window.AppStore.setActiveWorkspace(defaultDesc);
+      window.AppStore.setActiveWorkspace({
+        ...defaultDesc,
+        preferSnapshot: !authState.isAuthenticated
+      });
       window.AppStore.setTargetMode(authState.role === 'staff' ? 'personal' : 'shared');
 
-      await loadSharedState();
-      subscribe();
+      const loadRes = await loadSharedState();
+      if (authState.isAuthenticated || (loadRes?.ok && loadRes?.source !== 'snapshot')) {
+        subscribe();
+      }
     })();
     try {
       return await reconnectPromise;

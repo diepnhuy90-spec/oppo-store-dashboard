@@ -192,6 +192,9 @@
       } else if (src === 'local') {
         badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
         badgeEl.innerHTML = '<i data-lucide="hard-drive" class="w-3.5 h-3.5"></i> Đã lưu trên trình duyệt';
+      } else if (src === 'snapshot') {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badgeEl.innerHTML = '<i data-lucide="globe" class="w-3.5 h-3.5"></i> Dữ liệu công khai (Snapshot)';
       } else if (src === 'demo') {
         badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-700 border border-amber-200';
         badgeEl.innerHTML = '<i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Dữ liệu Demo kiểm thử';
@@ -3554,7 +3557,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
   function setupEvents() {
@@ -4506,7 +4509,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261212-4', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261214-1', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
@@ -4803,12 +4806,27 @@
       window.GeminiCopilot?.openDrawer();
     });
 
-    // JSON Backup Export / Import
+    // JSON Backup Export / Public Snapshot / Import
     document.getElementById('exportBackupBtn')?.addEventListener('click', () => {
       const json = window.AppStore.exportBackupJson();
       const day = new Date().toISOString().slice(0, 10);
       downloadTextFile(`store-dashboard-backup-${day}.json`, json, 'application/json;charset=utf-8');
       showToast('Đã tải xuống file sao lưu JSON.');
+    });
+
+    document.getElementById('exportPublicSnapshotBtn')?.addEventListener('click', () => {
+      if (!ensureAdminAccess('Xuất bản chụp công khai cho trang web')) return;
+      if (window.AppStore.state.workspaceScope !== 'shared') {
+        showToast('Hãy chuyển Không gian dữ liệu về "Dữ liệu chung toàn cửa hàng" trước khi xuất bản công khai.', 'error');
+        return;
+      }
+      try {
+        const jsonText = window.AppStore.exportPublicSnapshotJson();
+        downloadTextFile('public-snapshot.json', jsonText, 'application/json;charset=utf-8');
+        showToast('Đã tải file public-snapshot.json — đưa file này vào thư mục data/ trên GitHub để cập nhật số liệu xem công khai.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     });
 
     document.getElementById('importBackupFile')?.addEventListener('change', (e) => {
@@ -4833,6 +4851,13 @@
   document.addEventListener('DOMContentLoaded', async () => {
     window.AppStore.initData();
     if (window.RuleEngine) {
+      if (
+        window.AppStore.state.storageSource === 'snapshot' &&
+        Array.isArray(window.PUBLIC_SHOP_SNAPSHOT?.rules) &&
+        window.PUBLIC_SHOP_SNAPSHOT.rules.length
+      ) {
+        window.RuleEngine.setRules(window.AppStore.clone(window.PUBLIC_SHOP_SNAPSHOT.rules), false);
+      }
       const shouldPersistLocal = window.AppStore.state.storageSource === 'local';
       if (typeof window.RuleEngine.applyPendingRuleMigrations === 'function') {
         window.RuleEngine.applyPendingRuleMigrations(window.AppStore.state.data, shouldPersistLocal);
