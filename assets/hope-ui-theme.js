@@ -405,7 +405,7 @@
   }
   window.activateOppoTab = activateTab;
 
-  function setOppoLanguage(lang) {
+  function setOppoLanguage(lang, options = {}) {
     const code = I18N[lang] ? lang : 'vi';
     const dict = I18N[code];
     document.documentElement.lang = code;
@@ -417,6 +417,9 @@
       const key = el.getAttribute('data-i18n-placeholder');
       if (dict[key]) el.setAttribute('placeholder', dict[key]);
     });
+    if (window.OppoI18n && typeof window.OppoI18n.applyLanguage === 'function') {
+      window.OppoI18n.applyLanguage(code, { persist: options.persist !== false });
+    }
     const badge = document.getElementById('currentLangBadge');
     if (badge) badge.textContent = code === 'zh' ? '中文' : code.toUpperCase();
     document.getElementById('langDropdownMenu')?.classList.add('hidden');
@@ -594,8 +597,9 @@
       window.showToast?.('Đã khôi phục giao diện Hope UI mặc định.', 'info');
     });
 
-    // Default page load language is always Vietnamese
-    setOppoLanguage('vi');
+    // Restore saved language (default VI)
+    const savedLang = window.OppoI18n?.loadSavedLang ? window.OppoI18n.loadSavedLang() : 'vi';
+    setOppoLanguage(savedLang || 'vi', { persist: false });
   }
 
   function setSeason(nextSeason) {
