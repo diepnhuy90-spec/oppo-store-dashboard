@@ -10,7 +10,7 @@ window.DEFAULT_SHOP_DATA = {
     gcsmFileName: '',
     prevCenterFileName: '',
     prevGcsmFileName: '',
-    appliedRuleMigrations: ['sac-du-phong-3pt-20261209']
+    appliedRuleMigrations: ['sac-du-phong-3pt-20261209', 'rule-update-20261214']
   },
   categories: [
     { key: 'TOTAL', name: 'Tổng Điểm', target: 417, actual: 0 },
@@ -41,7 +41,7 @@ window.DEMO_SHOP_DATA = {
     gcsmFileName: 'Demo_GCSM_SO.xlsx',
     prevCenterFileName: 'Demo_Center_SO_ThangTruoc.xlsx',
     prevGcsmFileName: 'Demo_GCSM_SO_ThangTruoc.xlsx',
-    appliedRuleMigrations: ['sac-du-phong-3pt-20261209']
+    appliedRuleMigrations: ['sac-du-phong-3pt-20261209', 'rule-update-20261214']
   },
   categories: [
     { key: 'TOTAL', name: 'Tổng Điểm', target: 417, actual: 0 },
