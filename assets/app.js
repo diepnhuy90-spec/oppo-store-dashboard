@@ -4492,10 +4492,24 @@
 
     // Supabase Cloud Controls (Test / Push / Pull / Copy SQL)
     document.getElementById('copyPublicShareBtn')?.addEventListener('click', () => {
-      const url = `${window.location.origin}${window.location.pathname}#overview`;
+      const auth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : { isAuthenticated: false };
+      const wsId = auth.isAuthenticated
+        ? window.AppStore.state.workspaceId || 'main'
+        : window.StoreSync?.getActivePublicRegionId?.() || 'main';
+      const query = wsId && wsId !== 'main' ? `?region=${encodeURIComponent(wsId)}` : '';
+      const url = `${window.location.origin}${window.location.pathname}${query}#overview`;
       navigator.clipboard?.writeText(url)
-        .then(() => showToast('Đã sao chép link xem Dashboard (người nhận mở xem ngay không cần đăng nhập)!'))
+        .then(() => showToast('Đã sao chép link xem Dashboard trực tiếp theo khu vực (người nhận mở xem ngay không cần đăng nhập)!'))
         .catch(() => window.prompt('Nhấn Ctrl+C để sao chép link chia sẻ:', url));
+    });
+
+    document.getElementById('publicRegionSelect')?.addEventListener('change', async (e) => {
+      const nextRegion = e.target.value || 'main';
+      await window.StoreSync?.selectPublicRegion?.(nextRegion);
+    });
+
+    document.getElementById('publicRegionRefreshBtn')?.addEventListener('click', async () => {
+      await window.StoreSync?.refreshPublicRegion?.(true);
     });
 
     document.getElementById('sbCopyPublicReadSqlBtn')?.addEventListener('click', () => {
@@ -4509,7 +4523,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261214-4', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261214-5', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {

@@ -14,6 +14,136 @@
   let conflictInfo = null;
   let supportsV2Schema = true;
   let reconnectPromise = null;
+  let publicRegions = [];
+  let publicLiveMode = false;
+  let activePublicRegionId = (() => {
+    try {
+      const p = new URLSearchParams(window.location.search || '');
+      return String(p.get('region') || 'main').trim() || 'main';
+    } catch (e) {
+      return 'main';
+    }
+  })();
+
+  function updatePublicRegionBarUI(mode = 'live', version = null) {
+    const bar = document.getElementById('publicRegionBar');
+    const sel = document.getElementById('publicRegionSelect');
+    const badge = document.getElementById('publicRegionLiveBadge');
+    const auth = window.SupabaseAuth?.getState ? window.SupabaseAuth.getState() : { configured: false };
+    if (!bar) return;
+
+    if (!auth.configured || auth.isAuthenticated) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    if (sel) {
+      const list = publicRegions.length
+        ? publicRegions
+        : [{ id: 'main', region_name: 'Bạc Liêu', shop_name: 'OPPO Experience & Service Store Bạc Liêu' }];
+      sel.innerHTML = '';
+      list.forEach((r) => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        const label =
+          r.id === 'main'
+            ? `OPPO ${r.region_name || 'Bạc Liêu'} (Cửa hàng chính)`
+            : r.region_name
+            ? `OPPO ${r.region_name}`
+            : r.shop_name || r.id;
+        opt.textContent = label;
+        sel.appendChild(opt);
+      });
+      if (list.some((r) => r.id === activePublicRegionId)) {
+        sel.value = activePublicRegionId;
+      } else {
+        activePublicRegionId = list[0].id;
+        sel.value = activePublicRegionId;
+      }
+    }
+    if (badge) {
+      if (mode === 'live') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Trực tiếp${version ? ` • v${version}` : ''}</span>`;
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-blue-500"></span><span>Bản chụp dự phòng</span>`;
+      }
+    }
+  }
+
+  async function loadPublicRegions() {
+    const client = getClient();
+    if (!client) return [];
+    try {
+      const { data, error } = await client.rpc('list_public_regions');
+      if (!error && Array.isArray(data) && data.length) {
+        publicRegions = data;
+        return publicRegions;
+      }
+    } catch (e) { /* ignore if RPC not installed yet */ }
+    return publicRegions;
+  }
+
+  async function loadPublicRegionState(regionId, options = {}) {
+    const client = getClient();
+    if (!client) return { ok: false, message: 'Chưa cấu hình Supabase.' };
+    const targetId = String(regionId || activePublicRegionId || 'main').trim() || 'main';
+    activePublicRegionId = targetId;
+
+    setStatus('Đang tải số liệu trực tiếp theo khu vực…');
+    try {
+      const { data, error } = await client.rpc('get_public_region_state', { target_id: targetId });
+      if (!error && data && validRemoteData(data.data)) {
+        publicLiveMode = true;
+        window.AppStore.state.workspaceId = targetId;
+        window.AppStore.state.workspaceScope = data.scope === 'personal' ? 'personal' : 'shared';
+        window.AppStore.state.workspaceOwnerId = null;
+        window.AppStore.state.workspaceReadOnly = true;
+        const regObj = publicRegions.find((r) => r.id === targetId);
+        window.AppStore.state.workspaceLabel = regObj ? `OPPO ${regObj.region_name}` : 'Dữ liệu công khai (Chỉ xem)';
+
+        applyRemoteRow(data);
+        const when = data.updated_at ? new Date(data.updated_at).toLocaleString('vi-VN') : '';
+        const ver = lastKnownVersion ? ` • v${lastKnownVersion}` : '';
+        setStatus(`Trực tiếp theo khu vực${ver}${when ? ' • ' + when : ''} (Chỉ xem)`, 'good');
+        updatePublicRegionBarUI('live', lastKnownVersion);
+        try {
+          const url = new URL(window.location.href);
+          if (targetId === 'main') url.searchParams.delete('region');
+          else url.searchParams.set('region', targetId);
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (e) { /* ignore */ }
+        if (options.verbose && window.showToast) {
+          window.showToast(`Đã cập nhật số liệu trực tiếp (${window.AppStore.state.workspaceLabel}).`);
+        }
+        return { ok: true, hasData: true, source: 'public-rpc' };
+      }
+    } catch (e) { /* fallback below */ }
+
+    publicLiveMode = false;
+    return { ok: false, source: 'rpc-unavailable' };
+  }
+
+  async function selectPublicRegion(regionId) {
+    const targetId = String(regionId || 'main').trim() || 'main';
+    activePublicRegionId = targetId;
+    const res = await loadPublicRegionState(targetId, { verbose: true });
+    if (!res.ok && window.showToast) {
+      window.showToast('Khu vực này chưa có dữ liệu hoặc chưa kích hoạt SQL xem trực tiếp theo khu vực.', 'info');
+    }
+    return res;
+  }
+
+  async function refreshPublicRegion(verbose = true) {
+    await loadPublicRegions();
+    const res = await loadPublicRegionState(activePublicRegionId, { verbose });
+    if (!res.ok) {
+      updatePublicRegionBarUI('snapshot', window.PUBLIC_SHOP_SNAPSHOT?.cloudVersion || null);
+    }
+    return res;
+  }
 
   function setStatus(message, kind = 'neutral') {
     const el = document.getElementById('syncStatusText');
@@ -255,6 +385,16 @@
     const cfg = window.AppStore.getConfig();
     const table = cfg.supabaseTable || 'dashboard_state';
     const wsId = window.AppStore.state.workspaceId || 'main';
+
+    // Chế độ khách xem công khai (chưa đăng nhập): ưu tiên đọc trực tiếp qua RPC theo khu vực
+    if (!authState.isAuthenticated) {
+      await loadPublicRegions();
+      const pubRes = await loadPublicRegionState(activePublicRegionId, options);
+      if (pubRes.ok) {
+        return pubRes;
+      }
+    }
+
     setStatus(`Đang tải ${window.AppStore.state.workspaceLabel}…`);
 
     // Tải song song dữ liệu workspace và Target riêng của tài khoản đang xem
@@ -306,6 +446,7 @@
         renderConflictBanner();
         remoteReady = true;
         setStatus(`Bản công khai đã nhúng${snapVer}${snapAt} (Chỉ xem)`, 'good');
+        updatePublicRegionBarUI('snapshot', snap?.cloudVersion || null);
         console.info('Supabase public read disabled; displaying embedded public snapshot.');
         if (typeof window.renderDashboard === 'function') {
           window.renderDashboard();
@@ -798,7 +939,10 @@
       window.AppStore.setTargetMode(authState.role === 'staff' ? 'personal' : 'shared');
 
       const loadRes = await loadSharedState();
-      if (authState.isAuthenticated || (loadRes?.ok && loadRes?.source !== 'snapshot')) {
+      if (authState.isAuthenticated) {
+        updatePublicRegionBarUI('hidden');
+        subscribe();
+      } else if (loadRes?.ok && loadRes?.source !== 'snapshot' && loadRes?.source !== 'public-rpc') {
         subscribe();
       }
     })();
@@ -909,9 +1053,8 @@ GRANT EXECUTE ON FUNCTION public.admin_delete_member(uuid) TO authenticated;`;
   }
 
   function getPublicReadMigrationSql() {
-    return `-- Cho phép khách mở link xem dữ liệu chung cửa hàng không cần đăng nhập (CHỈ ĐỌC id = 'main')
--- Không mở quyền sửa/xóa và không lộ dữ liệu riêng nhân viên (personal) hay danh sách email (store_members)
-GRANT USAGE ON SCHEMA public TO anon;
+    return `-- Mở quyền xem công khai trực tiếp theo khu vực (CHỈ ĐỌC, không lộ email/mật khẩu)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT ON TABLE public.dashboard_state TO anon;
 
 DROP POLICY IF EXISTS "dashboard_state_anon_read_shared" ON public.dashboard_state;
@@ -919,7 +1062,112 @@ CREATE POLICY "dashboard_state_anon_read_shared"
   ON public.dashboard_state
   FOR SELECT
   TO anon
-  USING (scope = 'shared' AND owner_id IS NULL AND id = 'main');`;
+  USING (scope = 'shared' AND owner_id IS NULL AND id = 'main');
+
+CREATE OR REPLACE FUNCTION public.list_public_regions()
+RETURNS TABLE (
+  id text,
+  scope text,
+  region_name text,
+  shop_name text,
+  brand_code text,
+  version bigint,
+  updated_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    ds.id,
+    ds.scope,
+    COALESCE(
+      NULLIF(trim(ds.data->'meta'->>'regionName'), ''),
+      NULLIF(trim(sm.display_name), ''),
+      CASE WHEN ds.id = 'main' THEN 'Bạc Liêu' ELSE 'Khu vực khác' END
+    ) AS region_name,
+    COALESCE(
+      NULLIF(trim(ds.data->'meta'->>'shopName'), ''),
+      CASE WHEN ds.id = 'main' THEN 'OPPO Experience & Service Store Bạc Liêu' ELSE COALESCE(NULLIF(trim(sm.display_name), ''), ds.id) END
+    ) AS shop_name,
+    COALESCE(NULLIF(trim(ds.data->'meta'->>'brandCode'), ''), 'VN001002') AS brand_code,
+    ds.version,
+    ds.updated_at
+  FROM public.dashboard_state ds
+  LEFT JOIN public.store_members sm ON sm.user_id = ds.owner_id
+  WHERE ds.id = 'main'
+     OR (
+       ds.scope = 'personal'
+       AND ds.owner_id IS NOT NULL
+       AND (
+         jsonb_array_length(COALESCE(ds.data->'centerRecords', '[]'::jsonb)) > 0
+         OR jsonb_array_length(COALESCE(ds.data->'gcsmRecords', '[]'::jsonb)) > 0
+         OR COALESCE(NULLIF(trim(ds.data->'meta'->>'regionName'), ''), '') <> ''
+         OR COALESCE(NULLIF(trim(ds.data->'meta'->>'shopName'), ''), '') <> ''
+       )
+     )
+  ORDER BY CASE WHEN ds.id = 'main' THEN 0 ELSE 1 END, region_name ASC, ds.updated_at DESC;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_public_regions() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_public_regions() TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_public_region_state(target_id text DEFAULT 'main')
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_row public.dashboard_state%ROWTYPE;
+  v_targets jsonb;
+  v_personal_targets jsonb;
+BEGIN
+  IF target_id IS NULL OR length(trim(target_id)) = 0 THEN
+    target_id := 'main';
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.dashboard_state
+  WHERE id = target_id AND scope IN ('shared', 'personal')
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  v_targets := COALESCE(v_row.targets, '{}'::jsonb);
+
+  IF v_row.scope = 'personal' AND v_row.owner_id IS NOT NULL THEN
+    SELECT jsonb_object_agg(ut.month_key, ut.targets)
+    INTO v_personal_targets
+    FROM public.user_targets ut
+    WHERE ut.user_id = v_row.owner_id;
+
+    IF v_personal_targets IS NOT NULL THEN
+      v_targets := v_targets || v_personal_targets;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'scope', v_row.scope,
+    'version', v_row.version,
+    'data', v_row.data,
+    'targets', v_targets,
+    'inventory', COALESCE(v_row.inventory, '{}'::jsonb),
+    'rules', COALESCE(v_row.rules, '[]'::jsonb),
+    'updated_at', v_row.updated_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_region_state(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_region_state(text) TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';`;
   }
 
   function getSetupSql() {
@@ -943,6 +1191,12 @@ CREATE POLICY "dashboard_state_anon_read_shared"
     getDeleteAccountMigrationSql,
     isConfigured,
     isReady: () => remoteReady,
-    getVersion: () => lastKnownVersion
+    getVersion: () => lastKnownVersion,
+    getPublicRegions: () => [...publicRegions],
+    getActivePublicRegionId: () => activePublicRegionId,
+    isPublicLiveMode: () => publicLiveMode,
+    selectPublicRegion,
+    refreshPublicRegion,
+    updatePublicRegionBarUI
   };
 })();

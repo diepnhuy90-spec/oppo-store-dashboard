@@ -60,6 +60,11 @@
 
     // Workspace & Filter Bar
     'Không gian dữ liệu:': ['Workspace:', '数据空间：'],
+    'Khu vực đang xem:': ['Viewing Region:', '当前查看区域：'],
+    'Cập nhật mới nhất': ['Refresh Live Data', '刷新最新数据'],
+    'Trực tiếp': ['Live', '实时'],
+    'Bản chụp dự phòng': ['Fallback Snapshot', '备用快照'],
+    'OPPO Bạc Liêu (Cửa hàng chính)': ['OPPO Bac Lieu (Main Store)', 'OPPO 薄寮（主门店）'],
     'Không gian dữ liệu': ['Workspace', '数据空间'],
     'Target đang áp dụng:': ['Active Target:', '当前目标：'],
     'Target đang áp dụng': ['Active Target', '当前目标'],
@@ -456,6 +461,17 @@
     [
       /^(\d+)\s+giao dịch GCSM SO\s*•\s*(\d+)\s+đơn Center SO$/i,
       (m, lang) => (lang === 'en' ? `${m[1]} GCSM SO • ${m[2]} Center SO` : `${m[1]} 笔 GCSM SO • ${m[2]} 笔 Center SO`)
+    ],
+    [
+      /^Trực tiếp\s*•\s*v(\d+)$/i,
+      (m, lang) => (lang === 'en' ? `Live • v${m[1]}` : `实时 • v${m[1]}`)
+    ],
+    [
+      /^Trực tiếp theo khu vực(.*)$/i,
+      (m, lang) => {
+        const tail = m[1].replace(/\(Chỉ xem\)/i, lang === 'en' ? '(View only)' : '（仅查看）');
+        return lang === 'en' ? `Live by region${tail}` : `区域实时数据${tail}`;
+      }
     ],
     [
       /^Bản công khai đã nhúng(.*)$/i,
