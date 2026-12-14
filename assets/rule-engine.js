@@ -52,6 +52,7 @@
     ['Enco Air5', 3, 'TAI NGHE'],
     ['Màn hình điện tử OPPO Bubble', 3, 'PHỤ KIỆN'],
     ['Oppo Care 2 屏碎保', 3, 'OPPO CARE'],
+    ['Screen Protection Plan-one year', 3, 'OPPO CARE'],
     ['A6c 4GB+128GB', 2, 'PHONE'],
     ['A6c 4GB+64GB', 2, 'PHONE'],
     ['A6t 4GB+128GB', 2, 'PHONE'],
@@ -102,6 +103,7 @@
     ['Miếng Dán Cường Lực Reno16 5G/16Pro_K64', 1, 'MDCL'],
     ['Miếng Dán Cường Lực Reno16F_K23', 1, 'MDCL'],
     ['Oppo Care 1', 1, 'OPPO CARE'],
+    ['Extended Warranty Plan -one year', 1, 'OPPO CARE'],
     ['ROCK Rotatable Stand Protective Case Black For OPPO Find X10 Pro Max UNIVERSAL', 1, 'ỐP LƯNG'],
     ['ROCK Rotatable Stand Protective Case White For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
     ['ROCK Soft-Touch Series Magnetic Protective Case Sea Salt Blue For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
@@ -342,6 +344,18 @@
     {
       id: 'rule-update-20261214',
       syncDefaults: true
+    },
+    {
+      id: 'rule-ext-warranty-1pt-20261214',
+      model: 'Extended Warranty Plan -one year',
+      points: 1,
+      type: 'OPPO CARE'
+    },
+    {
+      id: 'rule-screen-prot-3pt-20261214',
+      model: 'Screen Protection Plan-one year',
+      points: 3,
+      type: 'OPPO CARE'
     }
   ];
 
@@ -428,7 +442,7 @@
     const k = normKey(ruleType);
     if (k === 'mieng dan co phi' || k.includes('cuong luc')) return 'MDCL';
     if (k === 'sac du phong') return 'SẠC DỰ PHÒNG';
-    if (k === 'oppo care' || k.startsWith('oppo care ')) return 'OPPO CARE';
+    if (k === 'oppo care' || k.startsWith('oppo care ') || k.includes('extended warranty') || k.includes('screen protection')) return 'OPPO CARE';
     return '';
   }
 
@@ -441,8 +455,14 @@
     const salesPackage = sales === 'sales package fulfillment';
     if (!completed || !(amount > 0 || (amount === 0 && salesPackage))) return '';
     if (amount > 0 && sales === 'warranty service') {
-      const prod = `${toText(r.product)} ${toText(r.model)} ${toText(r.raw_type || r.type)}`;
+      const prod = `${toText(r.product)} ${toText(r.model)} ${toText(r.level3)} ${toText(r.raw_type || r.type)}`;
       const pk = normKey(prod);
+      if (pk.includes('extended warranty plan') && (pk.includes('one year') || pk.includes('1 year'))) {
+        return 'Extended Warranty Plan -one year';
+      }
+      if (pk.includes('screen protection plan')) {
+        return 'Screen Protection Plan-one year';
+      }
       if (pk.includes('oppo care 1') || /\bcare 1\b/.test(pk)) return 'Oppo Care 1';
       if (pk.includes('oppo care 2') || /\bcare 2\b/.test(pk) || prod.includes('屏碎保')) return 'Oppo Care 2 屏碎保';
       return 'Oppo Care';
