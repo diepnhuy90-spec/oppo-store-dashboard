@@ -13,7 +13,7 @@
     ['Find X10 12GB+256GB', 13, 'PHONE'],
     ['Find X9 Pro', 12, 'PHONE'],
     ['OPPO Pad 5 Matte Display Edition', 12, 'PAD'],
-    ['Ống kính Tele OPPO Hasselblad Earth Explorer Kit', 12, 'PHỤ KIỆN'],
+    ['Ống kính Tele OPPO Hasselblad Earth Explorer Kit', 12, 'IOT'],
     ['Find X9s 12GB+256GB', 11, 'PHONE'],
     ['Find X9s 12GB+512GB', 11, 'PHONE'],
     ['OPPO Watch X3 Titan (OWWE261)', 11, 'WATCH'],
@@ -21,9 +21,9 @@
     ['Reno16 Pro 5G 12GB+256GB', 9, 'PHONE'],
     ['OPPO Watch S (OWWE262)', 8, 'WATCH'],
     ['OPPO Watch X2', 8, 'WATCH'],
-    ['Find X10 Hasselblad Teleconverter Kit', 7, 'PHỤ KIỆN'],
-    ['Find X10 Pro Max in Luna White Hasselblad Teleconverter Kit', 7, 'PHỤ KIỆN'],
-    ['Find X10 Pro Max in Titanium Grey Hasselblad Teleconverter Kit', 7, 'PHỤ KIỆN'],
+    ['Find X10 Hasselblad Teleconverter Kit', 7, 'IOT'],
+    ['Find X10 Pro Max in Luna White Hasselblad Teleconverter Kit', 7, 'IOT'],
+    ['Find X10 Pro Max in Titanium Grey Hasselblad Teleconverter Kit', 7, 'IOT'],
     ['OPPO Pad SE 4G', 7, 'PAD'],
     ['Pad Neo 8GB', 7, 'PAD'],
     ['Reno15 Pro 5G 12GB+512GB', 7, 'PHONE'],
@@ -50,7 +50,7 @@
     ['A6t 6GB+256GB', 3, 'PHONE'],
     ['A6x 6GB+256GB', 3, 'PHONE'],
     ['Enco Air5', 3, 'TAI NGHE'],
-    ['Màn hình điện tử OPPO Bubble', 3, 'PHỤ KIỆN'],
+    ['Màn hình điện tử OPPO Bubble', 3, 'IOT'],
     ['Oppo Care 2 屏碎保', 3, 'OPPO CARE'],
     ['Screen Protection Plan-one year', 3, 'OPPO CARE'],
     ['A6c 4GB+128GB', 2, 'PHONE'],
@@ -114,7 +114,7 @@
     ['Pad 5', 12, 'PAD'],
     ['OPPO Watch X3', 11, 'WATCH'],
     ['Enco Clip2', 4, 'TAI NGHE'],
-    ['OPPO Bubble', 3, 'PHỤ KIỆN'],
+    ['OPPO Bubble', 3, 'IOT'],
     ['Enco Air 2 Pro', 2, 'TAI NGHE'],
     ['Pad SE Wifi (4-128)', 6, 'PAD'],
     ['Pad SE Wifi (4-128) Mate', 6, 'PAD'],
@@ -356,6 +356,10 @@
       model: 'Screen Protection Plan-one year',
       points: 3,
       type: 'OPPO CARE'
+    },
+    {
+      id: 'rule-iot-type-20261214',
+      syncDefaults: true
     }
   ];
 

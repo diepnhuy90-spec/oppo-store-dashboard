@@ -54,6 +54,8 @@
   const GCSM_ELIGIBLE_SERVICE_PATTERNS = [
     'oppo care',
     'warranty service',
+    'extended warranty',
+    'screen protection',
     'bao hiem',
     'sac du phong',
     'power bank',
