@@ -245,6 +245,110 @@ CREATE POLICY "dashboard_state_anon_read_shared"
   TO anon
   USING (scope = 'shared' AND owner_id IS NULL AND id = 'main');
 
+-- RPC công khai chỉ-đọc theo khu vực (KHÔNG lộ email / mật khẩu / store_members)
+CREATE OR REPLACE FUNCTION public.list_public_regions()
+RETURNS TABLE (
+  id text,
+  scope text,
+  region_name text,
+  shop_name text,
+  brand_code text,
+  version bigint,
+  updated_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    ds.id,
+    ds.scope,
+    COALESCE(
+      NULLIF(trim(ds.data->'meta'->>'regionName'), ''),
+      NULLIF(trim(sm.display_name), ''),
+      CASE WHEN ds.id = 'main' THEN 'Bạc Liêu' ELSE 'Khu vực khác' END
+    ) AS region_name,
+    COALESCE(
+      NULLIF(trim(ds.data->'meta'->>'shopName'), ''),
+      CASE WHEN ds.id = 'main' THEN 'OPPO Experience & Service Store Bạc Liêu' ELSE COALESCE(NULLIF(trim(sm.display_name), ''), ds.id) END
+    ) AS shop_name,
+    COALESCE(NULLIF(trim(ds.data->'meta'->>'brandCode'), ''), 'VN001002') AS brand_code,
+    ds.version,
+    ds.updated_at
+  FROM public.dashboard_state ds
+  LEFT JOIN public.store_members sm ON sm.user_id = ds.owner_id
+  WHERE ds.id = 'main'
+     OR (
+       ds.scope = 'personal'
+       AND ds.owner_id IS NOT NULL
+       AND (
+         jsonb_array_length(COALESCE(ds.data->'centerRecords', '[]'::jsonb)) > 0
+         OR jsonb_array_length(COALESCE(ds.data->'gcsmRecords', '[]'::jsonb)) > 0
+         OR COALESCE(NULLIF(trim(ds.data->'meta'->>'regionName'), ''), '') <> ''
+         OR COALESCE(NULLIF(trim(ds.data->'meta'->>'shopName'), ''), '') <> ''
+       )
+     )
+  ORDER BY CASE WHEN ds.id = 'main' THEN 0 ELSE 1 END, region_name ASC, ds.updated_at DESC;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_public_regions() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_public_regions() TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_public_region_state(target_id text DEFAULT 'main')
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_row public.dashboard_state%ROWTYPE;
+  v_targets jsonb;
+  v_personal_targets jsonb;
+BEGIN
+  IF target_id IS NULL OR length(trim(target_id)) = 0 THEN
+    target_id := 'main';
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.dashboard_state
+  WHERE id = target_id AND scope IN ('shared', 'personal')
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  v_targets := COALESCE(v_row.targets, '{}'::jsonb);
+
+  IF v_row.scope = 'personal' AND v_row.owner_id IS NOT NULL THEN
+    SELECT jsonb_object_agg(ut.month_key, ut.targets)
+    INTO v_personal_targets
+    FROM public.user_targets ut
+    WHERE ut.user_id = v_row.owner_id;
+
+    IF v_personal_targets IS NOT NULL THEN
+      v_targets := v_targets || v_personal_targets;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'scope', v_row.scope,
+    'version', v_row.version,
+    'data', v_row.data,
+    'targets', v_targets,
+    'inventory', COALESCE(v_row.inventory, '{}'::jsonb),
+    'rules', COALESCE(v_row.rules, '[]'::jsonb),
+    'updated_at', v_row.updated_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_region_state(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_region_state(text) TO anon, authenticated;
+
 CREATE POLICY "dashboard_state_select_scoped"
   ON public.dashboard_state
   FOR SELECT
