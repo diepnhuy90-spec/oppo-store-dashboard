@@ -1182,3 +1182,192 @@ html[data-hope-season="christmas"] .hope-sidebar-link.active {
     display: none !important;
   }
 }
+
+/* =========================================================================
+   LUCIAN UX/UI MOTION & MICRO-INTERACTIONS LAYER (Light & Dark Mode Aware)
+   ========================================================================= */
+.lucian-kpi-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.24s ease;
+  animation: lucianCardIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--lucian-stagger, 0ms);
+}
+
+.lucian-kpi-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  background: radial-gradient(
+    220px circle at var(--lx, 50%) var(--ly, 50%),
+    rgba(16, 185, 129, 0.11),
+    transparent 70%
+  );
+}
+
+html[data-bs-theme="dark"] .lucian-kpi-card::before {
+  background: radial-gradient(
+    220px circle at var(--lx, 50%) var(--ly, 50%),
+    rgba(52, 211, 153, 0.14),
+    transparent 70%
+  );
+}
+
+.lucian-kpi-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.38);
+}
+
+.lucian-kpi-card:hover::before {
+  opacity: 1;
+}
+
+.lucian-kpi-card:hover .lucian-kpi-icon {
+  transform: scale(1.07);
+}
+
+.lucian-kpi-icon {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lucian-kpi-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+@keyframes lucianCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Floating Glass Pill Tab Card & Tactile Tab Buttons */
+.hope-tab-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: box-shadow 0.24s ease, border-color 0.24s ease;
+}
+
+.tab-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.2s ease,
+              color 0.2s ease,
+              box-shadow 0.2s ease;
+}
+
+.tab-btn:active {
+  transform: scale(0.97);
+}
+
+.tab-content:not(.hidden) {
+  animation: lucianTabReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lucianTabReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Lucian Frosted Toast with Progress Countdown Bar */
+.lucian-toast {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  animation: lucianToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.lucian-toast-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.45);
+  transform-origin: left center;
+  animation: lucianToastProgress 3.8s linear forwards;
+}
+
+@keyframes lucianToastIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes lucianToastProgress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Refined Floating AI Copilot Button & Drawer */
+#aiCopilotFab {
+  box-shadow: 0 12px 28px -8px rgba(5, 150, 105, 0.55), 0 0 0 0 rgba(16, 185, 129, 0.42);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+#aiCopilotFab:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 16px 32px -8px rgba(5, 150, 105, 0.65), 0 0 0 6px rgba(16, 185, 129, 0.14);
+}
+
+#aiCopilotDrawer {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Dark Mode Contrast Polish for Public Region & Workspace Bars */
+html[data-bs-theme="dark"] #publicRegionBar,
+html[data-bs-theme="dark"] #workspaceBar {
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.94)) !important;
+  border-color: rgba(52, 211, 153, 0.28) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-bs-theme="dark"] #publicRegionBar label,
+html[data-bs-theme="dark"] #workspaceBar label {
+  color: #e2e8f0 !important;
+}
+
+/* Tactile Table Row Hover */
+tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lucian-kpi-card,
+  .tab-content:not(.hidden),
+  .lucian-toast,
+  .lucian-toast-bar {
+    animation: none !important;
+    transition: none !important;
+  }
+  .lucian-kpi-card:hover,
+  .tab-btn:active,
+  #aiCopilotFab:hover {
+    transform: none !important;
+  }
+}

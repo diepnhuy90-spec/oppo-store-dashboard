@@ -72,18 +72,42 @@
     const toast = document.createElement('div');
     const bg =
       type === 'success'
-        ? 'bg-emerald-700 text-white'
+        ? 'bg-emerald-700/95 text-white'
         : type === 'error'
-        ? 'bg-rose-600 text-white'
-        : 'bg-slate-800 text-white';
-    toast.className = `${bg} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 animate-fade-in max-w-sm`;
-    toast.textContent = message;
+        ? 'bg-rose-600/95 text-white'
+        : 'bg-slate-800/95 text-white';
+    const iconSvg =
+      type === 'success'
+        ? '<svg class="w-4 h-4 shrink-0 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+        : type === 'error'
+        ? '<svg class="w-4 h-4 shrink-0 text-rose-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>'
+        : '<svg class="w-4 h-4 shrink-0 text-sky-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
+    toast.className = `lucian-toast ${bg} pl-3.5 pr-2.5 py-3 rounded-xl shadow-xl text-xs sm:text-sm font-medium flex items-center gap-2.5 max-w-sm`;
+    const bodySpan = document.createElement('span');
+    bodySpan.className = 'flex-1 leading-snug';
+    bodySpan.textContent = message;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'Đóng thông báo');
+    closeBtn.className = 'p-1 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition shrink-0';
+    closeBtn.innerHTML = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+    const bar = document.createElement('span');
+    bar.className = 'lucian-toast-bar';
+    toast.innerHTML = iconSvg;
+    toast.appendChild(bodySpan);
+    toast.appendChild(closeBtn);
+    toast.appendChild(bar);
     container.appendChild(toast);
-    setTimeout(() => {
+
+    const dismiss = () => {
+      if (toast.dataset.closing) return;
+      toast.dataset.closing = '1';
       toast.style.opacity = '0';
-      toast.style.transition = 'opacity 0.3s ease';
-      setTimeout(() => toast.remove(), 300);
-    }, 3800);
+      toast.style.transform = 'translateY(8px) scale(0.97)';
+      setTimeout(() => toast.remove(), 260);
+    };
+    closeBtn.addEventListener('click', dismiss);
+    setTimeout(dismiss, 3800);
   }
   window.showToast = showToast;
 
@@ -406,16 +430,16 @@
     document.getElementById('heroKpiCards').innerHTML = cards
       .map(
         (c) => `
-      <div ${c.id ? `id="${c.id}"` : ''} ${c.action ? `data-hero-action="${c.action}" role="button" tabindex="0"` : ''} class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition ${c.action ? 'cursor-pointer hover:border-amber-300' : ''}">
+      <div ${c.id ? `id="${c.id}"` : ''} ${c.action ? `data-hero-action="${c.action}" role="button" tabindex="0"` : ''} class="lucian-kpi-card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm ${c.action ? 'cursor-pointer hover:border-amber-300' : ''}">
         <div class="flex items-start justify-between">
-          <div class="p-2.5 rounded-xl ${c.iconBg}">
+          <div class="lucian-kpi-icon p-2.5 rounded-xl ${c.iconBg}">
             <i data-lucide="${c.icon}" class="w-5 h-5"></i>
           </div>
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${c.badgeColor}">${c.badge}</span>
         </div>
         <div class="mt-4">
           <p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">${c.title}</p>
-          <p class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">${c.value}</p>
+          <p class="lucian-kpi-val text-lg sm:text-xl font-extrabold text-slate-900 mt-1">${c.value}</p>
           <p class="text-xs text-slate-500 mt-1">${c.sub}</p>
         </div>
       </div>`
@@ -4523,7 +4547,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261214-5', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261217-1', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
