@@ -434,7 +434,13 @@
   }
 
   function computeRecordRevenue(r, src) {
-    return src === 'CENTER' ? toNum(r?.retail_revenue || r?.receivable) : toNum(r?.retail_price || r?.receivable);
+    if (src === 'CENTER') {
+      if (r && r.receivable !== undefined && r.receivable !== null && r.receivable !== '') {
+        return toNum(r.receivable);
+      }
+      return toNum(r?.retail_revenue);
+    }
+    return toNum(r?.retail_price || r?.receivable);
   }
 
   function createEmptyStaffBucket(key, name, profile) {

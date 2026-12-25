@@ -12,7 +12,12 @@
     String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // Thống nhất quy tắc doanh thu: ưu tiên doanh thu bán lẻ cho Center SO, giá bán lẻ cho GCSM SO
-  const getCenterRevenue = (r) => Number(r?.retail_revenue || r?.receivable) || 0;
+  const getCenterRevenue = (r) => {
+    if (r && r.receivable !== undefined && r.receivable !== null && r.receivable !== '') {
+      return Number(r.receivable) || 0;
+    }
+    return Number(r?.retail_revenue) || 0;
+  };
   const getGcsmRevenue = (r) => Number(r?.retail_price) || 0;
 
   let lastCommissionLedger = null;
@@ -4547,7 +4552,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261217-1', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261225-1', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
