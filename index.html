@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261225-1" />
+  <link rel="stylesheet" href="assets/style.css?v=20261226-1" />
   <script>
     tailwind.config = {
       theme: {
@@ -474,6 +474,74 @@
                =============================================================== -->
           <section id="tab-overview" class="tab-content space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" id="heroKpiCards"></div>
+
+            <!-- Shop & Staff Target Completion Carousel + Speedometer Gauge -->
+            <section id="targetGaugeSection" class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-bold text-slate-900">Mức Độ Hoàn Thành Target Shop &amp; Từng Nhân Viên</h2>
+                  <div class="inline-flex items-center gap-1">
+                    <button id="tgScrollPrev" type="button" aria-label="Cuộn trái" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center text-slate-500 transition">
+                      <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <button id="tgScrollNext" type="button" aria-label="Cuộn phải" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center text-slate-500 transition">
+                      <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </div>
+                <span class="text-[11px] text-slate-500 hidden sm:inline">Bấm vào từng thẻ để xem đồng hồ đo chi tiết</span>
+              </div>
+
+              <!-- Horizontal Cards Carousel -->
+              <div id="targetCarouselTrack" class="tg-carousel-track"></div>
+
+              <!-- Bottom 2-Column Panel: 3-Tier Distribution + Speedometer Gauge -->
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                  <div class="flex items-center justify-between gap-2 mb-4">
+                    <h3 class="text-sm font-bold text-slate-900">Phân Bổ Mức Độ Hoàn Thành</h3>
+                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5">
+                      <button type="button" data-tg-tier-mode="category" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-sm transition">Nhóm hàng</button>
+                      <button type="button" data-tg-tier-mode="staff" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:text-slate-700 transition">Nhân viên</button>
+                    </div>
+                  </div>
+                  <div id="tgTierPills" class="space-y-3 my-auto"></div>
+                </div>
+
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <h3 class="text-sm font-bold text-slate-900">Tổng Quan Kết Quả Thực Hiện</h3>
+                    <div id="tgGaugeSubject" class="inline-flex items-center gap-1.5 text-xs"></div>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                    <div class="md:col-span-5 space-y-3 text-xs text-slate-500">
+                      <div class="flex items-start gap-2">
+                        <i data-lucide="calendar" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
+                        <div>
+                          <div class="text-[11px] text-slate-400">Thời gian đo lường</div>
+                          <div id="tgGaugePeriod" class="mt-0.5 text-slate-700">—</div>
+                        </div>
+                      </div>
+                      <div class="flex items-start gap-2">
+                        <i data-lucide="clock" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
+                        <div>
+                          <div class="text-[11px] text-slate-400">Khoảng thời gian đã đo</div>
+                          <div id="tgGaugeElapsed" class="mt-0.5 font-bold text-slate-800">—</div>
+                        </div>
+                      </div>
+                      <div class="flex items-start gap-2">
+                        <i data-lucide="target" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
+                        <div>
+                          <div class="text-[11px] text-slate-400">Thực hiện / Kế hoạch</div>
+                          <div id="tgGaugeScore" class="mt-0.5 text-slate-700">—</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="tgGaugeSvgWrap" class="md:col-span-7 flex items-center justify-center"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
 
             <!-- 4 Dynamic Daily Trend Sparklines -->
             <div id="sparklineTrendRow" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -1820,25 +1888,26 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261225-1"></script>
-  <script src="data/default-data.js?v=20261225-1"></script>
-  <script src="data/public-snapshot.js?v=20261225-1"></script>
-  <script src="data/promotions-t12.js?v=20261225-1"></script>
-  <script src="data/promotions-phone-t12.js?v=20261225-1"></script>
-  <script src="assets/store.js?v=20261225-1"></script>
-  <script src="assets/rule-engine.js?v=20261225-1"></script>
-  <script src="assets/commission-engine.js?v=20261225-1"></script>
-  <script src="assets/tech-kpi-engine.js?v=20261225-1"></script>
-  <script src="assets/admin-lock.js?v=20261225-1"></script>
-  <script src="assets/supabase-auth.js?v=20261225-1"></script>
-  <script src="assets/supabase-sync.js?v=20261225-1"></script>
-  <script src="assets/tech-kpi-ui.js?v=20261225-1"></script>
-  <script src="assets/app.js?v=20261225-1"></script>
-  <script src="assets/gemini-copilot.js?v=20261225-1"></script>
-  <script src="assets/phone-promotions.js?v=20261225-1"></script>
-  <script src="assets/promotions.js?v=20261225-1"></script>
-  <script src="assets/i18n-engine.js?v=20261225-1"></script>
-  <script src="assets/lucian-ux.js?v=20261225-1"></script>
-  <script src="assets/hope-ui-theme.js?v=20261225-1"></script>
+  <script src="assets/config.js?v=20261226-1"></script>
+  <script src="data/default-data.js?v=20261226-1"></script>
+  <script src="data/public-snapshot.js?v=20261226-1"></script>
+  <script src="data/promotions-t12.js?v=20261226-1"></script>
+  <script src="data/promotions-phone-t12.js?v=20261226-1"></script>
+  <script src="assets/store.js?v=20261226-1"></script>
+  <script src="assets/rule-engine.js?v=20261226-1"></script>
+  <script src="assets/commission-engine.js?v=20261226-1"></script>
+  <script src="assets/tech-kpi-engine.js?v=20261226-1"></script>
+  <script src="assets/admin-lock.js?v=20261226-1"></script>
+  <script src="assets/supabase-auth.js?v=20261226-1"></script>
+  <script src="assets/supabase-sync.js?v=20261226-1"></script>
+  <script src="assets/tech-kpi-ui.js?v=20261226-1"></script>
+  <script src="assets/target-gauge.js?v=20261226-1"></script>
+  <script src="assets/app.js?v=20261226-1"></script>
+  <script src="assets/gemini-copilot.js?v=20261226-1"></script>
+  <script src="assets/phone-promotions.js?v=20261226-1"></script>
+  <script src="assets/promotions.js?v=20261226-1"></script>
+  <script src="assets/i18n-engine.js?v=20261226-1"></script>
+  <script src="assets/lucian-ux.js?v=20261226-1"></script>
+  <script src="assets/hope-ui-theme.js?v=20261226-1"></script>
 </body>
 </html>
