@@ -1361,7 +1361,8 @@ tbody tr {
   .lucian-kpi-card,
   .tab-content:not(.hidden),
   .lucian-toast,
-  .lucian-toast-bar {
+  .lucian-toast-bar,
+  .tg-gauge-needle {
     animation: none !important;
     transition: none !important;
   }
@@ -1370,4 +1371,111 @@ tbody tr {
   #aiCopilotFab:hover {
     transform: none !important;
   }
+}
+
+/* =========================================================================
+   SHOP & STAFF TARGET COMPLETION CAROUSEL + SPEEDOMETER GAUGE
+   ========================================================================= */
+.tg-carousel-track {
+  display: flex;
+  gap: 0.85rem;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.tg-kpi-card {
+  flex: 0 0 184px;
+  scroll-snap-align: start;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 0.95rem;
+  padding: 0.9rem 0.95rem;
+  box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.08);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.2s ease,
+              box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.tg-kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+  box-shadow: 0 10px 22px -12px rgba(14, 165, 233, 0.32);
+}
+
+.tg-kpi-card-active {
+  border-color: #06b6d4 !important;
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.22), 0 10px 24px -10px rgba(6, 182, 212, 0.28) !important;
+}
+
+html[data-bs-theme="dark"] .tg-kpi-card {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+.tg-tier-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border-radius: 9999px;
+  color: #ffffff;
+  font-size: 0.8rem;
+  box-shadow: 0 6px 14px -8px rgba(15, 23, 42, 0.25);
+}
+
+.tg-tier-high {
+  background: linear-gradient(90deg, #38bdf8, #06b6d4);
+}
+
+.tg-tier-mid {
+  background: linear-gradient(90deg, #fbbf24, #f59e0b);
+}
+
+.tg-tier-low {
+  background: linear-gradient(90deg, #fb7185, #ef4444);
+}
+
+.tg-tier-count {
+  background: rgba(255, 255, 255, 0.22);
+  padding: 0.2rem 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tg-gauge-needle {
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tg-gauge-tick {
+  fill: #94a3b8;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.tg-gauge-pct {
+  fill: #334155;
+  font-size: 32px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tg-gauge-sub {
+  fill: #94a3b8;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html[data-bs-theme="dark"] .tg-gauge-pct {
+  fill: #f1f5f9;
+}
+
+html[data-bs-theme="dark"] .tg-gauge-tick,
+html[data-bs-theme="dark"] .tg-gauge-sub {
+  fill: #94a3b8;
 }

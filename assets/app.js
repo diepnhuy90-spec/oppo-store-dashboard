@@ -3284,6 +3284,13 @@
     setVal('cfgGeminiProxyUrl', cfg.geminiProxyUrl || '');
   }
 
+  function renderTargetGaugeSection() {
+    if (window.TargetGauge && typeof window.TargetGauge.render === 'function') {
+      window.TargetGauge.render(window.AppStore.state.data, lastCommissionLedger || computeActiveCommissionLedger());
+    }
+  }
+  window.renderTargetGaugeSection = renderTargetGaugeSection;
+
   function renderDashboard() {
     if (!window.AppStore.state.data) return;
     const month = document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
@@ -3293,6 +3300,7 @@
     populateStaffSelect();
     computeActiveCommissionLedger();
     renderHeroCards();
+    renderTargetGaugeSection();
     renderCategoryGrid();
     renderMomComparison();
     renderCharts();
@@ -4552,7 +4560,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261225-1', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261226-1', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
