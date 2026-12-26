@@ -406,30 +406,7 @@
         badgeColor: 'bg-indigo-100 text-indigo-800',
         icon: 'banknote',
         iconBg: 'bg-indigo-50 text-indigo-600'
-      },
-      invStats.hasAny
-        ? {
-            id: 'heroInventoryCard',
-            action: 'scroll-inventory',
-            title: 'TỒN KHO HIỆN TẠI',
-            value: `${fmtNumber(invStats.total)} SP`,
-            sub: `Phone ${fmtNumber(invStats.phone)} • IoT ${fmtNumber(invStats.iot)} • PK ${fmtNumber(invStats.access)} • Demo ${fmtNumber(invStats.demo)}`,
-            badge: `${fmtNumber(invStats.models.length)} model • Retailer ${fmtNumber(invStats.retail)}`,
-            badgeColor: 'bg-amber-100 text-amber-800',
-            icon: 'package',
-            iconBg: 'bg-amber-50 text-amber-600'
-          }
-        : {
-            id: 'heroInventoryCard',
-            action: 'upload-inventory',
-            title: 'TỒN KHO HIỆN TẠI',
-            value: 'Chưa nạp',
-            sub: 'Bấm để nạp file Tồn kho Center (.csv / .xlsx)',
-            badge: 'Nạp tồn kho →',
-            badgeColor: 'bg-slate-100 text-slate-700',
-            icon: 'package',
-            iconBg: 'bg-slate-100 text-slate-600'
-          }
+      }
     ];
 
     document.getElementById('heroKpiCards').innerHTML = cards
@@ -4560,7 +4537,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261226-1', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261226-2', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {

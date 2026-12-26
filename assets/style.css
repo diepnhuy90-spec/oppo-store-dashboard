@@ -1479,3 +1479,116 @@ html[data-bs-theme="dark"] .tg-gauge-tick,
 html[data-bs-theme="dark"] .tg-gauge-sub {
   fill: #94a3b8;
 }
+
+/* Vertical Column Chart inside Phân Bổ Mức Độ Hoàn Thành */
+.tg-col-chart {
+  position: relative;
+  padding-top: 8px;
+}
+
+.tg-col-grid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  height: 176px;
+  padding: 0 2px;
+}
+
+.tg-col-item {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tg-col-val {
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tg-col-track {
+  width: 100%;
+  max-width: 34px;
+  height: 126px;
+  background: rgba(148, 163, 184, 0.14);
+  border-radius: 8px 8px 4px 4px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 0;
+}
+
+.tg-col-bar {
+  width: 100%;
+  border-radius: 7px 7px 3px 3px;
+  transition: height 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.tg-col-item:hover .tg-col-bar {
+  filter: brightness(1.06);
+}
+
+.tg-col-item-active .tg-col-track {
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.45);
+}
+
+.tg-col-high {
+  background: linear-gradient(180deg, #38bdf8, #06b6d4);
+}
+
+.tg-col-mid {
+  background: linear-gradient(180deg, #fbbf24, #f59e0b);
+}
+
+.tg-col-low {
+  background: linear-gradient(180deg, #fb7185, #ef4444);
+}
+
+.tg-col-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-bs-theme="dark"] .tg-col-label {
+  color: #94a3b8;
+}
+
+.tg-col-target-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed rgba(14, 165, 233, 0.5);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tg-col-target-line span {
+  position: absolute;
+  right: 0;
+  top: -13px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #0284c7;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+html[data-bs-theme="dark"] .tg-col-target-line span {
+  color: #38bdf8;
+  background: rgba(15, 23, 42, 0.85);
+}

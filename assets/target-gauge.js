@@ -196,48 +196,94 @@
     return items;
   }
 
+  function shortColLabel(name) {
+    const clean = String(name || '').trim();
+    if (/mdcl/i.test(clean)) return 'MDCL';
+    if (/sạc dự phòng/i.test(clean)) return 'Sạc DP';
+    if (/oppo care/i.test(clean)) return 'Care';
+    if (/tai nghe/i.test(clean)) return 'Tai Nghe';
+    if (/ốp lưng/i.test(clean)) return 'Ốp Lưng';
+    const words = clean.split(/\s+/);
+    if (words.length >= 2 && clean.length > 10) {
+      return words.slice(-2).join(' ');
+    }
+    return clean.slice(0, 12);
+  }
+
   function renderTierPills(data, items) {
     const container = document.getElementById('tgTierPills');
     if (!container) return;
 
-    let high = 0;
-    let mid = 0;
-    let low = 0;
-    let unitLabel = 'chỉ tiêu';
-
+    let bars = [];
     if (tierMode === 'staff') {
-      const staffItems = items.filter((it) => it.id !== 'SHOP');
-      unitLabel = 'nhân sự';
-      staffItems.forEach((it) => {
-        if (it.pct >= 100) high++;
-        else if (it.pct >= 80) mid++;
-        else low++;
-      });
+      bars = items
+        .filter((it) => it.id !== 'SHOP')
+        .map((it) => ({
+          id: it.id,
+          fullName: it.name,
+          label: shortColLabel(it.name),
+          pct: Math.max(0, Number(it.pct) || 0),
+          actual: it.actual,
+          target: it.target,
+          clickable: true
+        }));
     } else {
       const subCats = (data?.categories || []).filter((c) => c.key !== 'TOTAL');
-      unitLabel = 'nhóm hàng';
-      subCats.forEach((c) => {
+      bars = subCats.map((c) => {
         const t = Number(c.target) || 0;
         const a = Number(c.actual) || 0;
         const p = t > 0 ? (a / t) * 100 : a > 0 ? 100 : 0;
-        if (p >= 100) high++;
-        else if (p >= 80) mid++;
-        else low++;
+        return {
+          id: `CAT:${c.key}`,
+          fullName: c.name || c.key,
+          label: shortColLabel(c.name || c.key),
+          pct: Math.max(0, p),
+          actual: a,
+          target: t,
+          clickable: false
+        };
       });
     }
 
+    if (!bars.length) {
+      container.innerHTML = '<div class="text-xs text-slate-400 text-center py-8">Chưa có dữ liệu hiển thị.</div>';
+      return;
+    }
+
+    const maxScale = Math.max(100, ...bars.map((b) => Math.ceil(b.pct / 20) * 20));
+    const targetLineBottom = Math.min(100, (100 / maxScale) * 100);
+
+    const colsHtml = bars
+      .map((b) => {
+        const hPct = Math.max(b.pct > 0 ? 5 : 2, Math.min(100, (b.pct / maxScale) * 100));
+        const barCls = b.pct >= 100 ? 'tg-col-high' : b.pct >= 80 ? 'tg-col-mid' : 'tg-col-low';
+        const valCls = b.pct >= 100 ? 'text-sky-600 dark:text-sky-400' : b.pct >= 80 ? 'text-amber-500 dark:text-amber-400' : 'text-rose-500 dark:text-rose-400';
+        const isAct = b.clickable && b.id === selectedCardId;
+        const pctTxt = `${Math.round(b.pct * 10) / 10}%`;
+        const titleTxt = `${b.fullName}: ${fmtNum(b.actual)} / ${fmtNum(b.target)} điểm (${pctTxt})`;
+        return `
+          <div class="tg-col-item ${b.clickable ? 'cursor-pointer' : ''} ${isAct ? 'tg-col-item-active' : ''}" ${b.clickable ? `data-tg-col-card="${esc(b.id)}"` : ''} title="${esc(titleTxt)}">
+            <span class="tg-col-val ${valCls}">${pctTxt}</span>
+            <div class="tg-col-track">
+              <div class="tg-col-bar ${barCls}" style="height: ${hPct.toFixed(1)}%"></div>
+            </div>
+            <span class="tg-col-label">${esc(b.label)}</span>
+          </div>
+        `;
+      })
+      .join('');
+
     container.innerHTML = `
-      <div class="tg-tier-pill tg-tier-high">
-        <span class="font-medium">Hoàn thành <b>100% trở lên</b></span>
-        <span class="tg-tier-count">${high} ${unitLabel}</span>
+      <div class="tg-col-chart">
+        <div class="tg-col-target-line" style="bottom: calc(24px + ${targetLineBottom.toFixed(1)}% * 0.78)">
+          <span>100%</span>
+        </div>
+        <div class="tg-col-grid">${colsHtml}</div>
       </div>
-      <div class="tg-tier-pill tg-tier-mid">
-        <span class="font-medium">Hoàn thành <b>80% - 99%</b></span>
-        <span class="tg-tier-count">${mid} ${unitLabel}</span>
-      </div>
-      <div class="tg-tier-pill tg-tier-low">
-        <span class="font-medium">Hoàn thành <b>dưới 80%</b></span>
-        <span class="tg-tier-count">${low} ${unitLabel}</span>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2 text-[10px] font-semibold text-slate-500">
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-400"></span>≥100%</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>80–99%</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span>&lt;80%</span>
       </div>
     `;
   }
@@ -360,6 +406,15 @@
           window.renderTargetGaugeSection();
         }
       });
+    });
+
+    document.getElementById('tgTierPills')?.addEventListener('click', (e) => {
+      const col = e.target.closest('[data-tg-col-card]');
+      if (!col) return;
+      selectedCardId = col.getAttribute('data-tg-col-card') || 'SHOP';
+      if (typeof window.renderTargetGaugeSection === 'function') {
+        window.renderTargetGaugeSection();
+      }
     });
   }
 
