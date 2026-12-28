@@ -144,7 +144,7 @@
     const shopPct = shopTarget > 0 ? (shopActual / shopTarget) * 100 : shopActual > 0 ? 100 : 0;
 
     const branding = window.AppStore?.getActiveBranding ? window.AppStore.getActiveBranding() : null;
-    const shopLabel = branding?.regionName ? `Shop ${branding.regionName}` : 'Toàn Cửa Hàng';
+    const shopLabel = branding?.regionName ? `Store ${branding.regionName}` : 'Toàn Cửa Hàng';
 
     const items = [
       {
@@ -313,7 +313,7 @@
     if (subjectEl) {
       const roleLabel = formatRoleDisplay(item.role);
       const roleBadge = item.role === 'SHOP'
-        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">SHOP</span>'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">STORE</span>'
         : item.role === 'CHT'
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">${esc(roleLabel)}</span>`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700">${esc(roleLabel)}</span>`;
@@ -475,11 +475,11 @@
         return `
           <button type="button" data-tg-card="${esc(it.id)}" class="tg-kpi-card ${active ? 'tg-kpi-card-active' : ''}">
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-slate-600 dark:text-slate-300 font-bold">TH</span>
+              <span class="text-slate-600 dark:text-slate-300 font-bold">Thực đạt</span>
               <span class="text-[15px] font-extrabold text-slate-950 dark:text-white tabular-nums">${fmtNum(it.actual)}</span>
             </div>
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-slate-600 dark:text-slate-300 font-bold">KH</span>
+              <span class="text-slate-600 dark:text-slate-300 font-bold">Target</span>
               <span class="text-[13px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">${fmtNum(it.target)}${esc(it.targetNote)}</span>
             </div>
             <div class="flex items-center justify-between text-xs mb-2">
