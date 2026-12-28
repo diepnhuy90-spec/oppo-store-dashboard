@@ -17,9 +17,9 @@ html[data-hope-color="theme-color-default"] {
   --hope-bg: #f5f6fa;
   --hope-surface: #ffffff;
   --hope-surface-alt: #f8fafc;
-  --hope-border: #e7ebf3;
-  --hope-text: #232d42;
-  --hope-muted: #64748b;
+  --hope-border: #e2e8f0;
+  --hope-text: #0f172a;
+  --hope-muted: #475569;
   --hope-card-shadow: 0 10px 30px rgba(17, 38, 146, 0.05);
 }
 
@@ -73,12 +73,31 @@ html[data-bs-theme="dark"] {
   --hope-card-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 }
 
-/* Base Body */
+/* Base Body — Crisp Typography on Windows & High-DPI Displays */
 body.hope-body {
   background-color: var(--hope-bg);
   color: var(--hope-text);
+  font-family: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   overflow-x: hidden;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Sharper Light-Mode Text Contrast (prevents faint grey labels on standard monitors) */
+html[data-bs-theme="light"] .text-slate-400 {
+  color: #64748b;
+}
+html[data-bs-theme="light"] .text-slate-500 {
+  color: #475569;
+}
+html[data-bs-theme="light"] .text-slate-600 {
+  color: #334155;
+}
+html[data-bs-theme="light"] .text-slate-700 {
+  color: #1e293b;
 }
 
 /* Custom Scrollbar */
@@ -1453,31 +1472,31 @@ html[data-bs-theme="dark"] .tg-kpi-card {
 }
 
 .tg-gauge-tick {
-  fill: #94a3b8;
-  font-size: 10px;
-  font-weight: 600;
+  fill: #475569;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .tg-gauge-pct {
-  fill: #334155;
-  font-size: 32px;
+  fill: #0f172a;
+  font-size: 34px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 .tg-gauge-sub {
-  fill: #94a3b8;
-  font-size: 12px;
-  font-weight: 500;
+  fill: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 html[data-bs-theme="dark"] .tg-gauge-pct {
-  fill: #f1f5f9;
+  fill: #f8fafc;
 }
 
 html[data-bs-theme="dark"] .tg-gauge-tick,
 html[data-bs-theme="dark"] .tg-gauge-sub {
-  fill: #94a3b8;
+  fill: #cbd5e1;
 }
 
 /* Vertical Column Chart inside Phân Bổ Mức Độ Hoàn Thành */
@@ -1507,7 +1526,7 @@ html[data-bs-theme="dark"] .tg-gauge-sub {
 }
 
 .tg-col-val {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -1553,9 +1572,9 @@ html[data-bs-theme="dark"] .tg-gauge-sub {
 }
 
 .tg-col-label {
-  font-size: 10px;
-  font-weight: 600;
-  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
   text-align: center;
   max-width: 100%;
   overflow: hidden;
@@ -1564,14 +1583,14 @@ html[data-bs-theme="dark"] .tg-gauge-sub {
 }
 
 html[data-bs-theme="dark"] .tg-col-label {
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 
 .tg-col-target-line {
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1.5px dashed rgba(14, 165, 233, 0.5);
+  border-top: 1.5px dashed rgba(14, 165, 233, 0.55);
   pointer-events: none;
   z-index: 1;
 }
@@ -1579,12 +1598,12 @@ html[data-bs-theme="dark"] .tg-col-label {
 .tg-col-target-line span {
   position: absolute;
   right: 0;
-  top: -13px;
-  font-size: 9px;
-  font-weight: 700;
-  color: #0284c7;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 0 3px;
+  top: -14px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #0369a1;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 0 4px;
   border-radius: 3px;
 }
 

@@ -23,10 +23,16 @@
 
   const ROLE_META = {
     CX: { code: 'CX', label: 'CX (Chuyên viên trải nghiệm)', short: 'CX' },
-    CHT: { code: 'CHT', label: 'CHT (Cửa hàng trưởng)', short: 'CHT' },
+    CHT: { code: 'CHT', label: 'Store Leader (CHT)', short: 'Store Leader' },
     KTV: { code: 'KTV', label: 'KTV (Kỹ thuật viên)', short: 'KTV' },
     CX_PROBATION: { code: 'CX_PROBATION', label: 'CX thử việc / chưa Target (30K)', short: 'Thử việc' }
   };
+
+  const DEFAULT_STAFF_ROLES = {
+    'diep nhu y': 'CHT'
+  };
+
+  const getDefaultRole = (staffKey) => DEFAULT_STAFF_ROLES[staffKey] || 'CX';
 
   const MDCL_FILM_PATTERNS = [
     'mieng dan',
@@ -308,7 +314,7 @@
     const key = normStaff(staffName);
     if (!key || key === 'chua xac dinh') return 'CX';
     const prof = policy?.staffProfiles?.[key];
-    return prof?.role && ROLE_META[prof.role] ? prof.role : 'CX';
+    return prof?.role && ROLE_META[prof.role] ? prof.role : getDefaultRole(key);
   }
 
   function getStaffProfile(staffName, policy) {
@@ -316,7 +322,7 @@
     const cleanName = resolveStaff(staffName);
     const saved = key ? policy?.staffProfiles?.[key] : null;
     if (saved) return saved;
-    return { name: cleanName, role: 'CX', personalTarget: 0 };
+    return { name: cleanName, role: getDefaultRole(key), personalTarget: 0 };
   }
 
   /**
@@ -447,7 +453,7 @@
     return {
       key,
       name,
-      role: profile?.role || 'CX',
+      role: profile?.role || getDefaultRole(key),
       personalTarget: Number(profile?.personalTarget) || 0,
       monthlyPoints: 0, // Điểm tích lũy cả tháng tính hoa hồng (dùng tính % Target 30K/40K)
       pointsOwned: 0,   // Điểm tính hoa hồng trong khoảng lọc hiện tại
@@ -486,7 +492,7 @@
         map.set(k, {
           key: k,
           name: prof?.name || clean,
-          role: prof?.role || 'CX',
+          role: prof?.role || getDefaultRole(k),
           personalTarget: Number(prof?.personalTarget) || 0
         });
       }

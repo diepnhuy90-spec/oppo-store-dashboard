@@ -1445,7 +1445,7 @@
 
   function roleBadgeHtml(role) {
     if (role === 'CHT') {
-      return '<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">CHT</span>';
+      return '<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold" title="Cửa hàng trưởng (CHT)">Store Leader</span>';
     }
     if (role === 'KTV') {
       return '<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">KTV</span>';
@@ -2451,7 +2451,7 @@
             `<td class="py-2 px-3">` +
             `<select data-comm-role="${esc(s.key)}" class="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white font-medium">` +
             `<option value="CX" ${role === 'CX' ? 'selected' : ''}>CX (30K / 40K Target riêng)</option>` +
-            `<option value="CHT" ${role === 'CHT' ? 'selected' : ''}>CHT (Cửa hàng trưởng)</option>` +
+            `<option value="CHT" ${role === 'CHT' ? 'selected' : ''}>Store Leader (CHT)</option>` +
             `<option value="KTV" ${role === 'KTV' ? 'selected' : ''}>KTV (40% PH / 30K ĐL)</option>` +
             `<option value="CX_PROBATION" ${role === 'CX_PROBATION' ? 'selected' : ''}>CX thử việc (30K cố định)</option>` +
             `</select></td>` +
@@ -4537,7 +4537,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261226-2', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261228-1', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {

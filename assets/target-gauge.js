@@ -67,9 +67,9 @@
   }
 
   function statusTierColor(pct) {
-    if (pct >= 100) return { text: 'text-sky-600 dark:text-sky-400', label: 'Vượt / Đạt chuẩn' };
-    if (pct >= 80) return { text: 'text-amber-500 dark:text-amber-400', label: 'Cận đích' };
-    return { text: 'text-rose-500 dark:text-rose-400', label: 'Cần đẩy mạnh' };
+    if (pct >= 100) return { text: 'text-sky-700 dark:text-sky-400', label: 'Vượt / Đạt chuẩn' };
+    if (pct >= 80) return { text: 'text-amber-600 dark:text-amber-400', label: 'Cận đích' };
+    return { text: 'text-rose-600 dark:text-rose-400', label: 'Cần đẩy mạnh' };
   }
 
   function buildGaugeSvg(pctRaw) {
@@ -257,7 +257,7 @@
       .map((b) => {
         const hPct = Math.max(b.pct > 0 ? 5 : 2, Math.min(100, (b.pct / maxScale) * 100));
         const barCls = b.pct >= 100 ? 'tg-col-high' : b.pct >= 80 ? 'tg-col-mid' : 'tg-col-low';
-        const valCls = b.pct >= 100 ? 'text-sky-600 dark:text-sky-400' : b.pct >= 80 ? 'text-amber-500 dark:text-amber-400' : 'text-rose-500 dark:text-rose-400';
+        const valCls = b.pct >= 100 ? 'text-sky-700 dark:text-sky-400' : b.pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400';
         const isAct = b.clickable && b.id === selectedCardId;
         const pctTxt = `${Math.round(b.pct * 10) / 10}%`;
         const titleTxt = `${b.fullName}: ${fmtNum(b.actual)} / ${fmtNum(b.target)} điểm (${pctTxt})`;
@@ -280,12 +280,19 @@
         </div>
         <div class="tg-col-grid">${colsHtml}</div>
       </div>
-      <div class="flex flex-wrap items-center justify-center gap-3 pt-2 text-[10px] font-semibold text-slate-500">
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-400"></span>≥100%</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>80–99%</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span>&lt;80%</span>
+      <div class="flex flex-wrap items-center justify-center gap-3.5 pt-2.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>≥100%</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>80–99%</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>&lt;80%</span>
       </div>
     `;
+  }
+
+  function formatRoleDisplay(role) {
+    if (role === 'SHOP') return 'SHOP';
+    if (role === 'CHT') return 'Store Leader';
+    if (role === 'CX_PROBATION') return 'Thử việc';
+    return role || 'CX';
   }
 
   function renderGaugeDetail(item, period) {
@@ -297,9 +304,12 @@
     if (!gaugeWrap) return;
 
     if (subjectEl) {
+      const roleLabel = formatRoleDisplay(item.role);
       const roleBadge = item.role === 'SHOP'
         ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">SHOP</span>'
-        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700">${esc(item.role)}</span>`;
+        : item.role === 'CHT'
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">${esc(roleLabel)}</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700">${esc(roleLabel)}</span>`;
       subjectEl.innerHTML = `<span class="font-extrabold text-slate-900 dark:text-slate-100">${esc(item.name)}</span> ${roleBadge}`;
     }
     if (periodEl) {
@@ -311,12 +321,130 @@
     if (scoreEl) {
       const diff = item.actual - item.target;
       const diffHtml = diff >= 0
-        ? `<span class="text-sky-600 font-bold">(Vượt +${fmtNum(diff)}đ)</span>`
-        : `<span class="text-rose-500 font-semibold">(Còn thiếu ${fmtNum(Math.abs(diff))}đ)</span>`;
-      scoreEl.innerHTML = `<b class="text-slate-900 dark:text-slate-100">${fmtNum(item.actual)}</b> / ${fmtNum(item.target)} điểm${esc(item.targetNote)} ${diffHtml}`;
+        ? `<span class="text-sky-700 dark:text-sky-400 font-bold">(Vượt +${fmtNum(diff)}đ)</span>`
+        : `<span class="text-rose-600 dark:text-rose-400 font-bold">(Còn thiếu ${fmtNum(Math.abs(diff))}đ)</span>`;
+      scoreEl.innerHTML = `<b class="text-slate-950 dark:text-white">${fmtNum(item.actual)}</b> / <span class="font-semibold text-slate-800 dark:text-slate-200">${fmtNum(item.target)} điểm${esc(item.targetNote)}</span> ${diffHtml}`;
     }
 
     gaugeWrap.innerHTML = buildGaugeSvg(item.pct);
+  }
+
+  function parseSaleTimestamp(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return 0;
+    const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    if (iso) {
+      return Date.UTC(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
+    }
+    const vn = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    if (vn) {
+      return Date.UTC(+vn[3], +vn[2] - 1, +vn[1], +(vn[4] || 0), +(vn[5] || 0), +(vn[6] || 0));
+    }
+    const ms = Date.parse(s);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function normStaffKey(v) {
+    const clean = String(v || '').replace(/（[^）]*）|\([^)]*\)/g, ' ').trim();
+    if (window.RuleEngine?.normStaff) return window.RuleEngine.normStaff(clean);
+    return clean
+      .normalize('NFD')
+      .replace(/[Đđ]/g, 'd')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function formatShortDate(raw) {
+    const s = String(raw || '').trim();
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[3]}/${iso[2]}`;
+    const vn = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (vn) return `${String(vn[1]).padStart(2, '0')}/${String(vn[2]).padStart(2, '0')}`;
+    return '';
+  }
+
+  function renderRecentSales(data, activeItem) {
+    const listEl = document.getElementById('tgRecentSalesList');
+    const scopeEl = document.getElementById('tgRecentSalesScope');
+    if (!listEl) return;
+
+    const fromVal = document.getElementById('dashFrom')?.value || '';
+    const toVal = document.getElementById('dashTo')?.value || '';
+    const staffFilterKey = activeItem && activeItem.id !== 'SHOP' ? normStaffKey(activeItem.name) : '';
+
+    if (scopeEl) {
+      scopeEl.textContent = staffFilterKey ? activeItem.name : (activeItem?.name || 'Toàn shop');
+    }
+
+    const sales = [];
+    let seq = 0;
+
+    const pushIfValid = (r, src) => {
+      seq += 1;
+      if (!r) return;
+      const qty = Number(r.qty);
+      if (!Number.isFinite(qty) || qty <= 0) return;
+      const product = String(r.product || r.model || '').trim();
+      if (!product || /túi giấy|tui giay/i.test(product)) return;
+      if (src === 'CENTER' && window.RuleEngine?.isCenterSales && !window.RuleEngine.isCenterSales(r)) {
+        return;
+      }
+      const isoDate = String(r.date || r.time || '').slice(0, 10);
+      if (fromVal && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && isoDate < fromVal) return;
+      if (toVal && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && isoDate > toVal) return;
+
+      const rawStaff = src === 'CENTER'
+        ? (r.kpi_staff_1 || r.kpi_staff || r.creator || '')
+        : (r.creator || r.kpi_staff || '');
+      const staff = String(rawStaff).replace(/（[^）]*）|\([^)]*\)/g, '').trim() || 'Chưa rõ';
+      if (staffFilterKey && normStaffKey(staff) !== staffFilterKey) return;
+
+      const pts = Number(r.points) || 0;
+      const timeStr = r.time || r.date || '';
+      sales.push({
+        product,
+        staff,
+        points: pts,
+        qty,
+        dateShort: formatShortDate(timeStr),
+        ts: parseSaleTimestamp(timeStr),
+        seq
+      });
+    };
+
+    (data?.centerRecords || []).forEach((r) => pushIfValid(r, 'CENTER'));
+    (data?.gcsmRecords || []).forEach((r) => pushIfValid(r, 'GCSM'));
+
+    sales.sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : b.seq - a.seq));
+    const top5 = sales.slice(0, 5);
+
+    if (!top5.length) {
+      listEl.innerHTML = '<div class="py-8 text-center text-xs font-medium text-slate-500">Chưa có giao dịch bán hàng trong khoảng lọc.</div>';
+      return;
+    }
+
+    listEl.innerHTML = top5
+      .map((s, idx) => {
+        const ptsBadge = s.points > 0
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums shrink-0">+${fmtNum(s.points)} đ</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 tabular-nums shrink-0">0 đ</span>`;
+        const qtyTag = s.qty > 1 ? `<span class="text-[11px] font-bold text-sky-700 ml-1">×${fmtNum(s.qty)}</span>` : '';
+        return `
+          <div class="py-1.5 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-4 h-4 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-[12.5px] font-bold text-slate-900 dark:text-slate-100 truncate" title="${esc(s.product)}">${esc(s.product)}${qtyTag}</div>
+                <div class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">${esc(s.staff)}${s.dateShort ? ` • ${esc(s.dateShort)}` : ''}</div>
+              </div>
+            </div>
+            ${ptsBadge}
+          </div>
+        `;
+      })
+      .join('');
   }
 
   function render(data, ledger) {
@@ -339,23 +467,23 @@
         return `
           <button type="button" data-tg-card="${esc(it.id)}" class="tg-kpi-card ${active ? 'tg-kpi-card-active' : ''}">
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-slate-400 font-semibold">TH</span>
-              <span class="text-sm font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">${fmtNum(it.actual)}</span>
+              <span class="text-slate-600 dark:text-slate-300 font-bold">TH</span>
+              <span class="text-[15px] font-extrabold text-slate-950 dark:text-white tabular-nums">${fmtNum(it.actual)}</span>
             </div>
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-slate-300 dark:text-slate-500 font-semibold">KH</span>
-              <span class="text-xs font-bold text-slate-400 tabular-nums">${fmtNum(it.target)}${esc(it.targetNote)}</span>
+              <span class="text-slate-600 dark:text-slate-300 font-bold">KH</span>
+              <span class="text-[13px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">${fmtNum(it.target)}${esc(it.targetNote)}</span>
             </div>
-            <div class="flex items-center justify-between text-[11px] mb-2">
-              <span class="text-slate-400">Đơn vị:</span>
-              <span class="font-semibold text-slate-700 dark:text-slate-200">${esc(it.unit)}</span>
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span class="text-slate-600 dark:text-slate-300 font-medium">Đơn vị:</span>
+              <span class="font-bold text-slate-900 dark:text-slate-100">${esc(it.unit)}</span>
             </div>
-            <div class="text-center text-xs font-extrabold ${st.text} py-1 border-y border-slate-100 dark:border-slate-700/60 mb-2 tabular-nums">
+            <div class="text-center text-[13px] font-extrabold ${st.text} py-1.5 border-y border-slate-200/80 dark:border-slate-700/70 mb-2 tabular-nums">
               Hoàn thành ${pctText}
             </div>
             <div class="text-left">
-              <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate" title="${esc(it.name)}">${esc(it.name)}</div>
-              <div class="text-[10px] text-slate-400 truncate mt-0.5">${it.role === 'SHOP' ? 'Chỉ tiêu toàn cửa hàng' : `Vai trò ${esc(it.role)}`}</div>
+              <div class="text-[13px] font-extrabold text-slate-950 dark:text-white truncate" title="${esc(it.name)}">${esc(it.name)}</div>
+              <div class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate mt-0.5">${it.role === 'SHOP' ? 'Chỉ tiêu toàn cửa hàng' : it.role === 'CHT' ? 'Store Leader' : `Vai trò ${esc(formatRoleDisplay(it.role))}`}</div>
             </div>
           </button>
         `;
@@ -366,12 +494,13 @@
 
     const activeItem = items.find((it) => it.id === selectedCardId) || items[0];
     if (activeItem) renderGaugeDetail(activeItem, period);
+    renderRecentSales(data || window.AppStore?.state?.data, activeItem);
 
     document.querySelectorAll('[data-tg-tier-mode]').forEach((btn) => {
       const isAct = btn.getAttribute('data-tg-tier-mode') === tierMode;
       btn.className = isAct
-        ? 'px-2.5 py-1 rounded-md text-[11px] font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm transition'
-        : 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 transition';
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm transition'
+        : 'px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 transition';
     });
 
     bindEventsOnce();
