@@ -160,7 +160,14 @@
       }
     ];
 
-    const staffList = Array.isArray(ledger?.staffList) ? ledger.staffList : [];
+    const rawStaffList = Array.isArray(ledger?.staffList) ? ledger.staffList : [];
+    const staffList = rawStaffList.filter((s) => {
+      const role = s.role || 'CX';
+      const staffKey = normStaffKey(s.key || s.name);
+      // Bỏ hiển thị Store Leader (CHT / Diệp Như Ý) vì thẻ Target Shop đã đại diện cho chỉ tiêu của Leader
+      if (role === 'CHT' || staffKey === 'diep nhu y') return false;
+      return true;
+    });
     const cxCount = staffList.filter((s) => (s.role || 'CX') === 'CX').length || 1;
     const fallbackCxTarget = shopTarget > 0 ? Math.round(shopTarget / cxCount) : 0;
 
