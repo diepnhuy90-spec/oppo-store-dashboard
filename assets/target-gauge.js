@@ -402,6 +402,7 @@
       if (staffFilterKey && normStaffKey(staff) !== staffFilterKey) return;
 
       const pts = Number(r.points) || 0;
+      if (pts <= 0) return;
       const timeStr = r.time || r.date || '';
       sales.push({
         product,
