@@ -313,7 +313,7 @@
     if (subjectEl) {
       const roleLabel = formatRoleDisplay(item.role);
       const roleBadge = item.role === 'SHOP'
-        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">STORE</span>'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e8f5ee] text-[#046A38] border border-[#046A38]/25">STORE</span>'
         : item.role === 'CHT'
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">${esc(roleLabel)}</span>`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700">${esc(roleLabel)}</span>`;
@@ -436,7 +436,7 @@
     listEl.innerHTML = top5
       .map((s, idx) => {
         const ptsBadge = s.points > 0
-          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums shrink-0">+${fmtNum(s.points)} đ</span>`
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#e8f5ee] text-[#046A38] border border-[#046A38]/25 tabular-nums shrink-0">+${fmtNum(s.points)} đ</span>`
           : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 tabular-nums shrink-0">0 đ</span>`;
         const qtyTag = s.qty > 1 ? `<span class="text-[11px] font-bold text-sky-700 ml-1">×${fmtNum(s.qty)}</span>` : '';
         return `
@@ -507,7 +507,7 @@
     document.querySelectorAll('[data-tg-tier-mode]').forEach((btn) => {
       const isAct = btn.getAttribute('data-tg-tier-mode') === tierMode;
       btn.className = isAct
-        ? 'px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm transition'
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-[#046A38] dark:text-emerald-300 shadow-sm transition'
         : 'px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 transition';
     });
 

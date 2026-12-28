@@ -5,32 +5,32 @@
 
 :root,
 html[data-hope-color="theme-color-default"] {
-  --hope-primary: #3a57e8;
-  --hope-primary-hover: #2d47cf;
-  --hope-primary-soft: rgba(58, 87, 232, 0.11);
-  --hope-primary-ring: rgba(58, 87, 232, 0.28);
-  --hope-banner-from: #003893;
-  --hope-banner-mid: #3a57e8;
-  --hope-banner-to: #5c7cfa;
+  --hope-primary: #046A38;
+  --hope-primary-hover: #024B27;
+  --hope-primary-soft: rgba(4, 106, 56, 0.11);
+  --hope-primary-ring: rgba(4, 106, 56, 0.28);
+  --hope-banner-from: #024B27;
+  --hope-banner-mid: #046A38;
+  --hope-banner-to: #008B56;
   --hope-sidebar-width: 258px;
   --hope-sidebar-mini-width: 76px;
-  --hope-bg: #f5f6fa;
+  --hope-bg: #f4f7f5;
   --hope-surface: #ffffff;
-  --hope-surface-alt: #f8fafc;
-  --hope-border: #e2e8f0;
+  --hope-surface-alt: #f7faf8;
+  --hope-border: #dce7e1;
   --hope-text: #0f172a;
   --hope-muted: #475569;
-  --hope-card-shadow: 0 10px 30px rgba(17, 38, 146, 0.05);
+  --hope-card-shadow: 0 10px 30px rgba(4, 106, 56, 0.06);
 }
 
 html[data-hope-color="theme-color-green"] {
-  --hope-primary: #059669;
-  --hope-primary-hover: #047857;
-  --hope-primary-soft: rgba(5, 150, 105, 0.12);
-  --hope-primary-ring: rgba(5, 150, 105, 0.28);
-  --hope-banner-from: #064e3b;
-  --hope-banner-mid: #059669;
-  --hope-banner-to: #14b8a6;
+  --hope-primary: #046A38;
+  --hope-primary-hover: #024B27;
+  --hope-primary-soft: rgba(4, 106, 56, 0.12);
+  --hope-primary-ring: rgba(4, 106, 56, 0.28);
+  --hope-banner-from: #024B27;
+  --hope-banner-mid: #046A38;
+  --hope-banner-to: #008B56;
 }
 
 html[data-hope-color="theme-color-purple"] {
@@ -1064,21 +1064,21 @@ html[data-bs-theme="dark"] .hope-season-pill.active svg {
   color: #fbbf24;
 }
 
-/* Seasonal Palette Tuning (keeps custom palettes functional if user chooses one) */
+/* Seasonal Palette Tuning (OPPO Brand Green #046A38 primary) */
 html[data-hope-season="christmas"][data-hope-color="theme-color-default"] {
-  --hope-primary: #059669;
-  --hope-primary-hover: #047857;
-  --hope-primary-soft: rgba(5, 150, 105, 0.12);
-  --hope-primary-ring: rgba(5, 150, 105, 0.28);
-  --hope-banner-from: #064e3b;
-  --hope-banner-mid: #0f766e;
-  --hope-banner-to: #9f1239;
+  --hope-primary: #046A38;
+  --hope-primary-hover: #024B27;
+  --hope-primary-soft: rgba(4, 106, 56, 0.12);
+  --hope-primary-ring: rgba(4, 106, 56, 0.28);
+  --hope-banner-from: #024B27;
+  --hope-banner-mid: #046A38;
+  --hope-banner-to: #008B56;
 }
 
 html[data-hope-season="christmas"] {
   --hope-bg: #f3f7f5;
-  --hope-border: #dce7e2;
-  --hope-card-shadow: 0 10px 30px rgba(6, 78, 59, 0.06);
+  --hope-border: #d9e6df;
+  --hope-card-shadow: 0 10px 30px rgba(4, 106, 56, 0.06);
 }
 
 html[data-hope-season="christmas"][data-bs-theme="dark"] {
@@ -1091,12 +1091,12 @@ html[data-hope-season="christmas"][data-bs-theme="dark"] {
 
 /* Festive Banner & Twinkling String Lights */
 html[data-hope-season="christmas"] .hope-banner {
-  background: linear-gradient(125deg, var(--hope-banner-from) 0%, var(--hope-banner-mid) 48%, var(--hope-banner-to) 100%);
-  box-shadow: 0 14px 34px -12px rgba(159, 18, 57, 0.35);
+  background: linear-gradient(125deg, var(--hope-banner-from) 0%, var(--hope-banner-mid) 52%, var(--hope-banner-to) 100%);
+  box-shadow: 0 14px 34px -12px rgba(4, 106, 56, 0.36);
 }
 
 html[data-hope-season="christmas"][data-bs-theme="dark"][data-hope-color="theme-color-default"] .hope-banner {
-  background: linear-gradient(125deg, #052e25 0%, #064e3b 45%, #7f1d1d 100%);
+  background: linear-gradient(125deg, #02331b 0%, #046A38 55%, #008B56 100%);
 }
 
 .hope-xmas-lights {
@@ -1420,13 +1420,13 @@ tbody tr {
 
 .tg-kpi-card:hover {
   transform: translateY(-2px);
-  border-color: #38bdf8;
-  box-shadow: 0 10px 22px -12px rgba(14, 165, 233, 0.32);
+  border-color: #008B56;
+  box-shadow: 0 10px 22px -12px rgba(4, 106, 56, 0.32);
 }
 
 .tg-kpi-card-active {
-  border-color: #06b6d4 !important;
-  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.22), 0 10px 24px -10px rgba(6, 182, 212, 0.28) !important;
+  border-color: #046A38 !important;
+  box-shadow: 0 0 0 2px rgba(4, 106, 56, 0.22), 0 10px 24px -10px rgba(4, 106, 56, 0.28) !important;
 }
 
 html[data-bs-theme="dark"] .tg-kpi-card {
