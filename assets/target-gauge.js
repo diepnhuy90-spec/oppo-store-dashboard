@@ -217,82 +217,253 @@
     return clean.slice(0, 12);
   }
 
+  function getRecentSalesForRow(data, row) {
+    const out = [];
+    const fromVal = document.getElementById('dashFrom')?.value || '';
+    const toVal = document.getElementById('dashTo')?.value || '';
+    const matchCatKey = row.catKey ? String(row.catKey).toUpperCase() : '';
+    const matchStaffKey = row.staffKey ? normStaffKey(row.staffKey) : '';
+
+    const checkRec = (r, src) => {
+      if (!r) return;
+      const pts = Number(r.points) || 0;
+      const qty = Number(r.qty) || 0;
+      if (pts <= 0 || qty <= 0) return;
+      if (src === 'CENTER' && window.RuleEngine?.isCenterSales && !window.RuleEngine.isCenterSales(r)) return;
+      const isoDate = String(r.date || r.time || '').slice(0, 10);
+      if (fromVal && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && isoDate < fromVal) return;
+      if (toVal && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && isoDate > toVal) return;
+
+      const rawStaff = src === 'CENTER' ? (r.kpi_staff_1 || r.kpi_staff || r.creator || '') : (r.creator || r.kpi_staff || '');
+      const staff = String(rawStaff).replace(/（[^）]*）|\([^)]*\)/g, '').trim() || 'Chưa rõ';
+      if (matchStaffKey && normStaffKey(staff) !== matchStaffKey) return;
+
+      if (matchCatKey) {
+        const recCat = String(r.category || r.type || '').toUpperCase();
+        const catNorm = window.RuleEngine?.mapCategoryKey ? window.RuleEngine.mapCategoryKey(r.type || r.category) : recCat;
+        if (String(catNorm || recCat).toUpperCase() !== matchCatKey && !recCat.includes(matchCatKey)) return;
+      }
+
+      const product = String(r.product || r.model || '').trim();
+      const timeStr = r.time || r.date || '';
+      out.push({
+        product,
+        staff,
+        points: pts,
+        dateShort: formatShortDate(timeStr),
+        ts: parseSaleTimestamp(timeStr)
+      });
+    };
+
+    (data?.centerRecords || []).forEach((r) => checkRec(r, 'CENTER'));
+    (data?.gcsmRecords || []).forEach((r) => checkRec(r, 'GCSM'));
+    out.sort((a, b) => b.ts - a.ts);
+    return out.slice(0, 3);
+  }
+
   function renderTierPills(data, items) {
     const container = document.getElementById('tgTierPills');
     if (!container) return;
 
-    let bars = [];
+    let rows = [];
     if (tierMode === 'staff') {
-      bars = items
+      rows = items
         .filter((it) => it.id !== 'SHOP')
         .map((it) => ({
           id: it.id,
           fullName: it.name,
-          label: shortColLabel(it.name),
+          label: it.name,
           pct: Math.max(0, Number(it.pct) || 0),
           actual: it.actual,
           target: it.target,
-          clickable: true
+          clickable: true,
+          staffKey: it.name,
+          catKey: ''
         }));
     } else {
       const subCats = (data?.categories || []).filter((c) => c.key !== 'TOTAL');
-      bars = subCats.map((c) => {
+      rows = subCats.map((c) => {
         const t = Number(c.target) || 0;
         const a = Number(c.actual) || 0;
         const p = t > 0 ? (a / t) * 100 : a > 0 ? 100 : 0;
         return {
           id: `CAT:${c.key}`,
           fullName: c.name || c.key,
-          label: shortColLabel(c.name || c.key),
+          label: c.name || c.key,
           pct: Math.max(0, p),
           actual: a,
           target: t,
-          clickable: false
+          clickable: false,
+          staffKey: '',
+          catKey: c.key
         };
       });
     }
 
-    if (!bars.length) {
-      container.innerHTML = '<div class="text-xs text-slate-400 text-center py-8">Chưa có dữ liệu hiển thị.</div>';
+    if (!rows.length) {
+      container.innerHTML = '<div class="text-xs text-slate-500 text-center py-8">Chưa có dữ liệu hiển thị.</div>';
       return;
     }
 
-    const maxScale = Math.max(100, ...bars.map((b) => Math.ceil(b.pct / 20) * 20));
-    const targetLineBottom = Math.min(100, (100 / maxScale) * 100);
+    const okCount = rows.filter((r) => r.pct >= 100).length;
+    const midCount = rows.filter((r) => r.pct >= 80 && r.pct < 100).length;
+    const lowCount = rows.filter((r) => r.pct < 80).length;
+    const shopItem = items.find((i) => i.id === 'SHOP') || { actual: 0, target: 0, pct: 0 };
 
-    const colsHtml = bars
-      .map((b) => {
-        const hPct = Math.max(b.pct > 0 ? 5 : 2, Math.min(100, (b.pct / maxScale) * 100));
-        const barCls = b.pct >= 100 ? 'tg-col-high' : b.pct >= 80 ? 'tg-col-mid' : 'tg-col-low';
-        const valCls = b.pct >= 100 ? 'text-sky-700 dark:text-sky-400' : b.pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400';
-        const isAct = b.clickable && b.id === selectedCardId;
-        const pctTxt = `${Math.round(b.pct * 10) / 10}%`;
-        const titleTxt = `${b.fullName}: ${fmtNum(b.actual)} / ${fmtNum(b.target)} điểm (${pctTxt})`;
-        return `
-          <div class="tg-col-item ${b.clickable ? 'cursor-pointer' : ''} ${isAct ? 'tg-col-item-active' : ''}" ${b.clickable ? `data-tg-col-card="${esc(b.id)}"` : ''} title="${esc(titleTxt)}">
-            <span class="tg-col-val ${valCls}">${pctTxt}</span>
-            <div class="tg-col-track">
-              <div class="tg-col-bar ${barCls}" style="height: ${hPct.toFixed(1)}%"></div>
-            </div>
-            <span class="tg-col-label">${esc(b.label)}</span>
-          </div>
-        `;
-      })
-      .join('');
+    const pulseCls = lowCount === 0 ? '' : okCount + midCount > 0 ? 'is-warn' : 'is-danger';
+    const hdTitle =
+      okCount === rows.length
+        ? 'Tất cả chỉ tiêu đều đạt ≥100%'
+        : okCount + midCount > 0
+        ? `${okCount} đạt chuẩn • ${midCount} cận đích • ${lowCount} cần đẩy`
+        : `${lowCount}/${rows.length} ${tierMode === 'staff' ? 'nhân viên' : 'nhóm hàng'} đang dưới 80%`;
+    const hdSub = `Tổng Store: ${fmtNum(shopItem.actual)} / ${fmtNum(shopItem.target)} điểm (${(Math.round(shopItem.pct * 10) / 10)}%)`;
+    const hdPill = `${rows.length} ${tierMode === 'staff' ? 'nhân viên' : 'nhóm'}`;
 
-    container.innerHTML = `
-      <div class="tg-col-chart">
-        <div class="tg-col-target-line" style="bottom: calc(24px + ${targetLineBottom.toFixed(1)}% * 0.78)">
+    container.innerHTML = '';
+    const root = document.createElement('div');
+    root.className = 'u238';
+    root.innerHTML = `
+      <div class="u238-hd">
+        <span class="u238-pu ${pulseCls}" aria-hidden="true"></span>
+        <div class="u238-hd-meta">
+          <b>${esc(hdTitle)}</b>
+          <small>${esc(hdSub)}</small>
+        </div>
+        <span class="u238-hd-pill">${esc(hdPill)}</span>
+      </div>
+      <div class="u238-ls"></div>
+    `;
+
+    const ls = root.querySelector('.u238-ls');
+    const tt = document.createElement('div');
+    tt.className = 'u238-tt';
+    tt.setAttribute('role', 'tooltip');
+    root.appendChild(tt);
+
+    const rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const SEGMENTS = 30;
+
+    rows.forEach((row, si) => {
+      const it = document.createElement('div');
+      it.className = 'u238-it';
+      const pctRound = Math.round(row.pct * 10) / 10;
+      const emCls = row.pct >= 100 ? 'is-ok' : row.pct >= 80 ? 'is-warn' : 'is-err';
+      const barTone = row.pct >= 100 ? '' : row.pct >= 80 ? 'w' : 'e';
+      const filledCount = Math.max(0, Math.min(SEGMENTS, Math.round((Math.min(100, row.pct) / 100) * SEGMENTS)));
+      const diff = row.actual - row.target;
+
+      it.innerHTML = `
+        <div class="u238-tp">
+          <button type="button" class="u238-nm" aria-expanded="false">
+            <svg viewBox="0 0 9 9" aria-hidden="true"><path d="M3 1.5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>${esc(row.label)}</span>
+          </button>
+          <em class="${emCls}">${pctRound}%</em>
+        </div>
+        <div class="u238-bar" role="img" aria-label="${esc(row.label)} hoàn thành ${pctRound}%"></div>
+        <div class="u238-ax">
+          <span>0%</span>
+          <span>${fmtNum(row.actual)} / ${fmtNum(row.target)} đ</span>
           <span>100%</span>
         </div>
-        <div class="tg-col-grid">${colsHtml}</div>
-      </div>
-      <div class="flex flex-wrap items-center justify-center gap-3.5 pt-2.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>≥100%</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>80–99%</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>&lt;80%</span>
-      </div>
-    `;
+        <div class="u238-hx"><div></div></div>
+      `;
+
+      const bar = it.querySelector('.u238-bar');
+      const B = [];
+      for (let d = 0; d < SEGMENTS; d++) {
+        const seg = document.createElement('i');
+        const isFilled = d < filledCount;
+        if (isFilled) {
+          if (barTone) seg.className = barTone;
+        } else {
+          seg.className = 'off';
+        }
+        seg.style.transitionDelay = `${(d * 0.018 + si * 0.06).toFixed(3)}s`;
+        seg._filled = isFilled;
+        seg._stepPct = Math.round(((d + 1) / SEGMENTS) * 100);
+        bar.appendChild(seg);
+        B.push(seg);
+      }
+
+      const showTip = (clientX) => {
+        const r = bar.getBoundingClientRect();
+        if (!r.width) return;
+        const d = Math.max(0, Math.min(SEGMENTS - 1, Math.floor(((clientX - r.left) / r.width) * SEGMENTS)));
+        const b = B[d];
+        B.forEach((o) => o.classList.toggle('is-hl', o !== b));
+
+        const statusTxt = b._filled
+          ? `Đã đạt mốc ${b._stepPct}% (${fmtNum(row.actual)}/${fmtNum(row.target)}đ)`
+          : `Chưa đạt mốc ${b._stepPct}% (còn thiếu ${fmtNum(Math.max(0, row.target - row.actual))}đ)`;
+
+        tt.innerHTML = `<b>${esc(row.fullName)} · ${pctRound}%</b><span>${esc(statusTxt)}</span>`;
+        const rr = root.getBoundingClientRect();
+        const br = b.getBoundingClientRect();
+        const rawLeft = br.left + br.width / 2 - rr.left;
+        const clampedLeft = Math.max(92, Math.min(rr.width - 92, rawLeft));
+        tt.style.left = `${clampedLeft}px`;
+        tt.style.top = `${br.top - rr.top - 8}px`;
+        tt.style.transform = 'translate(-50%, -100%)';
+        tt.classList.add('is-on');
+      };
+
+      bar.addEventListener('pointermove', (e) => showTip(e.clientX));
+      bar.addEventListener('pointerover', (e) => showTip(e.clientX));
+      bar.addEventListener('pointerleave', () => {
+        tt.classList.remove('is-on');
+        B.forEach((o) => o.classList.remove('is-hl'));
+      });
+
+      const hx = it.querySelector('.u238-hx > div');
+      const dotColor = row.pct >= 100 ? '#10B981' : row.pct >= 80 ? '#F59E0B' : '#E11D48';
+      const summaryP = document.createElement('p');
+      summaryP.innerHTML = `<i style="background:${dotColor}"></i><span>Thực đạt ${fmtNum(row.actual)} / ${fmtNum(row.target)} điểm</span><small>${diff >= 0 ? `Vượt +${fmtNum(diff)}đ` : `Thiếu ${fmtNum(Math.abs(diff))}đ`}</small>`;
+      hx.appendChild(summaryP);
+
+      const recentList = getRecentSalesForRow(data, row);
+      recentList.forEach((s) => {
+        const p = document.createElement('p');
+        p.innerHTML = `<i style="background:#046A38"></i><span title="${esc(s.product)}">${esc(s.dateShort ? `${s.dateShort} · ` : '')}${esc(s.product)}</span><small>+${fmtNum(s.points)}đ</small>`;
+        hx.appendChild(p);
+      });
+
+      const nm = it.querySelector('.u238-nm');
+      nm.addEventListener('click', () => {
+        const open = !it.classList.contains('is-open');
+        it.classList.toggle('is-open', open);
+        nm.setAttribute('aria-expanded', String(open));
+        if (row.clickable && row.id && selectedCardId !== row.id) {
+          selectedCardId = row.id;
+          const period = getPeriodInfo(data || window.AppStore?.state?.data);
+          const nextItem = items.find((x) => x.id === selectedCardId);
+          if (nextItem) {
+            renderGaugeDetail(nextItem, period);
+            renderRecentSales(data || window.AppStore?.state?.data, nextItem);
+          }
+          document.querySelectorAll('[data-tg-card]').forEach((cardBtn) => {
+            cardBtn.classList.toggle('tg-kpi-card-active', cardBtn.getAttribute('data-tg-card') === selectedCardId);
+          });
+        }
+      });
+
+      ls.appendChild(it);
+    });
+
+    container.appendChild(root);
+
+    if (rm || !('IntersectionObserver' in window)) {
+      root.classList.add('is-in');
+    } else {
+      const io = new IntersectionObserver((es) => {
+        if (es[0].isIntersecting) {
+          io.disconnect();
+          requestAnimationFrame(() => root.classList.add('is-in'));
+        }
+      });
+      io.observe(root);
+    }
   }
 
   function formatRoleDisplay(role) {
