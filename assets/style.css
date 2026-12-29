@@ -1215,7 +1215,8 @@ html[data-hope-season="christmas"] .hope-sidebar-link.active {
   animation-delay: var(--lucian-stagger, 0ms);
 }
 
-.lucian-kpi-card::before {
+.lucian-kpi-card::before,
+.lucian-spotlight::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1223,24 +1224,160 @@ html[data-hope-season="christmas"] .hope-sidebar-link.active {
   opacity: 0;
   transition: opacity 0.28s ease;
   background: radial-gradient(
-    220px circle at var(--lx, 50%) var(--ly, 50%),
-    rgba(16, 185, 129, 0.11),
+    240px circle at var(--lx, 50%) var(--ly, 50%),
+    rgba(4, 106, 56, 0.11),
     transparent 70%
   );
+  border-radius: inherit;
+  z-index: 0;
 }
 
-html[data-bs-theme="dark"] .lucian-kpi-card::before {
+.lucian-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.lucian-spotlight:hover::before {
+  opacity: 1;
+}
+
+html[data-bs-theme="dark"] .lucian-kpi-card::before,
+html[data-bs-theme="dark"] .lucian-spotlight::before {
   background: radial-gradient(
-    220px circle at var(--lx, 50%) var(--ly, 50%),
-    rgba(52, 211, 153, 0.14),
+    240px circle at var(--lx, 50%) var(--ly, 50%),
+    rgba(52, 211, 153, 0.15),
     transparent 70%
   );
 }
 
 .lucian-kpi-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.38);
+  box-shadow: 0 16px 32px -12px rgba(4, 106, 56, 0.18), 0 4px 10px -4px rgba(4, 106, 56, 0.12);
+  border-color: rgba(4, 106, 56, 0.42);
+}
+
+/* Tactile Pointer Ripple */
+.lucian-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: rgba(4, 106, 56, 0.18);
+  transform: scale(0);
+  animation: lucianRipple 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  z-index: 2;
+}
+
+button.bg-\[\#046A38\] .lucian-ripple,
+.bg-\[\#046A38\] .lucian-ripple {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+@keyframes lucianRipple {
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* Live Radar Pulse Dot for 5 Recent Sales */
+#tgRecentSalesCard .rounded-full.bg-\[\#046A38\] {
+  position: relative;
+  box-shadow: 0 0 0 0 rgba(4, 106, 56, 0.48);
+  animation: lucianLivePulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes lucianLivePulse {
+  0% { box-shadow: 0 0 0 0 rgba(4, 106, 56, 0.48); }
+  70% { box-shadow: 0 0 0 7px rgba(4, 106, 56, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(4, 106, 56, 0); }
+}
+
+/* Staggered Feed Row Entrance */
+.lucian-feed-row {
+  animation: lucianFeedIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--lucian-stagger, 0ms);
+  transition: background-color 0.16s ease, transform 0.16s ease;
+  border-radius: 0.5rem;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.lucian-feed-row:hover {
+  background-color: rgba(4, 106, 56, 0.05);
+  transform: translateX(3px);
+}
+
+@keyframes lucianFeedIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Scroll-Reveal Section Entrance */
+.lucian-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lucian-reveal.lucian-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Promotion Calculator Modal Spring Entrance */
+#phonePromoCalcModal > div {
+  animation: lucianModalIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lucianModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Subtle Sheen Sweep on Hero Banner */
+.hope-banner {
+  position: relative;
+  overflow: hidden;
+}
+
+.hope-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 35%, rgba(255, 255, 255, 0.11) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: lucianBannerSheen 9s ease-in-out infinite;
+}
+
+@keyframes lucianBannerSheen {
+  0%, 76% { transform: translateX(-110%); }
+  100% { transform: translateX(110%); }
+}
+
+/* Column Bar Smooth Rise */
+.tg-col-bar {
+  animation: lucianBarRise 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--lucian-stagger, 0ms);
+  transform-origin: bottom center;
+}
+
+@keyframes lucianBarRise {
+  from { transform: scaleY(0.15); opacity: 0.5; }
+  to { transform: scaleY(1); opacity: 1; }
 }
 
 .lucian-kpi-card:hover::before {
@@ -1381,11 +1518,22 @@ tbody tr {
   .tab-content:not(.hidden),
   .lucian-toast,
   .lucian-toast-bar,
-  .tg-gauge-needle {
+  .tg-gauge-needle,
+  .lucian-feed-row,
+  .lucian-ripple,
+  .tg-col-bar,
+  .hope-banner::after,
+  #tgRecentSalesCard .rounded-full.bg-\[\#046A38\],
+  #phonePromoCalcModal > div {
     animation: none !important;
     transition: none !important;
   }
+  .lucian-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
   .lucian-kpi-card:hover,
+  .lucian-feed-row:hover,
   .tab-btn:active,
   #aiCopilotFab:hover {
     transform: none !important;
