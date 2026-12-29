@@ -241,13 +241,16 @@
     }
 
     const ret = isReturnRecord(r, src);
+    if (ret) {
+      return { eligible: false, isReturn: true, reason: 'Nhập trả hàng (không trừ điểm / không trừ hoa hồng)' };
+    }
 
     if (src === 'CENTER') {
       const normalValid = window.RuleEngine?.isCenterSales ? window.RuleEngine.isCenterSales(r) : true;
-      if (!normalValid && !ret) {
+      if (!normalValid) {
         return { eligible: false, isReturn: false, reason: 'Không phải đơn xuất bán hiệu lực' };
       }
-      if (!ret && toNum(r?.retail_revenue) <= 0 && toNum(r?.receivable) <= 0) {
+      if (toNum(r?.retail_revenue) <= 0 && toNum(r?.receivable) <= 0) {
         return { eligible: false, isReturn: false, reason: 'Hàng tặng / doanh thu 0đ' };
       }
       const exp = normKey(`${r?.category || ''} ${r?.export_type || ''}`);
@@ -256,9 +259,9 @@
       }
       const pts = Math.abs(toNum(r?.points));
       if (pts <= 0) {
-        return { eligible: false, isReturn: ret, reason: 'Sản phẩm không có điểm KPI (0đ)' };
+        return { eligible: false, isReturn: false, reason: 'Sản phẩm không có điểm KPI (0đ)' };
       }
-      return { eligible: true, isReturn: ret, reason: ret ? 'Trả hàng / hoàn nhập điểm' : 'Center SO hợp lệ' };
+      return { eligible: true, isReturn: false, reason: 'Center SO hợp lệ' };
     }
 
     // GCSM SO
@@ -552,7 +555,7 @@
           : window.RuleEngine?.isEligibleGcsm
           ? window.RuleEngine.isEligibleGcsm(r)
           : normKey(r?.status) === 'completed';
-      if (!isSales && !ret) return;
+      if (ret || !isSales) return;
 
       const orderKey = nextKey(r, src);
       const override = policy.orderOverrides[orderKey] || null;

@@ -515,6 +515,7 @@
 
   function isCenterSales(r) {
     const type = normKey(r?.export_type || '');
+    if (type && /(nhap tra|tra hang|hoan tra|xuat tra)/.test(type)) return false;
     return isEffectiveCenter(r) && (!type || type.includes('ban'));
   }
 
