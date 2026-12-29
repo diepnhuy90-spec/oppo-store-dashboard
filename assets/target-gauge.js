@@ -67,7 +67,7 @@
   }
 
   function statusTierColor(pct) {
-    if (pct >= 100) return { text: 'text-sky-700 dark:text-sky-400', label: 'Vượt / Đạt chuẩn' };
+    if (pct >= 100) return { text: 'text-[#046A38] dark:text-emerald-400', label: 'Vượt / Đạt chuẩn' };
     if (pct >= 80) return { text: 'text-amber-600 dark:text-amber-400', label: 'Cận đích' };
     return { text: 'text-rose-600 dark:text-rose-400', label: 'Cần đẩy mạnh' };
   }
@@ -317,10 +317,10 @@
         : item.role === 'CHT'
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">${esc(roleLabel)}</span>`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700">${esc(roleLabel)}</span>`;
-      subjectEl.innerHTML = `<span class="font-extrabold text-slate-900 dark:text-slate-100">${esc(item.name)}</span> ${roleBadge}`;
+      subjectEl.innerHTML = `<span class="font-extrabold text-[#046A38] dark:text-emerald-200">${esc(item.name)}</span> ${roleBadge}`;
     }
     if (periodEl) {
-      periodEl.innerHTML = `Từ <b class="text-slate-800 dark:text-slate-100">${esc(period.fromText)}</b> Đến <b class="text-slate-800 dark:text-slate-100">${esc(period.toText)}</b>`;
+      periodEl.innerHTML = `Từ <b class="text-[#046A38] dark:text-emerald-200">${esc(period.fromText)}</b> Đến <b class="text-[#046A38] dark:text-emerald-200">${esc(period.toText)}</b>`;
     }
     if (elapsedEl) {
       elapsedEl.textContent = period.daysText;
@@ -328,9 +328,9 @@
     if (scoreEl) {
       const diff = item.actual - item.target;
       const diffHtml = diff >= 0
-        ? `<span class="text-sky-700 dark:text-sky-400 font-bold">(Vượt +${fmtNum(diff)}đ)</span>`
+        ? `<span class="text-[#046A38] dark:text-emerald-400 font-bold">(Vượt +${fmtNum(diff)}đ)</span>`
         : `<span class="text-rose-600 dark:text-rose-400 font-bold">(Còn thiếu ${fmtNum(Math.abs(diff))}đ)</span>`;
-      scoreEl.innerHTML = `<b class="text-slate-950 dark:text-white">${fmtNum(item.actual)}</b> / <span class="font-semibold text-slate-800 dark:text-slate-200">${fmtNum(item.target)} điểm${esc(item.targetNote)}</span> ${diffHtml}`;
+      scoreEl.innerHTML = `<b class="text-[#046A38] dark:text-white">${fmtNum(item.actual)}</b> / <span class="font-semibold text-[#008B56] dark:text-slate-200">${fmtNum(item.target)} điểm${esc(item.targetNote)}</span> ${diffHtml}`;
     }
 
     gaugeWrap.innerHTML = buildGaugeSvg(item.pct);
@@ -442,10 +442,10 @@
         return `
           <div class="py-1.5 flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="w-4 h-4 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="w-4 h-4 rounded-full bg-[#e8f5ee] text-[#046A38] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
               <div class="min-w-0">
-                <div class="text-[12.5px] font-bold text-slate-900 dark:text-slate-100 truncate" title="${esc(s.product)}">${esc(s.product)}${qtyTag}</div>
-                <div class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">${esc(s.staff)}${s.dateShort ? ` • ${esc(s.dateShort)}` : ''}</div>
+                <div class="text-[12.5px] font-bold text-[#046A38] dark:text-emerald-200 truncate" title="${esc(s.product)}">${esc(s.product)}${qtyTag}</div>
+                <div class="text-[11px] font-semibold text-[#008B56] dark:text-slate-300 truncate">${esc(s.staff)}${s.dateShort ? ` • ${esc(s.dateShort)}` : ''}</div>
               </div>
             </div>
             ${ptsBadge}
@@ -475,23 +475,23 @@
         return `
           <button type="button" data-tg-card="${esc(it.id)}" class="tg-kpi-card ${active ? 'tg-kpi-card-active' : ''}">
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-slate-600 dark:text-slate-300 font-bold">Thực đạt</span>
-              <span class="text-[15px] font-extrabold text-slate-950 dark:text-white tabular-nums">${fmtNum(it.actual)}</span>
+              <span class="text-[#008B56] dark:text-emerald-300 font-bold">Thực đạt</span>
+              <span class="text-[15px] font-extrabold text-[#046A38] dark:text-white tabular-nums">${fmtNum(it.actual)}</span>
             </div>
             <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-slate-600 dark:text-slate-300 font-bold">Target</span>
-              <span class="text-[13px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">${fmtNum(it.target)}${esc(it.targetNote)}</span>
+              <span class="text-[#008B56] dark:text-emerald-300 font-bold">Target</span>
+              <span class="text-[13px] font-bold text-[#046A38]/85 dark:text-slate-200 tabular-nums">${fmtNum(it.target)}${esc(it.targetNote)}</span>
             </div>
             <div class="flex items-center justify-between text-xs mb-2">
-              <span class="text-slate-600 dark:text-slate-300 font-medium">Đơn vị:</span>
-              <span class="font-bold text-slate-900 dark:text-slate-100">${esc(it.unit)}</span>
+              <span class="text-[#008B56] dark:text-emerald-300 font-semibold">Đơn vị:</span>
+              <span class="font-bold text-[#046A38] dark:text-slate-100">${esc(it.unit)}</span>
             </div>
-            <div class="text-center text-[13px] font-extrabold ${st.text} py-1.5 border-y border-slate-200/80 dark:border-slate-700/70 mb-2 tabular-nums">
+            <div class="text-center text-[13px] font-extrabold ${st.text} py-1.5 border-y border-[#046A38]/15 dark:border-slate-700/70 mb-2 tabular-nums">
               Hoàn thành ${pctText}
             </div>
             <div class="text-left">
-              <div class="text-[13px] font-extrabold text-slate-950 dark:text-white truncate" title="${esc(it.name)}">${esc(it.name)}</div>
-              <div class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate mt-0.5">${it.role === 'SHOP' ? 'Chỉ tiêu toàn cửa hàng' : it.role === 'CHT' ? 'Store Leader' : `Vai trò ${esc(formatRoleDisplay(it.role))}`}</div>
+              <div class="text-[13px] font-extrabold text-[#046A38] dark:text-emerald-200 truncate" title="${esc(it.name)}">${esc(it.name)}</div>
+              <div class="text-[11px] font-semibold text-[#008B56] dark:text-slate-300 truncate mt-0.5">${it.role === 'SHOP' ? 'Chỉ tiêu toàn cửa hàng' : it.role === 'CHT' ? 'Store Leader' : `Vai trò ${esc(formatRoleDisplay(it.role))}`}</div>
             </div>
           </button>
         `;

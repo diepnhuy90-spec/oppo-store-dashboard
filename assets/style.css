@@ -1472,20 +1472,20 @@ html[data-bs-theme="dark"] .tg-kpi-card {
 }
 
 .tg-gauge-tick {
-  fill: #475569;
+  fill: #008B56;
   font-size: 11px;
   font-weight: 700;
 }
 
 .tg-gauge-pct {
-  fill: #0f172a;
+  fill: #046A38;
   font-size: 34px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 .tg-gauge-sub {
-  fill: #475569;
+  fill: #008B56;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -1574,7 +1574,7 @@ html[data-bs-theme="dark"] .tg-gauge-sub {
 .tg-col-label {
   font-size: 11px;
   font-weight: 700;
-  color: #334155;
+  color: #046A38;
   text-align: center;
   max-width: 100%;
   overflow: hidden;

@@ -387,7 +387,7 @@
         badge: totalPct >= 1 ? 'Vượt Target' : 'Đang chạy',
         badgeColor: totalPct >= 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800',
         icon: 'award',
-        iconBg: 'bg-emerald-50 text-emerald-600'
+        iconBg: 'bg-[#e8f5ee] text-[#046A38]'
       },
       {
         title: 'ĐIỂM BÁN PHONE',
@@ -396,16 +396,16 @@
         badge: phonePct >= 1 ? 'Hoàn thành' : 'Cần tăng tốc',
         badgeColor: phonePct >= 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800',
         icon: 'smartphone',
-        iconBg: 'bg-blue-50 text-blue-600'
+        iconBg: 'bg-[#e8f5ee] text-[#046A38]'
       },
       {
         title: 'DOANH THU BÁN LẺ GHI NHẬN',
         value: fmtCurrency(totalRev),
         sub: `Center SO: ${fmtCurrency(centerRev)} • GCSM: ${fmtCurrency(gcsmRev)}`,
         badge: 'Theo bộ lọc ngày',
-        badgeColor: 'bg-indigo-100 text-indigo-800',
+        badgeColor: 'bg-[#e8f5ee] text-[#046A38]',
         icon: 'banknote',
-        iconBg: 'bg-indigo-50 text-indigo-600'
+        iconBg: 'bg-[#e8f5ee] text-[#046A38]'
       }
     ];
 
@@ -420,9 +420,9 @@
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${c.badgeColor}">${c.badge}</span>
         </div>
         <div class="mt-4">
-          <p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">${c.title}</p>
-          <p class="lucian-kpi-val text-lg sm:text-xl font-extrabold text-slate-900 mt-1">${c.value}</p>
-          <p class="text-xs text-slate-500 mt-1">${c.sub}</p>
+          <p class="text-[11px] font-bold tracking-wider text-[#008B56] dark:text-emerald-300 uppercase">${c.title}</p>
+          <p class="lucian-kpi-val text-lg sm:text-xl font-extrabold text-[#046A38] dark:text-emerald-200 mt-1">${c.value}</p>
+          <p class="text-xs font-medium text-[#046A38]/80 dark:text-slate-300 mt-1">${c.sub}</p>
         </div>
       </div>`
       )
@@ -4537,7 +4537,7 @@
     document.getElementById('sbCopySqlBtn')?.addEventListener('click', async () => {
       let sql = '';
       try {
-        const resp = await fetch('supabase-setup.sql?v=20261228-1', { cache: 'no-store' });
+        const resp = await fetch('supabase-setup.sql?v=20261229-1', { cache: 'no-store' });
         if (resp.ok) sql = await resp.text();
       } catch (e) { /* fallback below */ }
       if (!sql || !sql.trim()) {
