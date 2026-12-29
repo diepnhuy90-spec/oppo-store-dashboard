@@ -332,45 +332,79 @@
         </div>
         <span class="u238-hd-pill">${esc(hdPill)}</span>
       </div>
-      <div class="u238-ls"></div>
+      <div class="u238-vgrid"></div>
+      <div class="u238-hx"><div></div></div>
     `;
 
-    const ls = root.querySelector('.u238-ls');
+    const grid = root.querySelector('.u238-vgrid');
+    const hxWrap = root.querySelector('.u238-hx');
+    const hxInner = root.querySelector('.u238-hx > div');
     const tt = document.createElement('div');
     tt.className = 'u238-tt';
     tt.setAttribute('role', 'tooltip');
     root.appendChild(tt);
 
     const rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const SEGMENTS = 30;
+    const SEGMENTS = 20;
+    let openRowId = null;
+    const colEls = [];
 
-    rows.forEach((row, si) => {
-      const it = document.createElement('div');
-      it.className = 'u238-it';
-      const pctRound = Math.round(row.pct * 10) / 10;
-      const emCls = row.pct >= 100 ? 'is-ok' : row.pct >= 80 ? 'is-warn' : 'is-err';
-      const barTone = row.pct >= 100 ? '' : row.pct >= 80 ? 'w' : 'e';
-      const filledCount = Math.max(0, Math.min(SEGMENTS, Math.round((Math.min(100, row.pct) / 100) * SEGMENTS)));
+    function renderDetailDrawer(row) {
+      if (!row) {
+        hxWrap.classList.remove('is-open');
+        return;
+      }
       const diff = row.actual - row.target;
+      const dotColor = row.pct >= 100 ? '#10B981' : row.pct >= 80 ? '#F59E0B' : '#E11D48';
+      const recentList = getRecentSalesForRow(data, row);
 
-      it.innerHTML = `
-        <div class="u238-tp">
-          <button type="button" class="u238-nm" aria-expanded="false">
-            <svg viewBox="0 0 9 9" aria-hidden="true"><path d="M3 1.5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>${esc(row.label)}</span>
-          </button>
-          <em class="${emCls}">${pctRound}%</em>
+      hxInner.innerHTML = `
+        <div class="u238-hx-box">
+          <div class="u238-hx-head">
+            <span>${esc(row.fullName)} (${Math.round(row.pct * 10) / 10}%)</span>
+            <button type="button" class="u238-hx-close" aria-label="Đóng chi tiết">Đóng ✕</button>
+          </div>
+          <p><i style="background:${dotColor}"></i><span>Thực đạt ${fmtNum(row.actual)} / ${fmtNum(row.target)} điểm</span><small>${diff >= 0 ? `Vượt +${fmtNum(diff)}đ` : `Thiếu ${fmtNum(Math.abs(diff))}đ`}</small></p>
+          ${recentList
+            .map(
+              (s) =>
+                `<p><i style="background:#046A38"></i><span title="${esc(s.product)}">${esc(s.dateShort ? `${s.dateShort} · ` : '')}${esc(s.product)}</span><small>+${fmtNum(s.points)}đ</small></p>`
+            )
+            .join('')}
         </div>
-        <div class="u238-bar" role="img" aria-label="${esc(row.label)} hoàn thành ${pctRound}%"></div>
-        <div class="u238-ax">
-          <span>0%</span>
-          <span>${fmtNum(row.actual)} / ${fmtNum(row.target)} đ</span>
-          <span>100%</span>
-        </div>
-        <div class="u238-hx"><div></div></div>
       `;
 
-      const bar = it.querySelector('.u238-bar');
+      hxInner.querySelector('.u238-hx-close')?.addEventListener('click', () => {
+        openRowId = null;
+        colEls.forEach((c) => {
+          c.col.classList.remove('is-open');
+          c.btn.setAttribute('aria-expanded', 'false');
+        });
+        hxWrap.classList.remove('is-open');
+      });
+      hxWrap.classList.add('is-open');
+    }
+
+    rows.forEach((row, si) => {
+      const col = document.createElement('div');
+      col.className = 'u238-vcol';
+      const pctRound = Math.round(row.pct * 10) / 10;
+      const pctCls = row.pct >= 100 ? 'is-ok' : row.pct >= 80 ? 'is-warn' : 'is-err';
+      const barTone = row.pct >= 100 ? '' : row.pct >= 80 ? 'w' : 'e';
+      const filledCount = Math.max(0, Math.min(SEGMENTS, Math.round((Math.min(100, row.pct) / 100) * SEGMENTS)));
+      const shortName = shortColLabel(row.label);
+
+      col.innerHTML = `
+        <span class="u238-vpct ${pctCls}">${pctRound}%</span>
+        <div class="u238-vbar" role="img" aria-label="${esc(row.fullName)} hoàn thành ${pctRound}%"></div>
+        <button type="button" class="u238-vbtn" aria-expanded="false" title="${esc(row.fullName)}">
+          <span>${esc(shortName)}</span>
+        </button>
+        <span class="u238-vpts">${fmtNum(row.actual)}/${fmtNum(row.target)}</span>
+      `;
+
+      const bar = col.querySelector('.u238-vbar');
+      const btn = col.querySelector('.u238-vbtn');
       const B = [];
       for (let d = 0; d < SEGMENTS; d++) {
         const seg = document.createElement('i');
@@ -380,17 +414,19 @@
         } else {
           seg.className = 'off';
         }
-        seg.style.transitionDelay = `${(d * 0.018 + si * 0.06).toFixed(3)}s`;
+        seg.style.transitionDelay = `${(d * 0.02 + si * 0.045).toFixed(3)}s`;
         seg._filled = isFilled;
         seg._stepPct = Math.round(((d + 1) / SEGMENTS) * 100);
         bar.appendChild(seg);
         B.push(seg);
       }
 
-      const showTip = (clientX) => {
+      const showTip = (clientY) => {
         const r = bar.getBoundingClientRect();
-        if (!r.width) return;
-        const d = Math.max(0, Math.min(SEGMENTS - 1, Math.floor(((clientX - r.left) / r.width) * SEGMENTS)));
+        if (!r.height) return;
+        // column-reverse: bottom is index 0, top is SEGMENTS - 1
+        const fromBottom = r.bottom - clientY;
+        const d = Math.max(0, Math.min(SEGMENTS - 1, Math.floor((fromBottom / r.height) * SEGMENTS)));
         const b = B[d];
         B.forEach((o) => o.classList.toggle('is-hl', o !== b));
 
@@ -402,38 +438,30 @@
         const rr = root.getBoundingClientRect();
         const br = b.getBoundingClientRect();
         const rawLeft = br.left + br.width / 2 - rr.left;
-        const clampedLeft = Math.max(92, Math.min(rr.width - 92, rawLeft));
+        const clampedLeft = Math.max(96, Math.min(rr.width - 96, rawLeft));
         tt.style.left = `${clampedLeft}px`;
         tt.style.top = `${br.top - rr.top - 8}px`;
         tt.style.transform = 'translate(-50%, -100%)';
         tt.classList.add('is-on');
       };
 
-      bar.addEventListener('pointermove', (e) => showTip(e.clientX));
-      bar.addEventListener('pointerover', (e) => showTip(e.clientX));
+      bar.addEventListener('pointermove', (e) => showTip(e.clientY));
+      bar.addEventListener('pointerover', (e) => showTip(e.clientY));
       bar.addEventListener('pointerleave', () => {
         tt.classList.remove('is-on');
         B.forEach((o) => o.classList.remove('is-hl'));
       });
 
-      const hx = it.querySelector('.u238-hx > div');
-      const dotColor = row.pct >= 100 ? '#10B981' : row.pct >= 80 ? '#F59E0B' : '#E11D48';
-      const summaryP = document.createElement('p');
-      summaryP.innerHTML = `<i style="background:${dotColor}"></i><span>Thực đạt ${fmtNum(row.actual)} / ${fmtNum(row.target)} điểm</span><small>${diff >= 0 ? `Vượt +${fmtNum(diff)}đ` : `Thiếu ${fmtNum(Math.abs(diff))}đ`}</small>`;
-      hx.appendChild(summaryP);
+      const toggleCol = () => {
+        const nextOpen = openRowId !== row.id;
+        openRowId = nextOpen ? row.id : null;
+        colEls.forEach((c) => {
+          const isAct = c.id === openRowId;
+          c.col.classList.toggle('is-open', isAct);
+          c.btn.setAttribute('aria-expanded', String(isAct));
+        });
+        renderDetailDrawer(nextOpen ? row : null);
 
-      const recentList = getRecentSalesForRow(data, row);
-      recentList.forEach((s) => {
-        const p = document.createElement('p');
-        p.innerHTML = `<i style="background:#046A38"></i><span title="${esc(s.product)}">${esc(s.dateShort ? `${s.dateShort} · ` : '')}${esc(s.product)}</span><small>+${fmtNum(s.points)}đ</small>`;
-        hx.appendChild(p);
-      });
-
-      const nm = it.querySelector('.u238-nm');
-      nm.addEventListener('click', () => {
-        const open = !it.classList.contains('is-open');
-        it.classList.toggle('is-open', open);
-        nm.setAttribute('aria-expanded', String(open));
         if (row.clickable && row.id && selectedCardId !== row.id) {
           selectedCardId = row.id;
           const period = getPeriodInfo(data || window.AppStore?.state?.data);
@@ -446,9 +474,13 @@
             cardBtn.classList.toggle('tg-kpi-card-active', cardBtn.getAttribute('data-tg-card') === selectedCardId);
           });
         }
-      });
+      };
 
-      ls.appendChild(it);
+      btn.addEventListener('click', toggleCol);
+      bar.addEventListener('click', toggleCol);
+
+      colEls.push({ id: row.id, col, btn });
+      grid.appendChild(col);
     });
 
     container.appendChild(root);
