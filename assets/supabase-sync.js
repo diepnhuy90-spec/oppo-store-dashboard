@@ -39,9 +39,15 @@
 
     bar.classList.remove('hidden');
     if (sel) {
-      const list = publicRegions.length
+      const nonMain = publicRegions.filter((r) => r.id !== 'main');
+      const list = nonMain.length
+        ? nonMain
+        : publicRegions.length
         ? publicRegions
         : [{ id: 'main', region_name: 'Bạc Liêu', shop_name: 'OPPO Experience & Service Store Bạc Liêu' }];
+      if (activePublicRegionId === 'main' && nonMain.length) {
+        activePublicRegionId = nonMain[0].id;
+      }
       sel.innerHTML = '';
       list.forEach((r) => {
         const opt = document.createElement('option');
@@ -732,7 +738,10 @@
     }
 
     const myPersonalId = `user:${auth.user.id}`;
-    const chosen = targetWsId || (auth.role === 'staff' ? myPersonalId : sharedId);
+    const canUsePersonal = auth.role === 'admin' || auth.role === 'staff';
+    const rawChosen = targetWsId || (canUsePersonal ? myPersonalId : sharedId);
+    // Tự động chuyển khỏi 'main' (dữ liệu chung cũ) sang không gian riêng của tài khoản
+    const chosen = canUsePersonal && rawChosen === sharedId ? myPersonalId : rawChosen;
 
     if (chosen === sharedId) {
       return {

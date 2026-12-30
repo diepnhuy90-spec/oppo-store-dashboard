@@ -2183,8 +2183,7 @@
 
     const options = [];
     if (auth.role === 'admin') {
-      options.push({ value: sharedId, label: 'Dữ liệu chung toàn cửa hàng (Ghi)' });
-      options.push({ value: myPersonalId, label: `Không gian riêng của tôi — ${myName} (Ghi độc lập)` });
+      options.push({ value: myPersonalId, label: `Không gian của tôi — ${myName} (Ghi độc lập)` });
       (auth.members || [])
         .filter((m) => m.user_id !== auth.user.id && (m.role === 'staff' || m.role === 'admin'))
         .forEach((m) => {
@@ -2194,16 +2193,17 @@
           });
         });
     } else if (auth.role === 'staff') {
-      options.push({ value: myPersonalId, label: `Không gian riêng của tôi — ${myName} (Ghi độc lập)` });
-      options.push({ value: sharedId, label: 'Xem dữ liệu chung cửa hàng (Chỉ đọc)' });
+      options.push({ value: myPersonalId, label: `Không gian của tôi — ${myName} (Ghi độc lập)` });
     } else {
-      options.push({ value: sharedId, label: 'Dữ liệu chung cửa hàng (Chỉ xem)' });
+      options.push({ value: sharedId, label: 'Dữ liệu chỉ xem' });
     }
 
-    const curWs = window.AppStore.state.workspaceId || sharedId;
+    const curWs = window.AppStore.state.workspaceId || myPersonalId;
     wsSelect.innerHTML = options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
     if (options.some((o) => o.value === curWs)) {
       wsSelect.value = curWs;
+    } else if (options.length) {
+      wsSelect.value = options[0].value;
     }
 
     targetModeSelect.value = window.AppStore.state.targetMode === 'personal' ? 'personal' : 'shared';
