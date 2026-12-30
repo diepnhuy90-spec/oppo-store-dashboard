@@ -14,8 +14,11 @@
     ['Find X9 Pro', 12, 'PHONE'],
     ['OPPO Pad 5 Matte Display Edition', 12, 'PAD'],
     ['OPPO PAD 6 LTE 6GB/128GB', 12, 'PAD'],
+    ['OPPO PAD 6 LTE 6+128', 12, 'PAD'],
     ['OPPO PAD 6 WIFI 6GB/128GB', 12, 'PAD'],
+    ['OPPO PAD 6 WIFI 6+128', 12, 'PAD'],
     ['OPPO PAD 6 WIFI 4GB/128GB', 11, 'PAD'],
+    ['OPPO PAD 6 WIFI 4+128', 11, 'PAD'],
     ['Ống kính Tele OPPO Hasselblad Earth Explorer Kit', 12, 'IOT'],
     ['Find X9s 12GB+256GB', 11, 'PHONE'],
     ['Find X9s 12GB+512GB', 11, 'PHONE'],
@@ -33,6 +36,7 @@
     ['OPPO Watch S (OWWE262)', 8, 'WATCH'],
     ['OPPO Watch X2', 8, 'WATCH'],
     ['WATCH 5', 4, 'WATCH'],
+    ['OPPO Watch 5', 4, 'WATCH'],
     ['Find X10 Hasselblad Teleconverter Kit', 7, 'IOT'],
     ['Find X10 Pro Max in Luna White Hasselblad Teleconverter Kit', 7, 'IOT'],
     ['Find X10 Pro Max in Titanium Grey Hasselblad Teleconverter Kit', 7, 'IOT'],
@@ -380,6 +384,10 @@
     },
     {
       id: 'rule-update-20261226',
+      syncDefaults: true
+    },
+    {
+      id: 'rule-update-20261230',
       syncDefaults: true
     }
   ];
