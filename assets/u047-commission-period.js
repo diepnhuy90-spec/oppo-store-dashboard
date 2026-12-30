@@ -29,7 +29,7 @@
     if (!staffKey) return Number(e.totalCommission) || 0;
     let sum = 0;
     if (e.primaryKey === staffKey) sum += Number(e.primaryCommission) || 0;
-    if (e.coTechKey === staffKey) sum += Number(e.coTechCommission) || 0;
+    if (e.coTechKey === staffKey) sum += Number(e.techCommission ?? e.coTechCommission) || 0;
     return sum;
   }
 
@@ -60,7 +60,8 @@
   }
 
   function buildPeriodData(ledger, staffKey) {
-    const entries = (ledger?.entries || []).filter((e) => e && e.eligible && entryCommissionForScope(e, staffKey) > 0);
+    const rawEntries = ledger?.allEntries || ledger?.filteredEntries || ledger?.windowEntries || ledger?.entries || [];
+    const entries = rawEntries.filter((e) => e && e.eligible && entryCommissionForScope(e, staffKey) > 0);
     const staffObj = staffKey && ledger?.staffMap ? ledger.staffMap.get(staffKey) : null;
     const scopeName = staffObj ? staffObj.name : 'Toàn cửa hàng';
 
