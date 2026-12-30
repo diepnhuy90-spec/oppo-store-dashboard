@@ -1573,6 +1573,9 @@
     if (window.U047CommissionPeriod && typeof window.U047CommissionPeriod.render === 'function') {
       window.U047CommissionPeriod.render(ledger, selectedCommissionStaffKey);
     }
+    if (window.U206CxNetwork && typeof window.U206CxNetwork.render === 'function') {
+      window.U206CxNetwork.render(ledger);
+    }
 
     const policyBar = document.getElementById('overviewCommissionPolicyBar');
     if (policyBar && ledger) {
