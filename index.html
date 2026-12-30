@@ -13,10 +13,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20261230-3" />
-  <link rel="stylesheet" href="assets/u238-status-bars.css?v=20261230-3" />
-  <link rel="stylesheet" href="assets/u257-responsive-preview.css?v=20261230-3" />
-  <link rel="stylesheet" href="assets/u047-commission-period.css?v=20261230-3" />
+  <link rel="stylesheet" href="assets/style.css?v=20261230-4" />
+  <link rel="stylesheet" href="assets/u238-status-bars.css?v=20261230-4" />
+  <link rel="stylesheet" href="assets/u257-responsive-preview.css?v=20261230-4" />
+  <link rel="stylesheet" href="assets/u047-commission-period.css?v=20261230-4" />
   <script>
     tailwind.config = {
       theme: {
@@ -596,6 +596,52 @@
               </div>
             </div>
 
+            <!-- Doanh Số, Điểm & Hoa Hồng Nhân Sự (Chính sách 30K / 40K) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div>
+                  <h3 class="font-bold">Doanh Số, Điểm &amp; Hoa Hồng Nhân Sự (Chính sách 30K / 40K)</h3>
+                  <p id="overviewCommissionRuleHint" class="text-xs text-slate-500 mt-0.5">30.000đ/điểm (≤100% Target) • 40.000đ/điểm (&gt;100% phần vượt) • Cộng gộp tất cả nhóm SP • Xếp theo thời gian bán thực tế</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <span id="overviewCommissionTotalBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                    Tổng hoa hồng: 0 ₫
+                  </span>
+                  <button id="overviewExportCommissionBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Xuất Excel Hoa Hồng
+                  </button>
+                  <button id="overviewGoCommissionRulesBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-600"></i> Cấu hình 30K/40K &amp; Vai trò
+                  </button>
+                </div>
+              </div>
+              <div id="overviewCommissionPolicyBar" class="flex flex-wrap items-center gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-600">
+                <span class="font-bold text-slate-800">Quy tắc đang chạy:</span>
+                <span>Tải dữ liệu để hiển thị...</span>
+              </div>
+              <div id="u047CommissionHost"></div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                  <thead class="bg-slate-50 text-xs">
+                    <tr>
+                      <th class="p-2">Nhân viên &amp; Vai trò</th>
+                      <th class="p-2 text-right">Center SO</th>
+                      <th class="p-2 text-right">GCSM SO</th>
+                      <th class="p-2 text-right">Tổng điểm</th>
+                      <th class="p-2 text-right">Target / 30K-40K</th>
+                      <th class="p-2 text-right">Doanh thu</th>
+                      <th class="p-2 text-center">Độc lập / PH</th>
+                      <th class="p-2 text-right">Hoa hồng (VNĐ)</th>
+                      <th class="p-2 text-center">Chi tiết đơn</th>
+                      <th class="p-2 text-right">Tỷ trọng</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mgStaffBody" class="text-xs divide-y"></tbody>
+                </table>
+              </div>
+              <div id="staffCommissionDetailPanel" class="hidden rounded-xl border border-amber-200/90 bg-amber-50/40 p-4 space-y-3"></div>
+            </div>
+
             <!-- Interactive Multi-Mode Trend & Cumulative Target Pace Hub -->
             <section id="overviewTrendSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
@@ -781,51 +827,6 @@
                 <h3 class="font-bold mb-3" data-i18n="card_alerts">Cảnh Báo Quản Lý</h3>
                 <div id="mgAlerts" class="grid md:grid-cols-2 gap-3"></div>
               </div>
-            </div>
-
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-              <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                <div>
-                  <h3 class="font-bold">Doanh Số, Điểm &amp; Hoa Hồng Nhân Sự (Chính sách 30K / 40K)</h3>
-                  <p id="overviewCommissionRuleHint" class="text-xs text-slate-500 mt-0.5">30.000đ/điểm (≤100% Target) • 40.000đ/điểm (&gt;100% phần vượt) • Cộng gộp tất cả nhóm SP • Xếp theo thời gian bán thực tế</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 shrink-0">
-                  <span id="overviewCommissionTotalBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
-                    Tổng hoa hồng: 0 ₫
-                  </span>
-                  <button id="overviewExportCommissionBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap">
-                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Xuất Excel Hoa Hồng
-                  </button>
-                  <button id="overviewGoCommissionRulesBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap">
-                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-600"></i> Cấu hình 30K/40K &amp; Vai trò
-                  </button>
-                </div>
-              </div>
-              <div id="overviewCommissionPolicyBar" class="flex flex-wrap items-center gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-600">
-                <span class="font-bold text-slate-800">Quy tắc đang chạy:</span>
-                <span>Tải dữ liệu để hiển thị...</span>
-              </div>
-              <div id="u047CommissionHost"></div>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left">
-                  <thead class="bg-slate-50 text-xs">
-                    <tr>
-                      <th class="p-2">Nhân viên &amp; Vai trò</th>
-                      <th class="p-2 text-right">Center SO</th>
-                      <th class="p-2 text-right">GCSM SO</th>
-                      <th class="p-2 text-right">Tổng điểm</th>
-                      <th class="p-2 text-right">Target / 30K-40K</th>
-                      <th class="p-2 text-right">Doanh thu</th>
-                      <th class="p-2 text-center">Độc lập / PH</th>
-                      <th class="p-2 text-right">Hoa hồng (VNĐ)</th>
-                      <th class="p-2 text-center">Chi tiết đơn</th>
-                      <th class="p-2 text-right">Tỷ trọng</th>
-                    </tr>
-                  </thead>
-                  <tbody id="mgStaffBody" class="text-xs divide-y"></tbody>
-                </table>
-              </div>
-              <div id="staffCommissionDetailPanel" class="hidden rounded-xl border border-amber-200/90 bg-amber-50/40 p-4 space-y-3"></div>
             </div>
 
             <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -1945,28 +1946,28 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20261230-3"></script>
-  <script src="data/default-data.js?v=20261230-3"></script>
-  <script src="data/public-snapshot.js?v=20261230-3"></script>
-  <script src="data/promotions-t12.js?v=20261230-3"></script>
-  <script src="data/promotions-phone-t12.js?v=20261230-3"></script>
-  <script src="assets/store.js?v=20261230-3"></script>
-  <script src="assets/rule-engine.js?v=20261230-3"></script>
-  <script src="assets/commission-engine.js?v=20261230-3"></script>
-  <script src="assets/tech-kpi-engine.js?v=20261230-3"></script>
-  <script src="assets/admin-lock.js?v=20261230-3"></script>
-  <script src="assets/supabase-auth.js?v=20261230-3"></script>
-  <script src="assets/supabase-sync.js?v=20261230-3"></script>
-  <script src="assets/tech-kpi-ui.js?v=20261230-3"></script>
-  <script src="assets/target-gauge.js?v=20261230-3"></script>
-  <script src="assets/app.js?v=20261230-3"></script>
-  <script src="assets/gemini-copilot.js?v=20261230-3"></script>
-  <script src="assets/phone-promotions.js?v=20261230-3"></script>
-  <script src="assets/promotions.js?v=20261230-3"></script>
-  <script src="assets/i18n-engine.js?v=20261230-3"></script>
-  <script src="assets/lucian-ux.js?v=20261230-3"></script>
-  <script src="assets/u257-responsive-preview.js?v=20261230-3"></script>
-  <script src="assets/u047-commission-period.js?v=20261230-3"></script>
-  <script src="assets/hope-ui-theme.js?v=20261230-3"></script>
+  <script src="assets/config.js?v=20261230-4"></script>
+  <script src="data/default-data.js?v=20261230-4"></script>
+  <script src="data/public-snapshot.js?v=20261230-4"></script>
+  <script src="data/promotions-t12.js?v=20261230-4"></script>
+  <script src="data/promotions-phone-t12.js?v=20261230-4"></script>
+  <script src="assets/store.js?v=20261230-4"></script>
+  <script src="assets/rule-engine.js?v=20261230-4"></script>
+  <script src="assets/commission-engine.js?v=20261230-4"></script>
+  <script src="assets/tech-kpi-engine.js?v=20261230-4"></script>
+  <script src="assets/admin-lock.js?v=20261230-4"></script>
+  <script src="assets/supabase-auth.js?v=20261230-4"></script>
+  <script src="assets/supabase-sync.js?v=20261230-4"></script>
+  <script src="assets/tech-kpi-ui.js?v=20261230-4"></script>
+  <script src="assets/target-gauge.js?v=20261230-4"></script>
+  <script src="assets/app.js?v=20261230-4"></script>
+  <script src="assets/gemini-copilot.js?v=20261230-4"></script>
+  <script src="assets/phone-promotions.js?v=20261230-4"></script>
+  <script src="assets/promotions.js?v=20261230-4"></script>
+  <script src="assets/i18n-engine.js?v=20261230-4"></script>
+  <script src="assets/lucian-ux.js?v=20261230-4"></script>
+  <script src="assets/u257-responsive-preview.js?v=20261230-4"></script>
+  <script src="assets/u047-commission-period.js?v=20261230-4"></script>
+  <script src="assets/hope-ui-theme.js?v=20261230-4"></script>
 </body>
 </html>
