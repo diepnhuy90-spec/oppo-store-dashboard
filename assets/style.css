@@ -995,7 +995,7 @@ html[data-bs-theme="dark"] #aiCopilotDrawer {
 }
 
 /* ==========================================================================
-   HOPE UI CHRISTMAS 2026 SEASONAL THEME (html[data-hope-season="christmas"])
+   HOPE UI TET NGUYEN DAN 2027 SEASONAL THEME (html[data-hope-season="tet"])
    ========================================================================== */
 .hope-snow-canvas {
   position: fixed;
@@ -1008,7 +1008,7 @@ html[data-bs-theme="dark"] #aiCopilotDrawer {
   transition: opacity 0.35s ease;
 }
 
-html[data-hope-season="christmas"] .hope-snow-canvas {
+html[data-hope-season="tet"] .hope-snow-canvas {
   opacity: 1;
 }
 
@@ -1017,11 +1017,11 @@ html[data-hope-season="christmas"] .hope-snow-canvas {
   display: none !important;
 }
 
-html[data-hope-season="christmas"] .hope-xmas-only {
+html[data-hope-season="tet"] .hope-xmas-only {
   display: inline-flex !important;
 }
 
-html[data-hope-season="christmas"] .hope-xmas-decor {
+html[data-hope-season="tet"] .hope-xmas-decor {
   display: block !important;
   position: absolute;
   inset: 0;
@@ -1030,7 +1030,7 @@ html[data-hope-season="christmas"] .hope-xmas-decor {
   z-index: 1;
 }
 
-/* Navbar Holiday Pill */
+/* Navbar Holiday Pill (Tết Vàng - Đỏ) */
 .hope-season-pill {
   background: #ffffff;
   color: #475569;
@@ -1042,13 +1042,13 @@ html[data-hope-season="christmas"] .hope-xmas-decor {
   border-color: #94a3b8;
 }
 .hope-season-pill.active {
-  background: linear-gradient(135deg, #ecfdf5 0%, #fff1f2 100%);
-  color: #065f46;
-  border-color: rgba(16, 185, 129, 0.45);
-  box-shadow: 0 3px 10px -2px rgba(6, 95, 70, 0.16);
+  background: linear-gradient(135deg, #fef2f2 0%, #fef9c3 100%);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.42);
+  box-shadow: 0 3px 10px -2px rgba(185, 28, 28, 0.18);
 }
 .hope-season-pill.active svg {
-  color: #dc2626;
+  color: #d97706;
 }
 html[data-bs-theme="dark"] .hope-season-pill {
   background: #1e2233;
@@ -1056,47 +1056,47 @@ html[data-bs-theme="dark"] .hope-season-pill {
   border-color: #363f5d;
 }
 html[data-bs-theme="dark"] .hope-season-pill.active {
-  background: linear-gradient(135deg, rgba(6, 78, 59, 0.55) 0%, rgba(127, 29, 29, 0.45) 100%);
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.45);
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.55) 0%, rgba(180, 83, 9, 0.45) 100%);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.45);
 }
 html[data-bs-theme="dark"] .hope-season-pill.active svg {
-  color: #fbbf24;
+  color: #fde047;
 }
 
-/* Seasonal Palette Tuning (OPPO Brand Green #046A38 primary) */
-html[data-hope-season="christmas"][data-hope-color="theme-color-default"] {
+/* Seasonal Palette Tuning (OPPO Green #046A38 primary + Tết Red/Gold Banner) */
+html[data-hope-season="tet"][data-hope-color="theme-color-default"] {
   --hope-primary: #046A38;
   --hope-primary-hover: #024B27;
   --hope-primary-soft: rgba(4, 106, 56, 0.12);
   --hope-primary-ring: rgba(4, 106, 56, 0.28);
-  --hope-banner-from: #024B27;
-  --hope-banner-mid: #046A38;
-  --hope-banner-to: #008B56;
+  --hope-banner-from: #7f1d1d;
+  --hope-banner-mid: #b91c1c;
+  --hope-banner-to: #b45309;
 }
 
-html[data-hope-season="christmas"] {
-  --hope-bg: #f3f7f5;
-  --hope-border: #d9e6df;
-  --hope-card-shadow: 0 10px 30px rgba(4, 106, 56, 0.06);
+html[data-hope-season="tet"] {
+  --hope-bg: #faf8f5;
+  --hope-border: #eadfce;
+  --hope-card-shadow: 0 10px 30px rgba(153, 27, 27, 0.05);
 }
 
-html[data-hope-season="christmas"][data-bs-theme="dark"] {
-  --hope-bg: #0f1722;
-  --hope-surface: #182232;
-  --hope-surface-alt: #1f2c40;
-  --hope-border: #28374d;
-  --hope-card-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+html[data-hope-season="tet"][data-bs-theme="dark"] {
+  --hope-bg: #141219;
+  --hope-surface: #1e1b26;
+  --hope-surface-alt: #272332;
+  --hope-border: #3a3245;
+  --hope-card-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
 }
 
-/* Festive Banner & Twinkling String Lights */
-html[data-hope-season="christmas"] .hope-banner {
+/* Festive Tết Banner & Swaying Red-Gold Lanterns */
+html[data-hope-season="tet"] .hope-banner {
   background: linear-gradient(125deg, var(--hope-banner-from) 0%, var(--hope-banner-mid) 52%, var(--hope-banner-to) 100%);
-  box-shadow: 0 14px 34px -12px rgba(4, 106, 56, 0.36);
+  box-shadow: 0 14px 34px -12px rgba(153, 27, 27, 0.38);
 }
 
-html[data-hope-season="christmas"][data-bs-theme="dark"][data-hope-color="theme-color-default"] .hope-banner {
-  background: linear-gradient(125deg, #02331b 0%, #046A38 55%, #008B56 100%);
+html[data-hope-season="tet"][data-bs-theme="dark"][data-hope-color="theme-color-default"] .hope-banner {
+  background: linear-gradient(125deg, #450a0a 0%, #991b1b 52%, #92400e 100%);
 }
 
 .hope-xmas-lights {
@@ -1104,51 +1104,63 @@ html[data-hope-season="christmas"][data-bs-theme="dark"][data-hope-color="theme-
   top: 0;
   left: 0;
   right: 0;
-  height: 18px;
+  height: 28px;
   display: flex;
   align-items: flex-start;
   justify-content: space-around;
-  padding: 0 18px;
-  border-top: 2px solid rgba(254, 240, 138, 0.24);
+  padding: 0 16px;
+  border-top: 2px solid rgba(253, 224, 71, 0.45);
 }
 
 .hope-xmas-bulb {
   position: relative;
-  width: 8px;
-  height: 11px;
-  margin-top: 2px;
-  border-radius: 50% 50% 55% 55%;
-  animation: hopeXmasTwinkle 2.6s ease-in-out infinite;
+  width: 12px;
+  height: 15px;
+  margin-top: 4px;
+  border-radius: 50% 50% 45% 45%;
+  transform-origin: top center;
+  animation: hopeLanternSway 3.2s ease-in-out infinite;
 }
 .hope-xmas-bulb::before {
   content: "";
   position: absolute;
-  top: -3px;
-  left: 2px;
-  width: 4px;
-  height: 3px;
-  border-radius: 1px;
-  background: rgba(15, 23, 42, 0.72);
+  top: -4px;
+  left: 3px;
+  width: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: #fde047;
+}
+.hope-xmas-bulb::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 5px;
+  width: 2px;
+  height: 6px;
+  border-radius: 99px;
+  background: #fde047;
+  opacity: 0.9;
 }
 
 .hope-xmas-bulb.bulb-red {
-  background: #fda4af;
-  box-shadow: 0 0 10px rgba(251, 113, 133, 0.9);
+  background: radial-gradient(circle at 35% 35%, #fca5a5, #dc2626 65%, #991b1b);
+  box-shadow: 0 0 12px rgba(254, 202, 202, 0.65);
   animation-delay: 0s;
 }
 .hope-xmas-bulb.bulb-gold {
-  background: #fde047;
-  box-shadow: 0 0 10px rgba(250, 204, 21, 0.9);
+  background: radial-gradient(circle at 35% 35%, #fef08a, #f59e0b 68%, #b45309);
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.8);
   animation-delay: 0.65s;
 }
 .hope-xmas-bulb.bulb-green {
-  background: #6ee7b7;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+  background: radial-gradient(circle at 35% 35%, #fca5a5, #ef4444 65%, #b91c1c);
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.6);
   animation-delay: 1.3s;
 }
 .hope-xmas-bulb.bulb-ice {
-  background: #bae6fd;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+  background: radial-gradient(circle at 35% 35%, #fef08a, #eab308 65%, #a16207);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.78);
   animation-delay: 1.95s;
 }
 
@@ -1159,42 +1171,42 @@ html[data-hope-season="christmas"][data-bs-theme="dark"][data-hope-color="theme-
   height: 100%;
 }
 
-@keyframes hopeXmasTwinkle {
+@keyframes hopeLanternSway {
   0%, 100% {
-    opacity: 0.55;
-    transform: translateY(0) scale(0.92);
+    transform: rotate(-5deg);
+    opacity: 0.88;
   }
   50% {
+    transform: rotate(5deg);
     opacity: 1;
-    transform: translateY(1px) scale(1.08);
   }
 }
 
-/* Festive Brand Emblem Halo */
-html[data-hope-season="christmas"] .hope-brand-ring {
-  background: conic-gradient(from 0deg, #dc2626, #f59e0b, #10b981, #38bdf8, #dc2626);
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
+/* Festive Brand Emblem Halo (Tết Red-Gold-OPPO Green) */
+html[data-hope-season="tet"] .hope-brand-ring {
+  background: conic-gradient(from 0deg, #dc2626, #facc15, #f97316, #046A38, #dc2626);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.38);
 }
 
 /* Subtle Frosted Card & Pill Polish */
-html[data-hope-season="christmas"] .hope-tab-card {
-  border-color: rgba(16, 185, 129, 0.18);
-  box-shadow: var(--hope-card-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+html[data-hope-season="tet"] .hope-tab-card {
+  border-color: rgba(217, 119, 6, 0.22);
+  box-shadow: var(--hope-card-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
-html[data-hope-season="christmas"][data-bs-theme="dark"] .hope-tab-card {
-  border-color: rgba(52, 211, 153, 0.22);
+html[data-hope-season="tet"][data-bs-theme="dark"] .hope-tab-card {
+  border-color: rgba(250, 204, 21, 0.22);
   box-shadow: var(--hope-card-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-html[data-hope-season="christmas"] .hope-sidebar-link.active {
-  box-shadow: 0 8px 18px -6px rgba(5, 150, 105, 0.42);
+html[data-hope-season="tet"] .hope-sidebar-link.active {
+  box-shadow: 0 8px 18px -6px rgba(4, 106, 56, 0.42);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hope-xmas-bulb,
-  html[data-hope-season="christmas"] .hope-brand-ring,
-  html[data-hope-season="christmas"] .hope-brand-emblem,
-  html[data-hope-season="christmas"] .hope-brand-core::after {
+  html[data-hope-season="tet"] .hope-brand-ring,
+  html[data-hope-season="tet"] .hope-brand-emblem,
+  html[data-hope-season="tet"] .hope-brand-core::after {
     animation: none !important;
   }
   .hope-snow-canvas {

@@ -12,7 +12,7 @@
     mode: 'light', // 'light' | 'dark' | 'auto'
     palette: 'theme-color-default',
     sidebar: 'expanded', // 'expanded' | 'mini'
-    season: 'christmas' // 'christmas' | 'none'
+    season: 'tet' // 'tet' | 'none'
   };
 
   const I18N = {
@@ -69,10 +69,10 @@
       settings_sidebar: 'Kiểu thanh bên (Sidebar)',
       sidebar_expanded: 'Mở rộng',
       sidebar_mini: 'Thu gọn',
-      season_btn_label: 'Noel',
-      xmas_badge: 'Giáng Sinh 2026 • Merry Christmas',
+      season_btn_label: 'Tết',
+      xmas_badge: 'Chúc Mừng Năm Mới 2027 • Xuân An Khang',
       settings_season: 'Chủ đề mùa lễ hội',
-      season_christmas: 'Giáng Sinh',
+      season_christmas: 'Tết Nguyên Đán',
       season_none: 'Tiêu chuẩn',
       btn_reset_theme: 'Khôi phục giao diện mặc định'
     },
@@ -129,10 +129,10 @@
       settings_sidebar: 'Sidebar Style',
       sidebar_expanded: 'Expanded',
       sidebar_mini: 'Mini',
-      season_btn_label: 'Xmas',
-      xmas_badge: 'Christmas 2026 • Merry Christmas',
+      season_btn_label: 'Tet',
+      xmas_badge: 'Lunar New Year 2027 • Happy Tet',
       settings_season: 'Seasonal Theme',
-      season_christmas: 'Christmas',
+      season_christmas: 'Lunar New Year',
       season_none: 'Standard',
       btn_reset_theme: 'Reset Default Theme'
     },
@@ -189,10 +189,10 @@
       settings_sidebar: '侧边栏样式',
       sidebar_expanded: '展开',
       sidebar_mini: '收起',
-      season_btn_label: '圣诞',
-      xmas_badge: '2026 圣诞季 • Merry Christmas',
+      season_btn_label: '新春',
+      xmas_badge: '2027 新春快乐 • 万事如意',
       settings_season: '节日主题',
-      season_christmas: '圣诞主题',
+      season_christmas: '新春主题',
       season_none: '标准模式',
       btn_reset_theme: '恢复默认界面'
     }
@@ -215,7 +215,8 @@
             ? parsed.palette
             : 'theme-color-default',
           sidebar: parsed.sidebar === 'mini' ? 'mini' : 'expanded',
-          season: ['christmas', 'none'].includes(parsed.season) ? parsed.season : 'christmas'
+          // Tự động nâng cấp người dùng cũ từ 'christmas' sang chủ đề 'tet'
+          season: parsed.season === 'none' ? 'none' : 'tet'
         };
       }
     } catch (e) { /* ignore */ }
@@ -249,20 +250,50 @@
   }
 
   function createFlake(width, height, spawnAtTop) {
+    const isPeach = Math.random() < 0.32;
     return {
       x: Math.random() * width,
-      y: spawnAtTop ? -12 - Math.random() * 40 : Math.random() * height,
-      r: 1.5 + Math.random() * 2.6,
-      vy: 0.45 + Math.random() * 0.85,
+      y: spawnAtTop ? -16 - Math.random() * 44 : Math.random() * height,
+      size: 4.5 + Math.random() * 4.5,
+      vy: 0.45 + Math.random() * 0.72,
       phase: Math.random() * Math.PI * 2,
-      driftAmp: 0.25 + Math.random() * 0.45,
-      alpha: 0.48 + Math.random() * 0.42
+      driftAmp: 0.35 + Math.random() * 0.55,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.025,
+      alpha: 0.62 + Math.random() * 0.32,
+      isPeach
     };
+  }
+
+  function drawBlossom(ctx, f, isDark) {
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.rot);
+    const petalColor = f.isPeach
+      ? (isDark ? `rgba(253, 164, 175, ${f.alpha.toFixed(2)})` : `rgba(244, 114, 182, ${(f.alpha * 0.88).toFixed(2)})`)
+      : (isDark ? `rgba(253, 224, 71, ${f.alpha.toFixed(2)})` : `rgba(250, 204, 21, ${(f.alpha * 0.92).toFixed(2)})`);
+    const coreColor = f.isPeach
+      ? `rgba(253, 224, 71, ${Math.min(1, f.alpha + 0.1).toFixed(2)})`
+      : `rgba(220, 38, 38, ${Math.min(1, f.alpha + 0.1).toFixed(2)})`;
+    const pr = f.size * 0.42;
+    const dist = f.size * 0.46;
+    ctx.fillStyle = petalColor;
+    for (let k = 0; k < 5; k += 1) {
+      const ang = (k * Math.PI * 2) / 5;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, f.size * 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = coreColor;
+    ctx.fill();
+    ctx.restore();
   }
 
   function syncSnowEffect() {
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefs.season !== 'christmas' || document.hidden || reduced) {
+    if (prefs.season !== 'tet' || document.hidden || reduced) {
       stopSnowEffect();
       return;
     }
@@ -278,8 +309,8 @@
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const targetCount = w < 768 ? 22 : 36;
-      if (!snowFlakes.length || Math.abs(snowFlakes.length - targetCount) > 6) {
+      const targetCount = w < 768 ? 16 : 26;
+      if (!snowFlakes.length || Math.abs(snowFlakes.length - targetCount) > 5) {
         snowFlakes = Array.from({ length: targetCount }, () => createFlake(w, h, false));
       }
     };
@@ -287,7 +318,7 @@
     if (!snowInitialized) {
       snowInitialized = true;
       window.addEventListener('resize', () => {
-        if (prefs.season === 'christmas') resize();
+        if (prefs.season === 'tet') resize();
       });
       document.addEventListener('visibilitychange', syncSnowEffect);
     }
@@ -295,7 +326,7 @@
 
     if (snowRafId !== null) return;
     const renderFrame = () => {
-      if (prefs.season !== 'christmas' || document.hidden) {
+      if (prefs.season !== 'tet' || document.hidden) {
         stopSnowEffect();
         return;
       }
@@ -306,29 +337,17 @@
 
       for (let i = 0; i < snowFlakes.length; i += 1) {
         const f = snowFlakes[i];
-        f.phase += 0.018;
+        f.phase += 0.016;
         f.y += f.vy;
         f.x += Math.sin(f.phase) * f.driftAmp;
-        if (f.y > h + 14) {
+        f.rot += f.vrot;
+        if (f.y > h + 20) {
           snowFlakes[i] = createFlake(w, h, true);
           continue;
         }
-        if (f.x < -12) f.x = w + 10;
-        if (f.x > w + 12) f.x = -10;
-
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = isDark
-          ? `rgba(224, 242, 254, ${f.alpha.toFixed(2)})`
-          : `rgba(186, 230, 253, ${(f.alpha * 0.9).toFixed(2)})`;
-        ctx.fill();
-
-        if (f.r > 2.1) {
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.r * 0.52, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.12).toFixed(2)})`;
-          ctx.fill();
-        }
+        if (f.x < -16) f.x = w + 14;
+        if (f.x > w + 16) f.x = -14;
+        drawBlossom(ctx, f, isDark);
       }
       snowRafId = requestAnimationFrame(renderFrame);
     };
@@ -337,7 +356,7 @@
 
   function applyTheme(refreshCharts = false) {
     const effective = resolveEffectiveTheme(prefs.mode);
-    const isChristmas = prefs.season === 'christmas';
+    const isTet = prefs.season === 'tet';
     const html = document.documentElement;
     html.setAttribute('data-bs-theme', effective);
     html.setAttribute('data-hope-color', prefs.palette);
@@ -361,8 +380,8 @@
 
     const seasonQuickBtn = document.getElementById('hopeSeasonToggleBtn');
     if (seasonQuickBtn) {
-      seasonQuickBtn.classList.toggle('active', isChristmas);
-      seasonQuickBtn.setAttribute('aria-pressed', String(isChristmas));
+      seasonQuickBtn.classList.toggle('active', isTet);
+      seasonQuickBtn.setAttribute('aria-pressed', String(isTet));
     }
 
     // Sync Quick Theme Toggle icon in top navbar (replace <i> cleanly so Lucide re-renders SVG)
@@ -528,14 +547,14 @@
       });
     });
 
-    // Quick Festive Season Toggle (Giáng Sinh / Tiêu chuẩn)
+    // Quick Festive Season Toggle (Tết Nguyên Đán / Tiêu chuẩn)
     document.getElementById('hopeSeasonToggleBtn')?.addEventListener('click', () => {
-      prefs.season = prefs.season === 'christmas' ? 'none' : 'christmas';
+      prefs.season = prefs.season === 'tet' ? 'none' : 'tet';
       savePrefs();
       applyTheme(true);
       window.showToast?.(
-        prefs.season === 'christmas'
-          ? 'Đã bật giao diện mùa Giáng Sinh 2026.'
+        prefs.season === 'tet'
+          ? 'Đã bật giao diện Tết Nguyên Đán 2027 — Chúc Mừng Năm Mới!'
           : 'Đã chuyển về giao diện tiêu chuẩn.',
         'info'
       );
@@ -559,7 +578,7 @@
 
     document.querySelectorAll('[data-hope-season]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const nextSeason = btn.getAttribute('data-hope-season') === 'none' ? 'none' : 'christmas';
+        const nextSeason = btn.getAttribute('data-hope-season') === 'none' ? 'none' : 'tet';
         prefs.season = nextSeason;
         savePrefs();
         applyTheme(true);
@@ -603,7 +622,7 @@
   }
 
   function setSeason(nextSeason) {
-    prefs.season = nextSeason === 'none' ? 'none' : 'christmas';
+    prefs.season = nextSeason === 'none' ? 'none' : 'tet';
     savePrefs();
     applyTheme(true);
   }
