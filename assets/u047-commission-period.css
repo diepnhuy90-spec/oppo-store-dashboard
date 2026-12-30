@@ -248,10 +248,180 @@ html[data-bs-theme="dark"] .u047 {
   .u047-knob,
   .u047-opt,
   .u047-chg,
-  .u047-chg svg {
+  .u047-chg svg,
+  .u047-hm-cell {
     transition: none !important;
   }
   .u047-halo {
     animation: none !important;
   }
+}
+
+/* Split layout: #047 Period Chart (left) + Weekly Commission Heatmap Matrix (right) */
+.u047-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .u047-split {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  }
+}
+
+.u047-hm {
+  --hm-bg: var(--hope-surface, #ffffff);
+  --hm-tile-0: rgba(148, 163, 184, 0.14);
+  --hm-ink: #046A38;
+  --hm-ink-muted: #475569;
+  --hm-line: var(--hope-border, rgba(4, 106, 56, 0.14));
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 16px 12px;
+  border-radius: 20px;
+  background: var(--hm-bg);
+  box-shadow: 0 0 0 1px var(--hm-line), 0 18px 40px -28px rgba(4, 106, 56, 0.22);
+  color: var(--hm-ink);
+  overflow: visible;
+}
+
+html[data-bs-theme="dark"] .u047-hm {
+  --hm-bg: var(--hope-surface, #1e2233);
+  --hm-tile-0: rgba(148, 163, 184, 0.12);
+  --hm-ink: #f1f5f9;
+  --hm-ink-muted: #94a3b8;
+  --hm-line: var(--hope-border, rgba(255, 255, 255, 0.1));
+  box-shadow: 0 0 0 1px var(--hm-line), 0 18px 40px -28px rgba(0, 0, 0, 0.65);
+}
+
+.u047-hm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.u047-hm-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--hm-ink);
+}
+
+.u047-hm-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--hm-ink-muted);
+}
+
+.u047-hm-grid {
+  display: grid;
+  grid-template-columns: minmax(92px, 1.3fr) repeat(5, minmax(46px, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+
+.u047-hm-col {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--hm-ink-muted);
+  padding-bottom: 2px;
+}
+
+.u047-hm-row-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--hm-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 2px 4px 2px 0;
+  cursor: pointer;
+}
+
+.u047-hm-row-label:hover {
+  text-decoration: underline;
+}
+
+.u047-hm-cell {
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(.2, .8, .2, 1), box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.u047-hm-cell:hover {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 6px 14px -6px rgba(4, 106, 56, 0.45);
+  z-index: 2;
+}
+
+.u047-hm-cell.is-empty {
+  background: var(--hm-tile-0);
+  color: var(--hm-ink-muted);
+  font-weight: 600;
+  cursor: default;
+}
+
+.u047-hm-cell.is-empty:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.u047-hm-foot {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--hm-ink-muted);
+}
+
+.u047-hm-tip {
+  position: absolute;
+  z-index: 35;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 10.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+
+html[data-bs-theme="dark"] .u047-hm-tip {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.u047-hm-tip.is-on {
+  opacity: 1;
+}
+
+.u047-hm-tip b {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
 }

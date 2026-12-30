@@ -23,6 +23,21 @@
   let haloEl = null;
 
   const fmtVnd = (v) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN')} ₫`;
+  const fmtCompact = (v) => {
+    const n = Math.round(Number(v) || 0);
+    if (n <= 0) return '—';
+    if (n >= 1000000) {
+      const m = n / 1000000;
+      return `${m >= 10 ? m.toFixed(1) : m.toFixed(2).replace(/\.?0+$/, '')}tr`;
+    }
+    return `${Math.round(n / 1000)}K`;
+  };
+  const esc = (s) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const shortStaff = (name) => {
+    const parts = String(name || '').trim().split(/\s+/);
+    return parts.length >= 2 ? parts.slice(-2).join(' ') : name;
+  };
 
   function entryCommissionForScope(e, staffKey) {
     if (!e || !e.eligible) return 0;
@@ -259,47 +274,50 @@
     if (mounted && rootEl && host.contains(rootEl)) return;
     const gid = `u047-f-${Math.random().toString(36).slice(2, 7)}`;
     host.innerHTML = `
-      <div class="u047">
-        <div class="u047-top">
-          <div class="u047-seg" role="radiogroup" aria-label="Chu kỳ xem hoa hồng">
-            <span class="u047-knob" aria-hidden="true"></span>
-            <button class="u047-opt" type="button" role="radio" aria-checked="false">Ngày</button>
-            <button class="u047-opt" type="button" role="radio" aria-checked="false">7 ngày</button>
-            <button class="u047-opt" type="button" role="radio" aria-checked="true">Tháng</button>
-            <button class="u047-opt" type="button" role="radio" aria-checked="false">Tất cả</button>
+      <div class="u047-split">
+        <div class="u047">
+          <div class="u047-top">
+            <div class="u047-seg" role="radiogroup" aria-label="Chu kỳ xem hoa hồng">
+              <span class="u047-knob" aria-hidden="true"></span>
+              <button class="u047-opt" type="button" role="radio" aria-checked="false">Ngày</button>
+              <button class="u047-opt" type="button" role="radio" aria-checked="false">7 ngày</button>
+              <button class="u047-opt" type="button" role="radio" aria-checked="true">Tháng</button>
+              <button class="u047-opt" type="button" role="radio" aria-checked="false">Tất cả</button>
+            </div>
+            <span class="u047-sub"></span>
           </div>
-          <span class="u047-sub"></span>
-        </div>
-        <div class="u047-meta">
-          <div>
-            <div class="u047-lab">Hoa hồng tháng (lũy kế)</div>
-            <div class="u047-row" aria-live="polite">
-              <span class="u047-num">0 ₫</span>
-              <span class="u047-chg">
-                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg>
-                <span>0.0%</span>
-              </span>
+          <div class="u047-meta">
+            <div>
+              <div class="u047-lab">Hoa hồng tháng (lũy kế)</div>
+              <div class="u047-row" aria-live="polite">
+                <span class="u047-num">0 ₫</span>
+                <span class="u047-chg">
+                  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg>
+                  <span>0.0%</span>
+                </span>
+              </div>
             </div>
           </div>
+          <div class="u047-chart" aria-hidden="true">
+            <svg viewBox="0 0 600 128" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" style="stop-color:var(--ux-accent);stop-opacity:.28"/>
+                  <stop offset="1" style="stop-color:var(--ux-accent);stop-opacity:0"/>
+                </linearGradient>
+              </defs>
+              <g class="u047-grid">
+                <line x1="0" x2="600" y1="34" y2="34"/>
+                <line x1="0" x2="600" y1="74" y2="74"/>
+              </g>
+              <path class="u047-area" fill="url(#${gid})"/>
+              <path class="u047-line"/>
+              <circle class="u047-halo" r="9"/>
+              <circle class="u047-dot" r="5"/>
+            </svg>
+          </div>
         </div>
-        <div class="u047-chart" aria-hidden="true">
-          <svg viewBox="0 0 600 128" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" style="stop-color:var(--ux-accent);stop-opacity:.28"/>
-                <stop offset="1" style="stop-color:var(--ux-accent);stop-opacity:0"/>
-              </linearGradient>
-            </defs>
-            <g class="u047-grid">
-              <line x1="0" x2="600" y1="34" y2="34"/>
-              <line x1="0" x2="600" y1="74" y2="74"/>
-            </g>
-            <path class="u047-area" fill="url(#${gid})"/>
-            <path class="u047-line"/>
-            <circle class="u047-halo" r="9"/>
-            <circle class="u047-dot" r="5"/>
-          </svg>
-        </div>
+        <div class="u047-hm" id="u047WeeklyHeatmap"></div>
       </div>
     `;
 
@@ -332,11 +350,128 @@
     mounted = true;
   }
 
+  function renderWeeklyHeatmap(ledger, selectedStaffKey) {
+    const box = document.getElementById('u047WeeklyHeatmap');
+    if (!box || !ledger) return;
+
+    const rawEntries = (ledger.allEntries || ledger.filteredEntries || ledger.windowEntries || []).filter(
+      (e) => e && e.eligible && (Number(e.totalCommission) || 0) > 0
+    );
+    const activeMonth =
+      ledger.month ||
+      (rawEntries.length ? String(rawEntries[rawEntries.length - 1].date || '').slice(0, 7) : new Date().toISOString().slice(0, 7));
+
+    const staffList = (ledger.staffList || []).filter((s) => (s.totalCommission || 0) > 0 || (s.pointsOwned || 0) > 0);
+    const weekRanges = ['1–7', '8–14', '15–21', '22–28', '29–31'];
+    const weekOfDay = (day) => Math.min(4, Math.floor((Math.max(1, day) - 1) / 7));
+
+    const matrix = staffList.map((st) => {
+      const weeks = [0, 1, 2, 3, 4].map(() => ({ comm: 0, pts: 0, orders: 0 }));
+      rawEntries.forEach((e) => {
+        const dStr = String(e.date || e.time || '').slice(0, 10);
+        if (activeMonth && !dStr.startsWith(activeMonth)) return;
+        const c = entryCommissionForScope(e, st.key);
+        if (c <= 0) return;
+        const dayNum = parseInt(dStr.slice(8, 10), 10) || 1;
+        const wi = weekOfDay(dayNum);
+        weeks[wi].comm += c;
+        weeks[wi].pts += entryPointsForScope(e, st.key);
+        weeks[wi].orders += 1;
+      });
+      return { staff: st, weeks };
+    });
+
+    const maxCell = Math.max(1, ...matrix.flatMap((r) => r.weeks.map((w) => w.comm)));
+    const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+
+    const tileStyle = (val) => {
+      if (val <= 0) return '';
+      const ratio = Math.max(0.22, Math.min(1, val / maxCell));
+      if (isDark) {
+        const alpha = (0.24 + ratio * 0.56).toFixed(2);
+        return `background: rgba(16, 185, 129, ${alpha}); color: #ecfdf5;`;
+      }
+      const alpha = (0.22 + ratio * 0.72).toFixed(2);
+      const textCol = ratio > 0.45 ? '#ffffff' : '#024B27';
+      return `background: rgba(4, 106, 56, ${alpha}); color: ${textCol};`;
+    };
+
+    const gridRows = matrix
+      .map((row) => {
+        const isSel = selectedStaffKey === row.staff.key;
+        const cells = row.weeks
+          .map((w, wi) => {
+            if (w.comm <= 0) {
+              return `<div class="u047-hm-cell is-empty" aria-label="${esc(row.staff.name)} Tuần ${wi + 1}: 0 đồng">—</div>`;
+            }
+            return `<button type="button" class="u047-hm-cell" style="${tileStyle(w.comm)}" data-hm-staff="${esc(row.staff.key)}" data-hm-name="${esc(row.staff.name)}" data-hm-week="Tuần ${wi + 1} (${weekRanges[wi]}/${activeMonth.slice(5)})" data-hm-comm="${w.comm}" data-hm-pts="${w.pts}" data-hm-orders="${w.orders}">${fmtCompact(w.comm)}</button>`;
+          })
+          .join('');
+        return `
+          <button type="button" class="u047-hm-row-label ${isSel ? 'underline' : ''}" data-hm-select="${esc(row.staff.key)}" title="${esc(row.staff.name)}">${esc(shortStaff(row.staff.name))}</button>
+          ${cells}
+        `;
+      })
+      .join('');
+
+    box.innerHTML = `
+      <div>
+        <div class="u047-hm-head">
+          <span class="u047-hm-title">Phân Bổ Hoa Hồng Theo Tuần</span>
+          <span class="u047-hm-sub">Tháng ${esc(activeMonth.slice(5))}/${esc(activeMonth.slice(0, 4))}</span>
+        </div>
+        <div class="u047-hm-grid">
+          <div class="u047-hm-col" style="text-align:left">Nhân sự</div>
+          <div class="u047-hm-col">W1</div>
+          <div class="u047-hm-col">W2</div>
+          <div class="u047-hm-col">W3</div>
+          <div class="u047-hm-col">W4</div>
+          <div class="u047-hm-col">W5</div>
+          ${gridRows || '<div style="grid-column:1/-1;text-align:center;padding:18px 0;font-size:11px;opacity:.7">Chưa có dữ liệu hoa hồng theo tuần.</div>'}
+        </div>
+      </div>
+      <div class="u047-hm-foot">Hoa hồng thực nhận theo từng tuần (W1: 1–7 • W2: 8–14 • W3: 15–21 • W4: 22–28 • W5: 29–31)</div>
+      <div class="u047-hm-tip" role="tooltip"></div>
+    `;
+
+    const tip = box.querySelector('.u047-hm-tip');
+    box.querySelectorAll('.u047-hm-cell[data-hm-comm]').forEach((cell) => {
+      const show = () => {
+        const br = box.getBoundingClientRect();
+        const cr = cell.getBoundingClientRect();
+        tip.innerHTML = `<b>${esc(cell.dataset.hmName)} • ${esc(cell.dataset.hmWeek)}</b><span>${fmtVnd(cell.dataset.hmComm)} (${esc(cell.dataset.hmPts)}đ • ${esc(cell.dataset.hmOrders)} đơn)</span>`;
+        const left = Math.max(96, Math.min(br.width - 96, cr.left + cr.width / 2 - br.left));
+        tip.style.left = `${left}px`;
+        tip.style.top = `${cr.top - br.top - 8}px`;
+        tip.style.transform = 'translate(-50%, -100%)';
+        tip.classList.add('is-on');
+      };
+      cell.addEventListener('pointerenter', show);
+      cell.addEventListener('focus', show);
+      cell.addEventListener('pointerleave', () => tip.classList.remove('is-on'));
+      cell.addEventListener('blur', () => tip.classList.remove('is-on'));
+      cell.addEventListener('click', () => {
+        const key = cell.dataset.hmStaff;
+        const btn = document.querySelector(`#mgStaffBody [data-commission-staff="${key}"]`);
+        if (btn) btn.click();
+      });
+    });
+
+    box.querySelectorAll('[data-hm-select]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.hmSelect;
+        const rowBtn = document.querySelector(`#mgStaffBody [data-commission-staff="${key}"]`);
+        if (rowBtn) rowBtn.click();
+      });
+    });
+  }
+
   function render(ledger, selectedStaffKey) {
     const host = document.getElementById('u047CommissionHost');
     if (!host || !ledger) return;
     ensureMounted(host);
     currentData = buildPeriodData(ledger, selectedStaffKey || '');
+    renderWeeklyHeatmap(ledger, selectedStaffKey || '');
     requestAnimationFrame(() => {
       select(curIdx, false, true);
     });
