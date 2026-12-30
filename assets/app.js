@@ -1570,6 +1570,10 @@
     const totalBadge = document.getElementById('overviewCommissionTotalBadge');
     if (totalBadge) totalBadge.textContent = `Tổng hoa hồng: ${fmtCurrency(totalCommission)}`;
 
+    if (window.U047CommissionPeriod && typeof window.U047CommissionPeriod.render === 'function') {
+      window.U047CommissionPeriod.render(ledger, selectedCommissionStaffKey);
+    }
+
     const policyBar = document.getElementById('overviewCommissionPolicyBar');
     if (policyBar && ledger) {
       const hasMissingTargetCx = staffArr.some((s) => s.role === 'CX' && s.personalTarget <= 0 && s.pointsOwned > 0);

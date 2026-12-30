@@ -1,0 +1,257 @@
+/* Lucian UX/UI Prompt #047 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#047 */
+/* Period segmented control for Staff Commission — scoped strictly to .u047, Light & Dark theme aware */
+
+.u047 {
+  --ux-surface: var(--hope-surface, #ffffff);
+  --ux-surface-2: var(--hope-surface-alt, #f4f7f5);
+  --ux-ink: #046A38;
+  --ux-ink-2: #008B56;
+  --ux-ink-3: #475569;
+  --ux-line: var(--hope-border, rgba(4, 106, 56, 0.14));
+  --ux-accent: var(--hope-primary, #046A38);
+  --ux-mint: #046A38;
+  --ux-danger: #D93A55;
+  --ux-shadow-strong: rgba(4, 106, 56, 0.24);
+  --ux-ease: cubic-bezier(.2, .8, .2, 1);
+  --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
+
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 0;
+  border-radius: 20px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line), 0 18px 40px -28px var(--ux-shadow-strong);
+  overflow: hidden;
+  color: var(--ux-ink);
+  box-sizing: border-box;
+}
+
+.u047 *,
+.u047 *::before,
+.u047 *::after {
+  box-sizing: border-box;
+}
+
+html[data-bs-theme="dark"] .u047 {
+  --ux-surface: var(--hope-surface, #1e2233);
+  --ux-surface-2: var(--hope-surface-alt, #151824);
+  --ux-ink: #f1f5f9;
+  --ux-ink-2: #cbd5e1;
+  --ux-ink-3: #94a3b8;
+  --ux-line: var(--hope-border, rgba(255, 255, 255, 0.1));
+  --ux-accent: #34d399;
+  --ux-mint: #34d399;
+  --ux-danger: #FF7D8C;
+  --ux-shadow-strong: rgba(0, 0, 0, 0.65);
+}
+
+.u047-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.u047-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ux-surface-2);
+  width: 100%;
+  max-width: 340px;
+}
+
+.u047-knob {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: var(--l, 4px);
+  right: var(--r, 4px);
+  border-radius: 10px;
+  background: var(--ux-surface);
+  box-shadow: 0 4px 12px -6px var(--ux-shadow-strong), 0 0 0 1px var(--ux-line);
+}
+
+.u047-seg.go-r .u047-knob {
+  transition: right .3s var(--ux-ease), left .5s var(--ux-spring) .07s;
+}
+
+.u047-seg.go-l .u047-knob {
+  transition: left .3s var(--ux-ease), right .5s var(--ux-spring) .07s;
+}
+
+.u047-opt {
+  position: relative;
+  height: 34px;
+  border: 0;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ux-ink-3);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .3s, transform .3s var(--ux-spring);
+}
+
+.u047-opt:hover {
+  color: var(--ux-ink-2);
+}
+
+.u047-opt:active {
+  transform: scale(.94);
+}
+
+.u047-opt[aria-checked="true"] {
+  color: var(--ux-ink);
+  font-weight: 800;
+}
+
+.u047-opt:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 1px;
+}
+
+.u047-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 4px 0;
+}
+
+.u047-lab {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ux-ink-3);
+}
+
+.u047-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.u047-num {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 640px) {
+  .u047-num {
+    font-size: 34px;
+  }
+}
+
+.u047-chg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--ux-mint) 14%, transparent);
+  color: var(--ux-mint);
+  font-variant-numeric: tabular-nums;
+  transition: background-color .4s, color .4s;
+}
+
+.u047-chg.down {
+  background: color-mix(in srgb, var(--ux-danger) 13%, transparent);
+  color: var(--ux-danger);
+}
+
+.u047-chg svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .45s var(--ux-spring);
+}
+
+.u047-chg.down svg {
+  transform: rotate(180deg);
+}
+
+.u047-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.u047-chart {
+  position: relative;
+  height: 128px;
+  margin: 8px -16px 0;
+}
+
+.u047-chart svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.u047-line {
+  fill: none;
+  stroke: var(--ux-accent);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.u047-grid line {
+  stroke: var(--ux-line);
+  stroke-dasharray: 3 5;
+}
+
+.u047-dot {
+  fill: var(--ux-surface);
+  stroke: var(--ux-accent);
+  stroke-width: 3;
+}
+
+.u047-halo {
+  fill: var(--ux-accent);
+  opacity: .18;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: u047-p 2s ease-out infinite;
+}
+
+@keyframes u047-p {
+  0% { transform: scale(.6); opacity: .35; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u047-knob,
+  .u047-opt,
+  .u047-chg,
+  .u047-chg svg {
+    transition: none !important;
+  }
+  .u047-halo {
+    animation: none !important;
+  }
+}
