@@ -745,10 +745,12 @@
     tabs.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-promo-mode]');
       if (!btn) return;
-      const isPhone = btn.dataset.promoMode === 'phone';
-      root.classList.toggle('hidden', !isPhone);
+      const mode = btn.dataset.promoMode;
+      root.classList.toggle('hidden', mode !== 'phone');
       const iotRoot = document.getElementById('promotionT12App');
-      if (iotRoot) iotRoot.classList.toggle('hidden', isPhone);
+      if (iotRoot) iotRoot.classList.toggle('hidden', mode !== 'iot');
+      const instRoot = document.getElementById('promotionInstallmentApp');
+      if (instRoot) instRoot.classList.toggle('hidden', mode !== 'installment');
       tabs.querySelectorAll('button').forEach((b) => {
         const active = b === btn;
         b.className =
