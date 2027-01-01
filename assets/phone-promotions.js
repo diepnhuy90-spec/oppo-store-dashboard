@@ -1,4 +1,4 @@
-/* Tra cứu nhanh & Máy tính giá CTKM Điện thoại / Tablet T12 (OPPO Green UI) */
+/* Tra cứu nhanh & Máy tính giá CTKM Điện thoại / Tablet Tháng 01/2027 & Tết 2027 (OPPO Green UI) */
 (() => {
   const root = document.getElementById('promotionPhoneT12App');
   if (!root) return;
@@ -29,7 +29,7 @@
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
 
-  const STORAGE_KEY = 'oppo_promo_phone_t12_custom_v2';
+  const STORAGE_KEY = 'oppo_promo_phone_t01_2027_v1';
 
   function loadDataset() {
     try {
@@ -42,6 +42,14 @@
     return window.OPPO_PHONE_PROMOTION_T12 || { records: [], tradeLabels: [], subsidyLabels: [] };
   }
 
+  function getDefaultPriceTier() {
+    const now = new Date();
+    // Từ 15/01/2027 trở đi tự động ưu tiên hiển thị Giá Tết ③
+    if (now.getFullYear() === 2027 && now.getMonth() === 0 && now.getDate() >= 15) return 'tet';
+    if (now.getFullYear() === 2027 && now.getMonth() === 1 && now.getDate() <= 5) return 'tet';
+    return 'weekday';
+  }
+
   let dataset = loadDataset();
   let state = {
     series: 'ALL',
@@ -50,7 +58,7 @@
     viewMode: 'cards', // 'cards' | 'table'
     calcModelIdx: null,
     calcOpt: 'cash', // 'cash' | 'voucher'
-    calcWeekend: false,
+    calcTier: getDefaultPriceTier(), // 'weekday' | 'weekend' | 'tet'
     calcTradeIdx: -1,
     calcSubsidyIdx: -1
   };
@@ -63,30 +71,50 @@
     }
   }
 
-  function buildQuoteText(item, opts) {
+  function computePricing(item, opts) {
     const optVoucher = opts.opt === 'voucher' && item.voucherOpt;
-    const baseDiscount = optVoucher ? item.voucherOpt.cashDiscount : item.discount;
-    const wkDiscount = opts.weekend ? (item.weekend || 0) : 0;
+    const baseDiscount = optVoucher ? item.voucherOpt.cashDiscount : (item.discount || 0);
+    const tier = opts.tier || 'weekday';
+    const wkDiscount = (tier === 'weekend' || tier === 'tet') ? (item.weekend || 0) : 0;
+    const tetDiscount = tier === 'tet' ? (item.tetBonus || 0) : 0;
     const tradeDiscount = opts.tradeIdx >= 0 && item.trade?.[opts.tradeIdx] ? item.trade[opts.tradeIdx] : 0;
     const subDiscount = opts.subsidyIdx >= 0 && item.subsidy?.[opts.subsidyIdx] ? item.subsidy[opts.subsidyIdx] : 0;
-    const totalDiscount = baseDiscount + wkDiscount + tradeDiscount + subDiscount;
+    const totalDiscount = baseDiscount + wkDiscount + tetDiscount + tradeDiscount + subDiscount;
     const finalPrice = Math.max(0, (item.rrp || 0) - totalDiscount);
+    return { optVoucher, baseDiscount, wkDiscount, tetDiscount, tradeDiscount, subDiscount, totalDiscount, finalPrice, tier };
+  }
+
+  function buildQuoteText(item, opts) {
+    const p = computePricing(item, opts);
+    const tierTitle =
+      p.tier === 'tet'
+        ? 'Giá Tết 2027 (15/01 – 05/02)'
+        : p.tier === 'weekend'
+        ? 'Giá Cuối tuần / GV-HSSV-TXCN (đến 14/01)'
+        : 'Giá Ngày thường (đến 14/01)';
 
     const lines = [
-      `📱 BÁO GIÁ OPPO ${item.model} (CTKM T12)`,
+      `📱 BÁO GIÁ OPPO ${item.model} (CTKM T01/2027 • ${tierTitle})`,
       `• Giá niêm yết: ${fmtVnd(item.rrp)}`,
-      optVoucher
+      p.optVoucher
         ? `• Ưu đãi: Giảm ${fmtVnd(item.voucherOpt.cashDiscount)} + ${item.voucherOpt.voucherText}`
         : `• Giảm trực tiếp: -${fmtVnd(item.discount)}`
     ];
-    if (wkDiscount > 0) lines.push(`• Giảm thêm Cuối tuần / GV-HSSV-TXCN: -${fmtVnd(wkDiscount)}`);
-    if (tradeDiscount > 0) {
-      lines.push(`• Trợ giá Thu cũ đổi mới (${dataset.tradeLabels[opts.tradeIdx]}): -${fmtVnd(tradeDiscount)}`);
+    if (p.wkDiscount > 0) {
+      lines.push(
+        p.tier === 'tet'
+          ? `• Ưu đãi cộng thêm (mức ②): -${fmtVnd(p.wkDiscount)}`
+          : `• Giảm thêm Cuối tuần / GV-HSSV-TXCN: -${fmtVnd(p.wkDiscount)}`
+      );
     }
-    if (subDiscount > 0) {
-      lines.push(`• Trợ giá thêm máy cũ (${dataset.subsidyLabels[opts.subsidyIdx]}): -${fmtVnd(subDiscount)}`);
+    if (p.tetDiscount > 0) lines.push(`🧧 Lì xì Tết 2027: -${fmtVnd(p.tetDiscount)}`);
+    if (p.tradeDiscount > 0) {
+      lines.push(`• Trợ giá Thu cũ đổi mới (${dataset.tradeLabels[opts.tradeIdx]}): -${fmtVnd(p.tradeDiscount)}`);
     }
-    lines.push(`👉 GIÁ THỰC THU: ${fmtVnd(finalPrice)}`);
+    if (p.subDiscount > 0) {
+      lines.push(`• Trợ giá thêm máy cũ (${dataset.subsidyLabels[opts.subsidyIdx]}): -${fmtVnd(p.subDiscount)}`);
+    }
+    lines.push(`👉 GIÁ THỰC THU: ${fmtVnd(p.finalPrice)}`);
     if (item.careGift) lines.push(`🛡️ Bảo hành / OPPO Care: ${item.careGift.replace(/\n/g, ' ')}`);
     if (item.gift) lines.push(`🎁 Quà tặng: ${item.gift.replace(/\n/g, ' | ')}`);
     if (item.zero) lines.push(`💳 Hỗ trợ trả góp 0%`);
@@ -103,12 +131,12 @@
     const hasVoucher = !!item.voucherOpt;
     if (!hasVoucher) state.calcOpt = 'cash';
 
-    const baseDiscount = state.calcOpt === 'voucher' && hasVoucher ? item.voucherOpt.cashDiscount : (item.discount || 0);
-    const wkDiscount = state.calcWeekend ? (item.weekend || 0) : 0;
-    const tradeDiscount = state.calcTradeIdx >= 0 && item.trade?.[state.calcTradeIdx] ? item.trade[state.calcTradeIdx] : 0;
-    const subDiscount = state.calcSubsidyIdx >= 0 && item.subsidy?.[state.calcSubsidyIdx] ? item.subsidy[state.calcSubsidyIdx] : 0;
-    const totalDiscount = baseDiscount + wkDiscount + tradeDiscount + subDiscount;
-    const finalPrice = Math.max(0, (item.rrp || 0) - totalDiscount);
+    const p = computePricing(item, {
+      opt: state.calcOpt,
+      tier: state.calcTier,
+      tradeIdx: state.calcTradeIdx,
+      subsidyIdx: state.calcSubsidyIdx
+    });
 
     if (!modal) {
       modal = document.createElement('div');
@@ -147,14 +175,38 @@
             })
             .join('')}
         </div>
-        <div class="text-[11px] text-amber-700 mt-1.5">* ${esc(dataset.subsidyNote || 'Không áp dụng chung CTKM cắt sóng 2G')}</div>`
+        <div class="text-[11px] text-amber-700 mt-1.5">* ${esc(dataset.subsidyNote || 'Trợ giá thêm theo dòng máy cũ')}</div>`
       : '';
+
+    const tierCards = [
+      {
+        id: 'weekday',
+        badge: '① Ngày thường',
+        sub: 'T2–T5 (đến 14/01)',
+        extra: 'Giá chuẩn',
+        price: item.net
+      },
+      {
+        id: 'weekend',
+        badge: '② Cuối tuần / GV-HSSV',
+        sub: 'T6–CN & GV/HSSV/TXCN (đến 14/01)',
+        extra: item.weekend > 0 ? `Thêm -${fmtShort(item.weekend)}` : 'Không đổi',
+        price: item.weekendNet
+      },
+      {
+        id: 'tet',
+        badge: '③ Giá Tết 2027 🧧',
+        sub: 'Từ 15/01 – 05/02 (mọi ngày)',
+        extra: item.tetBonus > 0 ? `Lì xì -${fmtShort(item.tetBonus)}` : 'Dùng giá ②',
+        price: item.tetNet || item.weekendNet
+      }
+    ];
 
     modal.innerHTML = `
       <div class="bg-white rounded-2xl border border-[#046A38]/25 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
         <div class="sticky top-0 z-10 bg-gradient-to-r from-[#024B27] via-[#046A38] to-[#008B56] text-white px-5 py-4 flex items-center justify-between gap-3">
           <div>
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Máy Tính Giá Thực Thu &amp; Báo Khách Nhanh</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Máy Tính Giá Thực Thu &amp; Báo Khách Nhanh • T01/2027</div>
             <h3 class="text-lg font-extrabold mt-0.5">${esc(item.model)}</h3>
           </div>
           <button type="button" id="closePhoneCalcBtn" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 inline-flex items-center justify-center text-white font-bold text-lg">×</button>
@@ -162,12 +214,14 @@
 
         <div class="p-5 space-y-4">
           <!-- Final Price Summary -->
-          <div class="rounded-2xl bg-[#e8f5ee] border border-[#046A38]/25 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="rounded-2xl ${state.calcTier === 'tet' ? 'bg-rose-50 border-rose-200' : 'bg-[#e8f5ee] border-[#046A38]/25'} border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <div class="text-xs font-bold text-[#008B56]">GIÁ THỰC THU KHÁCH TRẢ</div>
-              <div class="text-2xl sm:text-3xl font-extrabold text-[#046A38] tabular-nums mt-0.5">${fmtVnd(finalPrice)}</div>
-              <div class="text-xs font-semibold text-[#046A38]/80 mt-0.5">
-                Niêm yết: <span class="line-through">${fmtVnd(item.rrp)}</span> • Tiết kiệm: <b class="text-rose-600">-${fmtVnd(totalDiscount)}</b>
+              <div class="text-xs font-bold ${state.calcTier === 'tet' ? 'text-rose-700' : 'text-[#008B56]'}">
+                ${state.calcTier === 'tet' ? '🧧 GIÁ THỰC THU TẾT 2027' : 'GIÁ THỰC THU KHÁCH TRẢ'}
+              </div>
+              <div class="text-2xl sm:text-3xl font-extrabold ${state.calcTier === 'tet' ? 'text-rose-700' : 'text-[#046A38]'} tabular-nums mt-0.5">${fmtVnd(p.finalPrice)}</div>
+              <div class="text-xs font-semibold text-slate-700 mt-0.5">
+                Niêm yết: <span class="line-through">${fmtVnd(item.rrp)}</span> • Tổng giảm: <b class="text-rose-600">-${fmtVnd(p.totalDiscount)}</b>
               </div>
             </div>
             <button type="button" id="copyPhoneQuoteBtn" class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#046A38] hover:bg-[#024B27] text-white px-4 py-2.5 text-xs font-extrabold shadow-sm transition shrink-0">
@@ -175,10 +229,34 @@
             </button>
           </div>
 
-          <!-- Option 1 vs Option 2 -->
+          <!-- 1. Giai đoạn áp dụng (① / ② / ③) -->
+          <div class="space-y-1.5">
+            <div class="text-xs font-extrabold text-[#046A38]">1. Chọn khung thời gian áp dụng:</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              ${tierCards
+                .map((t) => {
+                  const active = state.calcTier === t.id;
+                  const isTet = t.id === 'tet';
+                  const activeCls = isTet
+                    ? 'border-rose-600 bg-rose-50'
+                    : 'border-[#046A38] bg-[#e8f5ee]';
+                  return `<button type="button" data-calc-tier="${t.id}" class="text-left p-2.5 rounded-xl border-2 transition ${active ? activeCls : 'border-slate-200 hover:border-[#046A38]/40'}">
+                    <div class="text-xs font-extrabold ${isTet ? 'text-rose-700' : 'text-[#046A38]'}">${t.badge}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">${t.sub}</div>
+                    <div class="mt-1 flex items-center justify-between gap-1">
+                      <span class="text-xs font-extrabold tabular-nums ${isTet ? 'text-rose-700' : 'text-[#046A38]'}">${fmtVnd(t.price)}</span>
+                      <span class="text-[10px] font-bold ${isTet ? 'text-rose-600' : 'text-[#008B56]'}">${t.extra}</span>
+                    </div>
+                  </button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <!-- 2. Khuyến mãi chính: Giảm thẳng vs Voucher Watch 5 -->
           ${hasVoucher ? `
             <div class="space-y-1.5">
-              <div class="text-xs font-extrabold text-[#046A38]">1. Khuyến mãi chính (Chọn 1 trong 2):</div>
+              <div class="text-xs font-extrabold text-[#046A38]">2. Khuyến mãi chính (Chọn 1 trong 2):</div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button type="button" data-calc-opt="cash" class="text-left p-3 rounded-xl border-2 transition ${state.calcOpt === 'cash' ? 'border-[#046A38] bg-[#e8f5ee]' : 'border-slate-200 hover:border-[#046A38]/40'}">
                   <div class="text-xs font-bold text-[#008B56]">Chọn 1: Giảm giá thẳng</div>
@@ -186,7 +264,7 @@
                 </button>
                 <button type="button" data-calc-opt="voucher" class="text-left p-3 rounded-xl border-2 transition ${state.calcOpt === 'voucher' ? 'border-[#046A38] bg-[#e8f5ee]' : 'border-slate-200 hover:border-[#046A38]/40'}">
                   <div class="text-xs font-bold text-[#008B56]">Chọn 2: Giảm tiền + Voucher Watch 5</div>
-                  <div class="text-sm font-extrabold text-[#046A38] mt-0.5">-${fmtVnd(item.voucherOpt.cashDiscount)} + ${esc(item.voucherOpt.voucherText)}</div>
+                  <div class="text-sm font-extrabold text-[#046A38] mt-0.5">${item.voucherOpt.cashDiscount > 0 ? `-${fmtVnd(item.voucherOpt.cashDiscount)} + ` : ''}${esc(item.voucherOpt.voucherText)}</div>
                 </button>
               </div>
             </div>
@@ -196,23 +274,9 @@
             </div>
           `}
 
-          <!-- Weekend / GV-HSSV-TXCN -->
-          ${item.weekend > 0 ? `
-            <label class="flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${state.calcWeekend ? 'border-[#046A38] bg-[#e8f5ee]' : 'border-slate-200 hover:bg-slate-50'}">
-              <div class="flex items-center gap-2.5">
-                <input type="checkbox" id="calcWeekendChk" class="w-4 h-4 accent-[#046A38]" ${state.calcWeekend ? 'checked' : ''} />
-                <div>
-                  <div class="text-xs font-extrabold text-[#046A38]">Giảm thêm Cuối tuần (T6–CN) hoặc GV / HSSV / Tài xế công nghệ</div>
-                  <div class="text-[11px] font-medium text-[#008B56]">Áp dụng cộng thêm vào giá sau khuyến mãi chính</div>
-                </div>
-              </div>
-              <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#046A38] text-white shrink-0">-${fmtShort(item.weekend)}</span>
-            </label>
-          ` : ''}
-
-          <!-- Trade-in -->
+          <!-- 3. Trade-in -->
           <div class="rounded-xl border border-slate-200 p-3.5">
-            <div class="text-xs font-extrabold text-[#046A38]">Trợ giá Thu cũ đổi mới (Trade-in theo giá thu máy cũ):</div>
+            <div class="text-xs font-extrabold text-[#046A38]">3. Trợ giá Thu cũ đổi mới (Trade-in theo giá thu máy cũ):</div>
             ${tradeButtons}
             ${hasSubsidy ? `
               <div class="text-xs font-extrabold text-[#046A38] mt-3 pt-3 border-t border-slate-100">Trợ giá thêm theo dòng máy cũ:</div>
@@ -232,7 +296,7 @@
               <div class="text-[#046A38]/90 font-medium whitespace-pre-line">${esc(item.gift || 'Không có quà tặng kèm')}</div>
               <div class="mt-2 pt-2 border-t border-[#046A38]/15 flex items-center gap-2">
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${item.zero ? 'bg-[#e8f5ee] text-[#046A38]' : 'bg-slate-100 text-slate-600'}">
-                  ${item.zero ? '✓ Hỗ trợ trả góp 0%' : 'Không áp dụng TG 0%'}
+                  ${item.zero ? '✓ Hỗ trợ trả góp 0%' : 'Không áp dụng / Để trống TG 0%'}
                 </span>
               </div>
             </div>
@@ -251,16 +315,18 @@
         renderCalcModal();
       }
     });
+    modal.querySelectorAll('[data-calc-tier]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.calcTier = b.dataset.calcTier;
+        renderCalcModal();
+      })
+    );
     modal.querySelectorAll('[data-calc-opt]').forEach((b) =>
       b.addEventListener('click', () => {
         state.calcOpt = b.dataset.calcOpt;
         renderCalcModal();
       })
     );
-    modal.querySelector('#calcWeekendChk')?.addEventListener('change', (e) => {
-      state.calcWeekend = e.target.checked;
-      renderCalcModal();
-    });
     modal.querySelectorAll('[data-calc-trade]').forEach((b) =>
       b.addEventListener('click', () => {
         state.calcTradeIdx = Number(b.dataset.calcTrade);
@@ -269,7 +335,7 @@
     );
     modal.querySelectorAll('[data-calc-sub]').forEach((b) =>
       b.addEventListener('click', () => {
-        state.calcSubsidyIdx = Number(b.dataset.calcSub);
+        state.calcSubsidyIdx = Number(b.dataset.calcSubsidy);
         renderCalcModal();
       })
     );
@@ -277,7 +343,7 @@
       copyQuote(
         buildQuoteText(item, {
           opt: state.calcOpt,
-          weekend: state.calcWeekend,
+          tier: state.calcTier,
           tradeIdx: state.calcTradeIdx,
           subsidyIdx: state.calcSubsidyIdx
         })
@@ -291,6 +357,7 @@
     const quickFilters = [
       { id: 'ALL', label: 'Tất cả ưu đãi' },
       { id: 'NEW', label: 'Sản phẩm NEW' },
+      { id: 'TET', label: 'Có Lì xì Tết 🧧' },
       { id: 'VOUCHER', label: 'Có Voucher Watch 5' },
       { id: 'TRADE', label: 'Có Trade-in' },
       { id: 'GIFT', label: 'Có Quà tặng' },
@@ -300,10 +367,17 @@
     root.innerHTML = `
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4" id="phonePromoStats"></div>
 
+      ${dataset.tetProgram ? `
+        <div class="rounded-2xl bg-gradient-to-r from-rose-700 via-red-600 to-amber-600 text-white px-4 py-3 mb-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+          <div class="text-xs sm:text-sm font-extrabold">🧧 ${esc(dataset.tetProgram)}</div>
+          <div class="text-[11px] sm:text-xs text-amber-50/95 font-medium">${esc(dataset.pricingNote || '')}</div>
+        </div>
+      ` : ''}
+
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-4 space-y-3">
         <div class="flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <div class="relative flex-1 max-w-xl">
-            <input id="phonePromoSearch" value="${esc(state.search)}" class="w-full border border-[#046A38]/30 focus:border-[#046A38] focus:ring-2 focus:ring-[#046A38]/15 rounded-xl pl-4 pr-10 py-2.5 text-sm font-medium text-[#046A38] placeholder:text-slate-400 outline-none" placeholder="Tìm nhanh model, quà tặng, OPPO Care... (vd: Find X10, Reno16, A7 Pro, Pad Mini)">
+            <input id="phonePromoSearch" value="${esc(state.search)}" class="w-full border border-[#046A38]/30 focus:border-[#046A38] focus:ring-2 focus:ring-[#046A38]/15 rounded-xl pl-4 pr-10 py-2.5 text-sm font-medium text-[#046A38] placeholder:text-slate-400 outline-none" placeholder="Tìm nhanh model, quà tặng, OPPO Care... (vd: Find X10, Reno17, A7 Pro, Pad Mini)">
             ${state.search ? '<button type="button" id="phonePromoClearSearch" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#046A38] font-bold">✕</button>' : ''}
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -344,7 +418,7 @@
 
         <div class="rounded-xl bg-[#f7faf8] border border-[#046A38]/15 px-3.5 py-2 text-[11px] font-semibold text-[#046A38] flex flex-wrap items-center justify-between gap-2">
           <span>🛡️ <b>Ưu đãi chung:</b> ${esc(dataset.careDiscountAll || '')}</span>
-          <span class="text-[#008B56]">💡 Bấm <b>"Tính giá &amp; Trade-in"</b> trên mỗi thẻ để tính nhanh giá thực thu và copy gửi Zalo.</span>
+          <span class="text-[#008B56]">💡 Bấm <b>"Tính giá &amp; Trade-in"</b> để chọn Ngày thường / Cuối tuần / Giá Tết &amp; copy gửi Zalo.</span>
         </div>
       </div>
 
@@ -353,9 +427,9 @@
 
     const statsEl = root.querySelector('#phonePromoStats');
     statsEl.innerHTML = [
-      ['Model Phone / Tablet T12', records.length, 'bg-white border-slate-200'],
+      ['Model Phone / Tablet T01', records.length, 'bg-white border-slate-200'],
       ['Sản phẩm mới (NEW)', records.filter((x) => x.status === 'NEW').length, 'bg-white border-slate-200'],
-      ['Có Voucher Watch 5 (1.6tr)', records.filter((x) => x.voucherOpt).length, 'bg-white border-slate-200'],
+      ['Có Lì xì Tết 2027 🧧', records.filter((x) => (x.tetBonus || 0) > 0).length, 'bg-white border-slate-200'],
       ['Hỗ trợ Thu cũ Trade-in', records.filter((x) => (x.trade || []).length > 0).length, 'bg-white border-slate-200']
     ]
       .map(
@@ -403,6 +477,7 @@
         if (state.series !== 'ALL' && item.series !== state.series) return false;
         if (state.quickFilter === 'NEW' && item.status !== 'NEW') return false;
         if (state.quickFilter === 'EOL' && item.status !== 'EOL') return false;
+        if (state.quickFilter === 'TET' && !(item.tetBonus > 0)) return false;
         if (state.quickFilter === 'VOUCHER' && !item.voucherOpt) return false;
         if (state.quickFilter === 'TRADE' && !(item.trade || []).length) return false;
         if (state.quickFilter === 'GIFT' && !item.gift) return false;
@@ -428,15 +503,15 @@
       container.innerHTML = `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-[1380px] w-full text-left text-xs">
+            <table class="min-w-[1520px] w-full text-left text-xs">
               <thead class="bg-[#e8f5ee] text-[#046A38] uppercase tracking-wide font-extrabold">
                 <tr>
                   <th class="p-3 sticky left-0 bg-[#e8f5ee]">Model</th>
                   <th class="p-3 text-right">Niêm yết</th>
-                  <th class="p-3 text-right">Giảm thẳng</th>
+                  <th class="p-3 text-right">① Ngày thường</th>
+                  <th class="p-3 text-right">② Cuối tuần / GV</th>
+                  <th class="p-3 text-right bg-rose-50 text-rose-700">③ Giá Tết (15/01+)</th>
                   <th class="p-3">Chọn 2 (Voucher Watch 5)</th>
-                  <th class="p-3 text-right">Thực thu</th>
-                  <th class="p-3 text-right">Cuối tuần / GV-HSSV</th>
                   <th class="p-3">Trade-in (tối đa)</th>
                   <th class="p-3">OPPO Care</th>
                   <th class="p-3">Quà tặng</th>
@@ -448,20 +523,29 @@
                   .map(({ item, idx }) => {
                     const maxTrade = (item.trade || []).length ? Math.max(...item.trade) : 0;
                     const maxSub = (item.subsidy || []).length ? Math.max(...item.subsidy) : 0;
-                    return `<tr class="hover:bg-[#f7faf8] align-top">
-                      <td class="p-3 sticky left-0 bg-white font-extrabold text-[#046A38]">
+                    return `<tr class="hover:bg-[#f7faf8] align-top ${item.status === 'EOL' ? 'bg-rose-50/35' : ''}">
+                      <td class="p-3 sticky left-0 ${item.status === 'EOL' ? 'bg-rose-50/70' : 'bg-white'} font-extrabold text-[#046A38]">
                         <div>${esc(item.model)}</div>
                         ${item.status === 'NEW' ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] bg-[#046A38] text-white">NEW</span>' : ''}
-                        ${item.status === 'EOL' ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800">CLEAR / EOL</span>' : ''}
+                        ${item.status === 'EOL' ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] bg-rose-600 text-white">CLEAR TỒN</span>' : ''}
                       </td>
                       <td class="p-3 text-right whitespace-nowrap text-slate-500 line-through">${fmtVnd(item.rrp)}</td>
-                      <td class="p-3 text-right whitespace-nowrap font-bold text-rose-600">-${fmtShort(item.discount)}</td>
-                      <td class="p-3 max-w-[200px] text-[#008B56] font-semibold">${item.voucherOpt ? esc(item.voucherOpt.raw) : '—'}</td>
-                      <td class="p-3 text-right whitespace-nowrap font-extrabold text-[#046A38]">${fmtVnd(item.net)}</td>
-                      <td class="p-3 text-right whitespace-nowrap font-extrabold text-[#008B56]">${fmtVnd(item.weekendNet)} <span class="text-[10px] text-rose-600">(-${fmtShort(item.weekend)})</span></td>
+                      <td class="p-3 text-right whitespace-nowrap font-extrabold text-[#046A38]">
+                        ${fmtVnd(item.net)}
+                        <div class="text-[10px] font-bold text-rose-600">-${fmtShort(item.discount)}</div>
+                      </td>
+                      <td class="p-3 text-right whitespace-nowrap font-extrabold text-[#008B56]">
+                        ${fmtVnd(item.weekendNet)}
+                        <div class="text-[10px] font-bold text-amber-700">-${fmtShort(item.weekend)}</div>
+                      </td>
+                      <td class="p-3 text-right whitespace-nowrap font-extrabold text-rose-700 bg-rose-50/50">
+                        ${fmtVnd(item.tetNet || item.weekendNet)}
+                        ${item.tetBonus > 0 ? `<div class="text-[10px] font-bold text-rose-600">🧧 -${fmtShort(item.tetBonus)}</div>` : '<div class="text-[10px] text-slate-400">Như giá ②</div>'}
+                      </td>
+                      <td class="p-3 max-w-[190px] text-[#008B56] font-semibold">${item.voucherOpt ? esc(item.voucherOpt.raw) : '—'}</td>
                       <td class="p-3 whitespace-nowrap font-bold text-[#046A38]">${maxTrade ? `Đến ${fmtShort(maxTrade)}${maxSub ? ` (+${fmtShort(maxSub)})` : ''}` : '—'}</td>
-                      <td class="p-3 max-w-[240px] whitespace-pre-line text-slate-700">${esc(item.careGift || '—')}</td>
-                      <td class="p-3 max-w-[220px] whitespace-pre-line text-slate-700">${esc(item.gift || '—')}</td>
+                      <td class="p-3 max-w-[230px] whitespace-pre-line text-slate-700">${esc(item.careGift || '—')}</td>
+                      <td class="p-3 max-w-[210px] whitespace-pre-line text-slate-700">${esc(item.gift || '—')}</td>
                       <td class="p-3 text-center whitespace-nowrap">
                         <button type="button" data-open-calc="${idx}" class="px-2.5 py-1.5 rounded-lg bg-[#046A38] hover:bg-[#024B27] text-white text-[11px] font-bold">Tính giá</button>
                       </td>
@@ -484,10 +568,10 @@
                 item.status === 'NEW'
                   ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#046A38] text-white">NEW</span>'
                   : item.status === 'EOL'
-                  ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">CLEAR / EOL</span>'
+                  ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">CLEAR TỒN</span>'
                   : '';
               return `
-                <div class="bg-white rounded-2xl border border-slate-200 hover:border-[#046A38]/50 p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3">
+                <div class="bg-white rounded-2xl border ${item.status === 'EOL' ? 'border-rose-200' : 'border-slate-200'} hover:border-[#046A38]/50 p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3">
                   <div>
                     <div class="flex items-start justify-between gap-2">
                       <div>
@@ -501,15 +585,20 @@
                       <div class="text-right shrink-0">
                         <div class="text-[11px] text-slate-400 line-through tabular-nums">${fmtVnd(item.rrp)}</div>
                         <div class="text-lg font-extrabold text-[#046A38] tabular-nums">${fmtVnd(item.net)}</div>
-                        <div class="text-[11px] font-bold text-rose-600">Giảm -${fmtShort(item.discount)}</div>
+                        <div class="text-[11px] font-bold text-rose-600">① Giảm -${fmtShort(item.discount)}</div>
                       </div>
                     </div>
 
-                    <!-- Highlight Boxes -->
+                    <!-- Highlight Boxes (② Cuối tuần & ③ Giá Tết) -->
                     <div class="mt-3 space-y-1.5 text-xs">
                       <div class="flex items-center justify-between rounded-xl bg-[#f7faf8] border border-[#046A38]/15 px-3 py-1.5">
-                        <span class="font-semibold text-[#008B56]">Cuối tuần / GV-HSSV-TXCN (-${fmtShort(item.weekend)}):</span>
+                        <span class="font-semibold text-[#008B56]">② Cuối tuần / GV-HSSV (-${fmtShort(item.weekend)}):</span>
                         <span class="font-extrabold text-[#046A38] tabular-nums">${fmtVnd(item.weekendNet)}</span>
+                      </div>
+
+                      <div class="flex items-center justify-between rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5">
+                        <span class="font-bold text-rose-700">③ Giá Tết 15/01+ ${item.tetBonus > 0 ? `(Lì xì -${fmtShort(item.tetBonus)})` : ''}:</span>
+                        <span class="font-extrabold text-rose-700 tabular-nums">${fmtVnd(item.tetNet || item.weekendNet)}</span>
                       </div>
 
                       ${item.voucherOpt ? `
@@ -559,7 +648,7 @@
       b.addEventListener('click', () => {
         state.calcModelIdx = Number(b.dataset.openCalc);
         state.calcOpt = 'cash';
-        state.calcWeekend = false;
+        state.calcTier = getDefaultPriceTier();
         state.calcTradeIdx = -1;
         state.calcSubsidyIdx = -1;
         renderCalcModal();
@@ -568,7 +657,7 @@
     container.querySelectorAll('[data-quick-copy]').forEach((b) =>
       b.addEventListener('click', () => {
         const item = dataset.records[Number(b.dataset.quickCopy)];
-        if (item) copyQuote(buildQuoteText(item, { opt: 'cash', weekend: false, tradeIdx: -1, subsidyIdx: -1 }));
+        if (item) copyQuote(buildQuoteText(item, { opt: 'cash', tier: getDefaultPriceTier(), tradeIdx: -1, subsidyIdx: -1 }));
       })
     );
   }
@@ -589,25 +678,31 @@
         const phoneSheetName = wb.SheetNames.find((n) => /phone\s*t\d+/i.test(n)) || wb.SheetNames.find((n) => /phone/i.test(n));
         if (phoneSheetName) {
           const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[phoneSheetName], { header: 1, defval: '' });
+          const headerStr = String((rows[0] || []).join(' ')).toLowerCase();
+          const hasTetCols = /gi[áa]\s*t[ếe]t|l[ìi]\s*x[ìi]/i.test(headerStr + ' ' + String((rows[1] || []).join(' ')).toLowerCase());
           const parsed = [];
           for (let i = 2; i < rows.length; i++) {
             const r = rows[i];
             const model = String(r[0] || '').trim();
-            if (!model) continue;
             const rrp = parseNumCell(r[1]);
+            if (!model || !rrp) continue;
             const discount = parseNumCell(r[2]);
             const vRaw = String(r[3] || '').trim();
             const net = parseNumCell(r[4]) || Math.max(0, rrp - discount);
             const weekend = parseNumCell(r[5]);
             const weekendNet = parseNumCell(r[6]) || Math.max(0, net - weekend);
-            const trade = [7, 8, 9, 10, 11].map((c) => parseNumCell(r[c]));
-            const subsidy = [12, 13, 14, 15].map((c) => parseNumCell(r[c]));
+            const off = hasTetCols ? 2 : 0;
+            const tetBonus = hasTetCols ? parseNumCell(r[7]) : 0;
+            const tetNet = hasTetCols ? (parseNumCell(r[8]) || Math.max(0, weekendNet - tetBonus)) : weekendNet;
+            const trade = [7, 8, 9, 10, 11].map((c) => parseNumCell(r[c + off]));
+            const subsidy = [12, 13, 14, 15].map((c) => parseNumCell(r[c + off]));
             const series = /pad/i.test(model) ? 'Tablet' : /^find/i.test(model) ? 'Find' : /^reno/i.test(model) ? 'Reno' : 'A';
             let voucherOpt = null;
             if (vRaw) {
               const m = vRaw.match(/^([\d.,]+)/);
               voucherOpt = { cashDiscount: m ? parseNumCell(m[1]) : 0, voucherText: vRaw.replace(/^[\d.,]+\s*\+?\s*/, ''), raw: vRaw };
             }
+            const statusText = String(r[19 + off] || '') + ' ' + String(r[20 + off] || '');
             parsed.push({
               model,
               series,
@@ -617,14 +712,16 @@
               net,
               weekend,
               weekendNet,
+              tetBonus,
+              tetNet,
               trade: trade.some((v) => v > 0) ? trade : [],
               subsidy,
-              careGift: String(r[16] || '').trim(),
-              careDiscount: String(r[17] || '').trim() || dataset.careDiscountAll,
-              gift: String(r[18] || '').trim(),
-              note: String(r[19] || '').trim(),
-              status: /new/i.test(String(r[19] || '') + ' ' + String(r[20] || '')) ? 'NEW' : /eol|clear/i.test(String(r[19] || '') + ' ' + String(r[20] || '')) ? 'EOL' : 'Normal',
-              zero: /c[oó]/i.test(String(r[21] || ''))
+              careGift: String(r[16 + off] || '').trim(),
+              careDiscount: String(r[17 + off] || '').trim() || dataset.careDiscountAll,
+              gift: String(r[18 + off] || '').trim(),
+              note: String(r[19 + off] || '').trim(),
+              status: /new/i.test(statusText) ? 'NEW' : /eol|clear/i.test(statusText) ? 'EOL' : 'Normal',
+              zero: /c[oó]/i.test(String(r[21 + off] || ''))
             });
           }
           if (parsed.length) {

@@ -41,7 +41,7 @@
     const bundlePrice = computeBundlePrice(item);
     const voucherPrice = computeVoucherPrice(item);
     const lines = [
-      `🎧 BÁO GIÁ ${item.model} (CTKM T12)`,
+      `🎧 BÁO GIÁ ${item.model} (CTKM T01/2027)`,
       `• Giá niêm yết: ${fmtVnd(item.retail)}`,
       `• Giá bán lẻ sau KM: ${fmtVnd(item.promo || item.retail)}`
     ];
@@ -114,8 +114,9 @@
             .join('')}
         </div>
 
-        <div class="rounded-xl bg-[#f7faf8] border border-[#046A38]/15 px-3.5 py-2 text-[11px] font-semibold text-[#046A38]">
-          📌 <b>Lưu ý mua kèm:</b> ${esc(dataset.bundleRuleNote || '')}
+        <div class="rounded-xl bg-[#f7faf8] border border-[#046A38]/15 px-3.5 py-2 text-[11px] font-semibold text-[#046A38] space-y-1">
+          <div>📌 <b>Lưu ý mua kèm:</b> ${esc(dataset.bundleRuleNote || '')}</div>
+          ${dataset.bubbleNote ? `<div class="text-[#008B56]">🫧 ${esc(dataset.bubbleNote)}</div>` : ''}
         </div>
       </div>
 
