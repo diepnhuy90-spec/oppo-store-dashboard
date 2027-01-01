@@ -101,15 +101,24 @@
     });
   }
 
+  const ROLE_UI = {
+    CX: { label: 'CX', cls: 'bg-[#e8f5ee] text-[#046A38] border-[#046A38]/25' },
+    CHT: { label: 'Store Leader', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
+    KTV: { label: 'Kỹ Thuật Viên', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
+    CX_PROBATION: { label: 'CX Thử việc', cls: 'bg-amber-100 text-amber-800 border-amber-200' }
+  };
+
   let state = {
     loading: false,
     loadedOnce: false,
     error: '',
     month: '',
     selectedShopId: 'ALL',
+    selectedRole: 'ALL',
     search: '',
     shops: [],
-    allStaff: []
+    allStaff: [],
+    rawByWsId: new Map()
   };
 
   function getDefaultMonth() {
@@ -207,11 +216,11 @@
       } catch (e) { /* fallback below */ }
     }
 
-    // Staff roles & personal targets from workspace commission policy
+    // Staff roles & personal targets from workspace commission policy (staffProfiles)
     const policy = data.meta?.commissionPolicy || data.commissionPolicy || {};
-    const staffConfigs = policy.staffConfigs || policy.staff || {};
+    const staffProfiles = policy.staffProfiles || policy.staffConfigs || policy.staff || {};
     const cfgByNorm = new Map();
-    Object.entries(staffConfigs).forEach(([k, v]) => {
+    Object.entries(staffProfiles).forEach(([k, v]) => {
       if (v && typeof v === 'object') {
         cfgByNorm.set(normText(v.name || k), v);
       }
@@ -239,11 +248,12 @@
 
         const cfg = cfgByNorm.get(sk) || {};
         const ls = commByNorm.get(sk);
-        const role = ls?.role || cfg.role || (/diep nhu y/i.test(sk) ? 'CHT' : 'CX');
-        const pTarget = Number(ls?.personalTarget || cfg.target || cfg.personalTarget || 0) || 0;
+        const role = cfg.role || ls?.role || (/diep nhu y/i.test(sk) ? 'CHT' : 'CX');
+        const pTarget = Number(cfg.personalTarget || cfg.target || ls?.personalTarget || 0) || 0;
 
         const cur = staffMap.get(sk) || {
           key: `${row.id}::${sk}`,
+          staffKey: sk,
           wsId: row.id,
           shopName: shortShop,
           fullShopName: shopName,
@@ -370,10 +380,14 @@
       const targetByUser = new Map();
       (tgtRes.data || []).forEach((t) => targetByUser.set(t.user_id, t.targets || {}));
 
+      state.rawByWsId = new Map();
       const shops = (wsRes.data || [])
         .map((row) => {
           const uid = row.owner_id || String(row.id || '').replace(/^user:/, '');
-          return computeWorkspaceMetrics(row, memberById.get(uid), targetByUser.get(uid), state.month);
+          const mem = memberById.get(uid);
+          const tgt = targetByUser.get(uid);
+          state.rawByWsId.set(row.id, { row, memberInfo: mem, targetMap: tgt });
+          return computeWorkspaceMetrics(row, mem, tgt, state.month);
         })
         .sort((a, b) => b.totalPts - a.totalPts || b.totalRev - a.totalRev);
 
@@ -389,6 +403,56 @@
     } finally {
       state.loading = false;
       render();
+    }
+  }
+
+  async function updateStaffRoleOnCloud(wsId, staffKey, staffName, newRole) {
+    const entry = state.rawByWsId.get(wsId);
+    if (!entry || !entry.row) return;
+    const row = entry.row;
+    const data = row.data || {};
+    if (!data.meta) data.meta = {};
+    if (!data.meta.commissionPolicy) data.meta.commissionPolicy = {};
+    if (!data.meta.commissionPolicy.staffProfiles) data.meta.commissionPolicy.staffProfiles = {};
+
+    const existing = data.meta.commissionPolicy.staffProfiles[staffKey] || {};
+    data.meta.commissionPolicy.staffProfiles[staffKey] = {
+      ...existing,
+      name: existing.name || staffName,
+      role: newRole
+    };
+    row.data = data;
+
+    // Recompute immediately in UI
+    const updatedShop = computeWorkspaceMetrics(row, entry.memberInfo, entry.targetMap, state.month);
+    state.shops = state.shops
+      .map((s) => (s.wsId === wsId ? updatedShop : s))
+      .sort((a, b) => b.totalPts - a.totalPts || b.totalRev - a.totalRev);
+    state.allStaff = state.shops
+      .flatMap((s) => s.staffList)
+      .sort((a, b) => b.points - a.points || b.revenue - a.revenue);
+    render();
+
+    // Persist to Supabase Cloud
+    try {
+      const client = window.SupabaseAuth?.getClient ? window.SupabaseAuth.getClient() : null;
+      const cfg = window.AppStore?.getConfig ? window.AppStore.getConfig() : {};
+      const table = cfg.supabaseTable || 'dashboard_state';
+      if (client) {
+        const { error } = await client
+          .from(table)
+          .update({ data, updated_at: new Date().toISOString() })
+          .eq('id', wsId);
+        if (error) throw error;
+        const rLabel = ROLE_UI[newRole]?.label || newRole;
+        if (typeof window.showToast === 'function') {
+          window.showToast(`Đã lưu vai trò ${staffName} → ${rLabel} lên Cloud!`);
+        }
+      }
+    } catch (err) {
+      if (typeof window.showToast === 'function') {
+        window.showToast(`Lỗi lưu vai trò: ${err?.message || 'Không xác định'}`, 'error');
+      }
     }
   }
 
@@ -412,11 +476,19 @@
       return normText(s.shopName + ' ' + s.shortShop + ' ' + s.ownerName).includes(q);
     });
 
-    const filteredStaff = state.allStaff.filter((st) => {
-      if (state.selectedShopId !== 'ALL' && st.wsId !== state.selectedShopId) return false;
-      if (q && !normText(st.name + ' ' + st.shopName + ' ' + st.role).includes(q)) return false;
+    const staffInShop = state.allStaff.filter((st) => state.selectedShopId === 'ALL' || st.wsId === state.selectedShopId);
+    const filteredStaff = staffInShop.filter((st) => {
+      if (state.selectedRole !== 'ALL' && st.role !== state.selectedRole) return false;
+      if (q && !normText(st.name + ' ' + st.shopName + ' ' + (ROLE_UI[st.role]?.label || st.role)).includes(q)) return false;
       return true;
     });
+
+    const roleCounts = {
+      ALL: staffInShop.length,
+      CX: staffInShop.filter((s) => s.role === 'CX').length,
+      CHT: staffInShop.filter((s) => s.role === 'CHT').length,
+      KTV: staffInShop.filter((s) => s.role === 'KTV').length
+    };
 
     root.innerHTML = `
       <!-- Header Banner -->
@@ -549,10 +621,27 @@
 
         <!-- Section 2: All Staff Across All Regions -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 class="text-base font-extrabold text-[#046A38]">2. Tất Cả Nhân Viên Toàn Khu Vực (${filteredStaff.length})</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Xếp hạng tổng hợp theo điểm KPI từ tất cả các cửa hàng.</p>
+              <p class="text-xs text-slate-500 mt-0.5">Xếp hạng theo điểm KPI • Admin có thể bấm trực tiếp vào nhãn vai trò trên mỗi thẻ để đổi vị trí (CX / Store Leader / KTV) và tự lưu lên Cloud.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${[
+                ['ALL', `Tất cả (${roleCounts.ALL})`],
+                ['CX', `CX (${roleCounts.CX})`],
+                ['CHT', `Store Leader (${roleCounts.CHT})`],
+                ['KTV', `Kỹ Thuật Viên (${roleCounts.KTV})`]
+              ]
+                .map(
+                  ([code, label]) =>
+                    `<button type="button" data-allreg-role="${code}" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                      state.selectedRole === code
+                        ? 'bg-[#046A38] text-white border-[#046A38]'
+                        : 'bg-[#f7faf8] text-[#046A38] border-slate-200 hover:border-[#046A38]/40'
+                    }">${label}</button>`
+                )
+                .join('')}
             </div>
           </div>
 
@@ -564,6 +653,7 @@
                   const barW = Math.max(0, Math.min(100, Math.round(st.pct)));
                   const ring = st.pct >= 100 ? '#10B981' : st.pct >= 80 ? '#F59E0B' : '#E11D48';
                   const pctCls = st.pct >= 100 ? 'text-emerald-700' : st.pct >= 80 ? 'text-amber-700' : 'text-rose-600';
+                  const roleUi = ROLE_UI[st.role] || ROLE_UI.CX;
                   const avUrl = findCxAvatar(st.name);
                   const avHtml = avUrl
                     ? `<img src="${avUrl}" alt="${esc(st.name)}" loading="lazy" class="w-12 h-12 rounded-full object-cover object-top shrink-0 bg-white" style="box-shadow:0 0 0 3px ${ring}33, 0 0 0 1.5px ${ring}" />`
@@ -580,7 +670,12 @@
                           <div class="text-sm font-extrabold text-[#046A38] truncate" title="${esc(st.name)}">${esc(st.name)}</div>
                           <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e8f5ee] text-[#046A38]">${esc(st.shopName)}</span>
-                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">${st.role === 'CHT' ? 'Leader' : esc(st.role)}</span>
+                            <select data-role-ws="${esc(st.wsId)}" data-role-sk="${esc(st.staffKey)}" data-role-name="${esc(st.name)}" title="Đổi vai trò nhân viên và lưu lên Cloud" class="cursor-pointer px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border outline-none ${roleUi.cls}">
+                              <option value="CX" ${st.role === 'CX' ? 'selected' : ''}>CX</option>
+                              <option value="CHT" ${st.role === 'CHT' ? 'selected' : ''}>Store Leader</option>
+                              <option value="KTV" ${st.role === 'KTV' ? 'selected' : ''}>Kỹ Thuật Viên</option>
+                              <option value="CX_PROBATION" ${st.role === 'CX_PROBATION' ? 'selected' : ''}>CX Thử việc</option>
+                            </select>
                           </div>
                         </div>
                         <div class="text-right shrink-0">
@@ -625,6 +720,17 @@
       b.addEventListener('click', () => {
         state.selectedShopId = b.dataset.allregShop || 'ALL';
         render();
+      })
+    );
+    root.querySelectorAll('[data-allreg-role]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.selectedRole = b.dataset.allregRole || 'ALL';
+        render();
+      })
+    );
+    root.querySelectorAll('[data-role-ws]').forEach((sel) =>
+      sel.addEventListener('change', () => {
+        updateStaffRoleOnCloud(sel.dataset.roleWs, sel.dataset.roleSk, sel.dataset.roleName, sel.value);
       })
     );
     root.querySelectorAll('[data-open-workspace]').forEach((b) =>
