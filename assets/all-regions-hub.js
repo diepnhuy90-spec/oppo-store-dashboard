@@ -81,7 +81,8 @@
   }
 
   function getGcsmRev(r) {
-    return Number(r?.revenue ?? r?.amount ?? 0) || 0;
+    if ((Number(r?.points) || 0) <= 0) return 0;
+    return Number(r?.retail_price ?? r?.revenue ?? r?.amount ?? 0) || 0;
   }
 
   function cleanStaffName(r, src) {

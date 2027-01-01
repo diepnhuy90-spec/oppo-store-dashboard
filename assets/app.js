@@ -18,7 +18,7 @@
     }
     return Number(r?.retail_revenue) || 0;
   };
-  const getGcsmRevenue = (r) => Number(r?.retail_price) || 0;
+  const getGcsmRevenue = (r) => ((Number(r?.points) || 0) > 0 ? Number(r?.retail_price) || 0 : 0);
 
   let lastCommissionLedger = null;
 

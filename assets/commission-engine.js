@@ -449,7 +449,7 @@
       }
       return toNum(r?.retail_revenue);
     }
-    return toNum(r?.retail_price || r?.receivable);
+    return toNum(r?.points) > 0 ? toNum(r?.retail_price || r?.receivable) : 0;
   }
 
   function createEmptyStaffBucket(key, name, profile) {
