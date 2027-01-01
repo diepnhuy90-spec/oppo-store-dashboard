@@ -13,12 +13,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=20270101-4" />
-  <link rel="stylesheet" href="assets/u238-status-bars.css?v=20270101-4" />
-  <link rel="stylesheet" href="assets/u257-responsive-preview.css?v=20270101-4" />
-  <link rel="stylesheet" href="assets/u047-commission-period.css?v=20270101-4" />
-  <link rel="stylesheet" href="assets/u341-banner-constellation.css?v=20270101-4" />
-  <link rel="stylesheet" href="assets/u400-mom-multiples.css?v=20270101-4" />
+  <link rel="stylesheet" href="assets/style.css?v=20270101-5" />
+  <link rel="stylesheet" href="assets/u238-status-bars.css?v=20270101-5" />
+  <link rel="stylesheet" href="assets/u257-responsive-preview.css?v=20270101-5" />
+  <link rel="stylesheet" href="assets/u047-commission-period.css?v=20270101-5" />
+  <link rel="stylesheet" href="assets/u341-banner-constellation.css?v=20270101-5" />
+  <link rel="stylesheet" href="assets/u400-mom-multiples.css?v=20270101-5" />
   <script>
     tailwind.config = {
       theme: {
@@ -877,73 +877,121 @@
           </section>
 
           <!-- ===============================================================
-               TAB 2: SALES
+               TAB 2: SALES (Sales Analytics Hub)
                =============================================================== -->
-          <section id="tab-sales" class="tab-content hidden space-y-6">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                <h3 class="text-base font-bold text-slate-900" data-i18n="card_trend">Xu Hướng Doanh Thu &amp; Điểm Bán Theo Ngày</h3>
-                <p class="text-xs text-slate-500 mb-4">Tổng hợp từ dữ liệu bán hàng thực tế Center SO &amp; GCSM SO</p>
-                <div class="relative h-[310px]">
-                  <canvas id="dailyTrendChart"></canvas>
-                </div>
+          <section id="tab-sales" class="tab-content hidden space-y-5">
+            <!-- Header Banner -->
+            <div class="bg-gradient-to-r from-[#024B27] via-[#046A38] to-[#008B56] rounded-2xl p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Sales Analytics Hub • OPPO Experience &amp; Service Store</div>
+                <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">Phân Tích Bán Hàng Chuyên Sâu</h2>
+                <p class="text-xs sm:text-sm text-emerald-50/90 mt-1">Theo dõi ASP giá máy trung bình, tỷ lệ bán kèm IoT / OPPO Care / MDCL, phân khúc giá Phone, nhịp bán theo thứ &amp; hiệu suất từng CX.</p>
               </div>
-              <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
-                <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="card_donut">Cơ Cấu Điểm Đạt Được</h3>
-                <p class="text-xs text-slate-500 mb-4">Tỷ trọng đóng góp điểm theo danh mục</p>
-                <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
-                  <canvas id="categoryDoughnutChart"></canvas>
+            </div>
+
+            <!-- Row 1: 5 Executive Sales KPIs -->
+            <div id="salesHubKpis" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+
+            <!-- Row 2: Price Segments & Day-of-Week Rhythm + Attach Rate & Doughnut -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div id="salesSegmentPanel" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between"></div>
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-4">
+                <div>
+                  <h3 class="text-sm font-extrabold text-[#046A38] uppercase tracking-wide">Tỷ Lệ Bán Kèm (Attach Rate)</h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Số lượng IoT / Care / MDCL bán kèm trên mỗi máy Phone</p>
+                  <div id="salesAttachGauges" class="mt-3 space-y-2.5"></div>
+                </div>
+                <div class="pt-3 border-t border-slate-100 flex-1 flex flex-col">
+                  <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-extrabold text-[#046A38]" data-i18n="card_donut">Cơ Cấu Điểm Đạt Được</h3>
+                    <span class="text-[11px] text-slate-500">Theo danh mục</span>
+                  </div>
+                  <div class="relative flex-1 min-h-[200px] flex items-center justify-center">
+                    <canvas id="categoryDoughnutChart"></canvas>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- Dynamic Staff Daily Trend Chart -->
+            <!-- Row 3: Unified Trend Switcher (Daily Revenue/Points vs Staff Daily Contribution) -->
             <div id="staffTrendSection" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <div>
-                  <h3 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                    <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
-                    <span data-i18n="card_staff_trend">Xu Hướng Đóng Góp Nhân Sự Theo Ngày</span>
-                  </h3>
-                  <p class="text-xs text-slate-500 mt-0.5">Theo dõi nhịp bán hàng mỗi ngày của Top 5 nhân viên (hoặc nhân viên đang lọc)</p>
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                <div id="salesTrendTabBar" class="inline-flex rounded-xl bg-slate-100 p-1 self-start">
+                  <button type="button" data-sales-trend-tab="daily" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#046A38] text-white shadow-sm transition">📈 Doanh thu &amp; Điểm theo ngày</button>
+                  <button type="button" data-sales-trend-tab="staff" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-[#046A38] transition">👥 Đóng góp nhân sự theo ngày</button>
                 </div>
-                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
-                  <button type="button" data-staff-metric="points" class="staff-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm">Điểm KPI</button>
+                <div id="salesStaffMetricWrap" class="hidden inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold self-start">
+                  <button type="button" data-staff-metric="points" class="staff-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-[#046A38] shadow-sm">Điểm KPI</button>
                   <button type="button" data-staff-metric="revenue" class="staff-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600">Doanh thu</button>
                   <button type="button" data-staff-metric="qty" class="staff-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600">Số lượng</button>
                 </div>
               </div>
-              <div class="relative h-[290px]">
+              <div id="salesDailyTrendPane" class="relative h-[300px]">
+                <canvas id="dailyTrendChart"></canvas>
+              </div>
+              <div id="salesStaffTrendPane" class="hidden relative h-[300px]">
                 <canvas id="staffTrendChart"></canvas>
               </div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <h3 class="text-base font-bold text-slate-900 mb-1" data-i18n="card_top_products">Top 10 Sản Phẩm / Model Bán Chạy Nhất</h3>
-              <p class="text-xs text-slate-500 mb-4">Xếp hạng theo tổng điểm đóng góp và số lượng xuất bán</p>
+            <!-- Row 4: Interactive Top Selling Products -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-[#046A38]" data-i18n="card_top_products">Top Sản Phẩm / Model Bán Chạy Nhất</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Lọc nhanh theo nhóm hàng &amp; sắp xếp theo Điểm KPI, Doanh thu hoặc Số lượng</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="salesTopSearchInput" type="search" placeholder="Tìm nhanh model..." class="border border-[#046A38]/25 focus:border-[#046A38] rounded-xl px-3 py-1.5 text-xs font-medium outline-none w-44" />
+                  <div id="salesTopSortBtns" class="inline-flex rounded-lg bg-slate-100 p-0.5">
+                    <button type="button" data-sales-top-sort="points" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#046A38] text-white shadow-sm">Điểm KPI</button>
+                    <button type="button" data-sales-top-sort="rev" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600">Doanh thu</button>
+                    <button type="button" data-sales-top-sort="qty" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600">Số lượng</button>
+                  </div>
+                </div>
+              </div>
+              <div id="salesTopCatPills" class="flex flex-wrap gap-1.5"></div>
               <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                   <thead>
-                    <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-[#008B56]">
                       <th class="py-2.5 pr-2">#</th>
                       <th class="py-2.5 px-2">Tên sản phẩm / Model</th>
                       <th class="py-2.5 px-2">Nhóm</th>
-                      <th class="py-2.5 px-2 text-right">Số lượng</th>
+                      <th class="py-2.5 px-2 text-right">SL</th>
+                      <th class="py-2.5 px-2 text-right">Giá TB</th>
                       <th class="py-2.5 px-2 text-right">Doanh thu</th>
                       <th class="py-2.5 pl-2 text-right">Tổng điểm</th>
                     </tr>
                   </thead>
-                  <tbody id="topProductsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                  <tbody id="salesTopProductsBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                  <tbody id="topProductsTableBody" class="hidden"></tbody>
                 </table>
               </div>
             </div>
 
-            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
-                <div>
-                  <h3 class="text-base font-bold text-slate-900">Đánh Giá &amp; Kế Hoạch Hành Động Theo Nhân Viên</h3>
-                  <p class="text-xs text-slate-500 mt-1">Tự động tổng hợp kết quả Center SO và GCSM SO theo bộ lọc.</p>
-                </div>
+            <!-- Row 5: Staff Mix Comparison + Assessment -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div>
+                <h3 class="text-base font-extrabold text-[#046A38]">Hiệu Suất Bán Hàng &amp; Kế Hoạch Hành Động Theo Nhân Viên</h3>
+                <p class="text-xs text-slate-500 mt-0.5">So sánh trực quan SL Phone, giá máy trung bình (ASP), khả năng bán kèm IoT / Care / MDCL và đánh giá chi tiết từng nhân sự.</p>
+              </div>
+              <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-[#e8f5ee] text-[#046A38] text-[11px] font-extrabold uppercase">
+                    <tr>
+                      <th class="py-2.5 px-3">Nhân viên</th>
+                      <th class="py-2.5 px-2 text-right">SL Phone</th>
+                      <th class="py-2.5 px-2 text-right">ASP Phone</th>
+                      <th class="py-2.5 px-2 text-right">SL IoT</th>
+                      <th class="py-2.5 px-2 text-right">Care / MDCL</th>
+                      <th class="py-2.5 px-2 text-right">Tỷ lệ kèm</th>
+                      <th class="py-2.5 px-2 text-right">Doanh thu</th>
+                      <th class="py-2.5 px-3 text-right">Tổng điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody id="salesStaffMixBody" class="divide-y divide-slate-100"></tbody>
+                </table>
               </div>
               <div id="mgStaffAssessment" class="space-y-4"></div>
             </section>
@@ -1942,32 +1990,33 @@
   </aside>
 
   <!-- Core Scripts -->
-  <script src="assets/config.js?v=20270101-4"></script>
-  <script src="data/default-data.js?v=20270101-4"></script>
-  <script src="data/public-snapshot.js?v=20270101-4"></script>
-  <script src="data/promotions-t12.js?v=20270101-4"></script>
-  <script src="data/promotions-phone-t12.js?v=20270101-4"></script>
-  <script src="data/installment-t01.js?v=20270101-4"></script>
-  <script src="assets/store.js?v=20270101-4"></script>
-  <script src="assets/rule-engine.js?v=20270101-4"></script>
-  <script src="assets/commission-engine.js?v=20270101-4"></script>
-  <script src="assets/tech-kpi-engine.js?v=20270101-4"></script>
-  <script src="assets/admin-lock.js?v=20270101-4"></script>
-  <script src="assets/supabase-auth.js?v=20270101-4"></script>
-  <script src="assets/supabase-sync.js?v=20270101-4"></script>
-  <script src="assets/tech-kpi-ui.js?v=20270101-4"></script>
-  <script src="assets/target-gauge.js?v=20270101-4"></script>
-  <script src="assets/app.js?v=20270101-4"></script>
-  <script src="assets/gemini-copilot.js?v=20270101-4"></script>
-  <script src="assets/phone-promotions.js?v=20270101-4"></script>
-  <script src="assets/promotions.js?v=20270101-4"></script>
-  <script src="assets/installment-promotions.js?v=20270101-4"></script>
-  <script src="assets/i18n-engine.js?v=20270101-4"></script>
-  <script src="assets/lucian-ux.js?v=20270101-4"></script>
-  <script src="assets/u257-responsive-preview.js?v=20270101-4"></script>
-  <script src="assets/u047-commission-period.js?v=20270101-4"></script>
-  <script src="assets/u341-banner-constellation.js?v=20270101-4"></script>
-  <script src="assets/u400-mom-multiples.js?v=20270101-4"></script>
-  <script src="assets/hope-ui-theme.js?v=20270101-4"></script>
+  <script src="assets/config.js?v=20270101-5"></script>
+  <script src="data/default-data.js?v=20270101-5"></script>
+  <script src="data/public-snapshot.js?v=20270101-5"></script>
+  <script src="data/promotions-t12.js?v=20270101-5"></script>
+  <script src="data/promotions-phone-t12.js?v=20270101-5"></script>
+  <script src="data/installment-t01.js?v=20270101-5"></script>
+  <script src="assets/store.js?v=20270101-5"></script>
+  <script src="assets/rule-engine.js?v=20270101-5"></script>
+  <script src="assets/commission-engine.js?v=20270101-5"></script>
+  <script src="assets/tech-kpi-engine.js?v=20270101-5"></script>
+  <script src="assets/admin-lock.js?v=20270101-5"></script>
+  <script src="assets/supabase-auth.js?v=20270101-5"></script>
+  <script src="assets/supabase-sync.js?v=20270101-5"></script>
+  <script src="assets/tech-kpi-ui.js?v=20270101-5"></script>
+  <script src="assets/target-gauge.js?v=20270101-5"></script>
+  <script src="assets/app.js?v=20270101-5"></script>
+  <script src="assets/gemini-copilot.js?v=20270101-5"></script>
+  <script src="assets/phone-promotions.js?v=20270101-5"></script>
+  <script src="assets/promotions.js?v=20270101-5"></script>
+  <script src="assets/installment-promotions.js?v=20270101-5"></script>
+  <script src="assets/i18n-engine.js?v=20270101-5"></script>
+  <script src="assets/lucian-ux.js?v=20270101-5"></script>
+  <script src="assets/u257-responsive-preview.js?v=20270101-5"></script>
+  <script src="assets/u047-commission-period.js?v=20270101-5"></script>
+  <script src="assets/u341-banner-constellation.js?v=20270101-5"></script>
+  <script src="assets/u400-mom-multiples.js?v=20270101-5"></script>
+  <script src="assets/sales-analytics-hub.js?v=20270101-5"></script>
+  <script src="assets/hope-ui-theme.js?v=20270101-5"></script>
 </body>
 </html>

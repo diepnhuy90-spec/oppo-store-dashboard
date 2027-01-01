@@ -1714,6 +1714,14 @@
         .join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">Chưa có dữ liệu</td></tr>';
 
     renderStaffAssessment();
+    if (window.SalesAnalyticsHub && typeof window.SalesAnalyticsHub.render === 'function') {
+      window.SalesAnalyticsHub.render({
+        centerRecords: center,
+        gcsmRecords: gcsm,
+        getCenterRev: getCenterRevenue,
+        getGcsmRev: getGcsmRevenue
+      });
+    }
   }
 
   function renderStaffAssessment() {
