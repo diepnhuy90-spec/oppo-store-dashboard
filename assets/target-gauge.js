@@ -6,7 +6,7 @@
  */
 (function () {
   let selectedCardId = 'SHOP';
-  let tierMode = 'category'; // 'category' | 'staff'
+  let tierMode = 'staff'; // 'staff' (% Target cá nhân) | 'category' (Cơ cấu tỷ trọng điểm bán)
   let eventsBound = false;
 
   const esc = (v) =>
@@ -265,7 +265,17 @@
     const container = document.getElementById('tgTierPills');
     if (!container) return;
 
+    const headingEl = document.getElementById('tgTierHeading');
+    if (headingEl) {
+      headingEl.textContent = tierMode === 'staff' ? 'Phân Bổ Mức Độ Hoàn Thành' : 'Cơ Cấu Điểm Bán Theo Nhóm Hàng';
+    }
+
+    const isShareMode = tierMode === 'category';
+    const shopItem = items.find((i) => i.id === 'SHOP') || { actual: 0, target: 0, pct: 0 };
     let rows = [];
+    let totalSharePts = 0;
+    let maxCatActual = 0;
+
     if (tierMode === 'staff') {
       rows = items
         .filter((it) => it.id !== 'SHOP')
@@ -276,28 +286,33 @@
           pct: Math.max(0, Number(it.pct) || 0),
           actual: it.actual,
           target: it.target,
+          qty: 0,
           clickable: true,
           staffKey: it.name,
           catKey: ''
         }));
     } else {
       const subCats = (data?.categories || []).filter((c) => c.key !== 'TOTAL');
-      rows = subCats.map((c) => {
-        const t = Number(c.target) || 0;
-        const a = Number(c.actual) || 0;
-        const p = t > 0 ? (a / t) * 100 : a > 0 ? 100 : 0;
-        return {
-          id: `CAT:${c.key}`,
-          fullName: c.name || c.key,
-          label: c.name || c.key,
-          pct: Math.max(0, p),
-          actual: a,
-          target: t,
-          clickable: false,
-          staffKey: '',
-          catKey: c.key
-        };
-      });
+      totalSharePts = subCats.reduce((s, c) => s + Math.max(0, Number(c.actual) || 0), 0);
+      maxCatActual = subCats.reduce((m, c) => Math.max(m, Number(c.actual) || 0), 0);
+      rows = subCats
+        .map((c) => {
+          const a = Math.max(0, Number(c.actual) || 0);
+          const sharePct = totalSharePts > 0 ? (a / totalSharePts) * 100 : 0;
+          return {
+            id: `CAT:${c.key}`,
+            fullName: c.name || c.key,
+            label: c.name || c.key,
+            pct: sharePct,
+            actual: a,
+            target: totalSharePts,
+            qty: Number(c.qty) || 0,
+            clickable: false,
+            staffKey: '',
+            catKey: c.key
+          };
+        })
+        .sort((a, b) => b.actual - a.actual);
     }
 
     if (!rows.length) {
@@ -305,20 +320,36 @@
       return;
     }
 
-    const okCount = rows.filter((r) => r.pct >= 100).length;
-    const midCount = rows.filter((r) => r.pct >= 80 && r.pct < 100).length;
-    const lowCount = rows.filter((r) => r.pct < 80).length;
-    const shopItem = items.find((i) => i.id === 'SHOP') || { actual: 0, target: 0, pct: 0 };
+    let pulseCls = '';
+    let hdTitle = '';
+    let hdSub = '';
+    let hdPill = '';
 
-    const pulseCls = lowCount === 0 ? '' : okCount + midCount > 0 ? 'is-warn' : 'is-danger';
-    const hdTitle =
-      okCount === rows.length
-        ? 'Tất cả chỉ tiêu đều đạt ≥100%'
-        : okCount + midCount > 0
-        ? `${okCount} đạt chuẩn • ${midCount} cận đích • ${lowCount} cần đẩy`
-        : `${lowCount}/${rows.length} ${tierMode === 'staff' ? 'nhân viên' : 'nhóm hàng'} đang dưới 80%`;
-    const hdSub = `Tổng Store: ${fmtNum(shopItem.actual)} / ${fmtNum(shopItem.target)} điểm (${(Math.round(shopItem.pct * 10) / 10)}%)`;
-    const hdPill = `${rows.length} ${tierMode === 'staff' ? 'nhân viên' : 'nhóm'}`;
+    if (isShareMode) {
+      const topRow = rows[0];
+      const activeCats = rows.filter((r) => r.actual > 0).length;
+      const topPct = topRow ? Math.round(topRow.pct * 10) / 10 : 0;
+      pulseCls = totalSharePts > 0 ? '' : 'is-warn';
+      hdTitle =
+        totalSharePts > 0 && topRow
+          ? `Nhóm dẫn đầu: ${topRow.label} (${topPct}% • ${fmtNum(topRow.actual)}đ)`
+          : 'Chưa phát sinh điểm bán theo nhóm hàng';
+      hdSub = `Tổng Store: ${fmtNum(shopItem.actual)} / ${fmtNum(shopItem.target)} điểm Target (${Math.round(shopItem.pct * 10) / 10}%) • ${activeCats}/${rows.length} nhóm có bán`;
+      hdPill = `${rows.length} nhóm`;
+    } else {
+      const okCount = rows.filter((r) => r.pct >= 100).length;
+      const midCount = rows.filter((r) => r.pct >= 80 && r.pct < 100).length;
+      const lowCount = rows.filter((r) => r.pct < 80).length;
+      pulseCls = lowCount === 0 ? '' : okCount + midCount > 0 ? 'is-warn' : 'is-danger';
+      hdTitle =
+        okCount === rows.length
+          ? 'Tất cả nhân viên đều đạt ≥100%'
+          : okCount + midCount > 0
+          ? `${okCount} đạt chuẩn • ${midCount} cận đích • ${lowCount} cần đẩy`
+          : `${lowCount}/${rows.length} nhân viên đang dưới 80%`;
+      hdSub = `Tổng Store: ${fmtNum(shopItem.actual)} / ${fmtNum(shopItem.target)} điểm (${Math.round(shopItem.pct * 10) / 10}%)`;
+      hdPill = `${rows.length} nhân viên`;
+    }
 
     container.innerHTML = '';
     const root = document.createElement('div');
@@ -354,17 +385,26 @@
         hxWrap.classList.remove('is-open');
         return;
       }
-      const diff = row.actual - row.target;
-      const dotColor = row.pct >= 100 ? '#10B981' : row.pct >= 80 ? '#F59E0B' : '#E11D48';
       const recentList = getRecentSalesForRow(data, row);
+      const pctRound = Math.round(row.pct * 10) / 10;
+
+      let summaryLine = '';
+      if (isShareMode) {
+        const dotColor = row.actual > 0 ? '#10B981' : '#F59E0B';
+        summaryLine = `<p><i style="background:${dotColor}"></i><span>Đã bán ${fmtNum(row.actual)} điểm (${fmtNum(row.qty)} SP) • Đóng góp ${pctRound}% tổng điểm Store</span><small>${fmtNum(row.actual)}đ</small></p>`;
+      } else {
+        const diff = row.actual - row.target;
+        const dotColor = row.pct >= 100 ? '#10B981' : row.pct >= 80 ? '#F59E0B' : '#E11D48';
+        summaryLine = `<p><i style="background:${dotColor}"></i><span>Thực đạt ${fmtNum(row.actual)} / ${fmtNum(row.target)} điểm</span><small>${diff >= 0 ? `Vượt +${fmtNum(diff)}đ` : `Thiếu ${fmtNum(Math.abs(diff))}đ`}</small></p>`;
+      }
 
       hxInner.innerHTML = `
         <div class="u238-hx-box">
           <div class="u238-hx-head">
-            <span>${esc(row.fullName)} (${Math.round(row.pct * 10) / 10}%)</span>
+            <span>${esc(row.fullName)} (${pctRound}%${isShareMode ? ' tỷ trọng' : ''})</span>
             <button type="button" class="u238-hx-close" aria-label="Đóng chi tiết">Đóng ✕</button>
           </div>
-          <p><i style="background:${dotColor}"></i><span>Thực đạt ${fmtNum(row.actual)} / ${fmtNum(row.target)} điểm</span><small>${diff >= 0 ? `Vượt +${fmtNum(diff)}đ` : `Thiếu ${fmtNum(Math.abs(diff))}đ`}</small></p>
+          ${summaryLine}
           ${recentList
             .map(
               (s) =>
@@ -389,18 +429,43 @@
       const col = document.createElement('div');
       col.className = 'u238-vcol';
       const pctRound = Math.round(row.pct * 10) / 10;
-      const pctCls = row.pct >= 100 ? 'is-ok' : row.pct >= 80 ? 'is-warn' : 'is-err';
-      const barTone = row.pct >= 100 ? '' : row.pct >= 80 ? 'w' : 'e';
-      const filledCount = Math.max(0, Math.min(SEGMENTS, Math.round((Math.min(100, row.pct) / 100) * SEGMENTS)));
+      const pctCls = isShareMode
+        ? row.actual > 0
+          ? 'is-ok'
+          : 'is-warn'
+        : row.pct >= 100
+        ? 'is-ok'
+        : row.pct >= 80
+        ? 'is-warn'
+        : 'is-err';
+      const barTone = isShareMode
+        ? row.actual > 0
+          ? ''
+          : 'w'
+        : row.pct >= 100
+        ? ''
+        : row.pct >= 80
+        ? 'w'
+        : 'e';
+      const fillRatio = isShareMode
+        ? maxCatActual > 0
+          ? row.actual / maxCatActual
+          : 0
+        : Math.min(100, row.pct) / 100;
+      const filledCount =
+        row.actual > 0
+          ? Math.max(1, Math.min(SEGMENTS, Math.round(fillRatio * SEGMENTS)))
+          : 0;
       const shortName = shortColLabel(row.label);
+      const ptsBottomText = isShareMode ? `${fmtNum(row.actual)}đ` : `${fmtNum(row.actual)}/${fmtNum(row.target)}`;
 
       col.innerHTML = `
         <span class="u238-vpct ${pctCls}">${pctRound}%</span>
-        <div class="u238-vbar" role="img" aria-label="${esc(row.fullName)} hoàn thành ${pctRound}%"></div>
+        <div class="u238-vbar" role="img" aria-label="${esc(row.fullName)} ${isShareMode ? `đóng góp ${pctRound}%` : `hoàn thành ${pctRound}%`}"></div>
         <button type="button" class="u238-vbtn" aria-expanded="false" title="${esc(row.fullName)}">
           <span>${esc(shortName)}</span>
         </button>
-        <span class="u238-vpts">${fmtNum(row.actual)}/${fmtNum(row.target)}</span>
+        <span class="u238-vpts">${ptsBottomText}</span>
       `;
 
       const bar = col.querySelector('.u238-vbar');
@@ -430,7 +495,9 @@
         const b = B[d];
         B.forEach((o) => o.classList.toggle('is-hl', o !== b));
 
-        const statusTxt = b._filled
+        const statusTxt = isShareMode
+          ? `Bán ${fmtNum(row.actual)}đ (${fmtNum(row.qty)} SP) · Đóng góp ${pctRound}% tổng điểm`
+          : b._filled
           ? `Đã đạt mốc ${b._stepPct}% (${fmtNum(row.actual)}/${fmtNum(row.target)}đ)`
           : `Chưa đạt mốc ${b._stepPct}% (còn thiếu ${fmtNum(Math.max(0, row.target - row.actual))}đ)`;
 
