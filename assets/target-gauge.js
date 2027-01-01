@@ -725,6 +725,29 @@
       .join('');
   }
 
+  const CX_AVATARS = [
+    { match: 'dang thi thuy huynh', avatar: 'assets/cx-avatars/thuy-huynh.jpg' },
+    { match: 'nguyen nhu ngoc', avatar: 'assets/cx-avatars/nhu-ngoc.jpg' },
+    { match: 'nguyen thanh thuong', avatar: 'assets/cx-avatars/thanh-thuong.jpg' },
+    { match: 'huynh gia hao', avatar: 'assets/cx-avatars/gia-hao.jpg' },
+    { match: 'nguyen nhu khanh', avatar: 'assets/cx-avatars/nhu-khanh.jpg' },
+    { match: 'trieu nguyen phuc khang', avatar: 'assets/cx-avatars/phuc-khang.jpg' },
+    { match: 'le thi my ai', avatar: 'assets/cx-avatars/my-ai.jpg' }
+  ];
+
+  function findCxAvatar(name) {
+    const k = normStaffKey(name).replace(/\s+/g, ' ').trim();
+    const hit = CX_AVATARS.find((p) => k.includes(p.match) || p.match.includes(k));
+    return hit ? `${hit.avatar}?v=20270101-8` : '';
+  }
+
+  function getInitials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'CX';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[parts.length - 2][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
   function render(data, ledger) {
     const section = document.getElementById('targetGaugeSection');
     const track = document.getElementById('targetCarouselTrack');
@@ -741,27 +764,61 @@
       .map((it) => {
         const active = it.id === selectedCardId;
         const st = statusTierColor(it.pct);
-        const pctText = `${Math.round(it.pct * 10) / 10}%`;
+        const pctRound = Math.round(it.pct * 10) / 10;
+        const pctText = `${pctRound}%`;
+        const barW = Math.max(0, Math.min(100, Math.round(it.pct)));
+        const ringColor = it.pct >= 100 ? '#10B981' : it.pct >= 80 ? '#F59E0B' : '#E11D48';
+        const barBg = it.pct >= 100 ? '#046A38' : it.pct >= 80 ? '#D97706' : '#E11D48';
+        const avatarUrl = it.role === 'SHOP' ? '' : findCxAvatar(it.name);
+
+        let avatarHtml = '';
+        if (it.role === 'SHOP') {
+          avatarHtml = `
+            <div class="w-12 h-12 rounded-full bg-gradient-to-br from-[#024B27] to-[#008B56] flex items-center justify-center shadow-sm shrink-0 p-1.5" style="box-shadow:0 0 0 3px ${ringColor}33, 0 0 0 1.5px ${ringColor}">
+              <img src="assets/brand-logo.png?v=20261211-1" alt="Store" class="w-full h-full object-contain rounded-full bg-white/95 p-0.5" />
+            </div>`;
+        } else if (avatarUrl) {
+          avatarHtml = `
+            <img src="${avatarUrl}" alt="${esc(it.name)}" loading="lazy" class="w-12 h-12 rounded-full object-cover object-top shadow-sm shrink-0 bg-white" style="box-shadow:0 0 0 3px ${ringColor}33, 0 0 0 1.5px ${ringColor}" />`;
+        } else {
+          avatarHtml = `
+            <div class="w-12 h-12 rounded-full flex items-center justify-center text-sm font-extrabold text-white shadow-sm shrink-0" style="background:linear-gradient(135deg,#046A38,#008B56);box-shadow:0 0 0 3px ${ringColor}33, 0 0 0 1.5px ${ringColor}">
+              ${esc(getInitials(it.name))}
+            </div>`;
+        }
+
+        const roleLabel = it.role === 'SHOP' ? 'Chỉ tiêu cửa hàng' : it.role === 'CHT' ? 'Store Leader' : `Vai trò ${formatRoleDisplay(it.role)}`;
+        const targetLabel = `${fmtNum(it.target)}đ${it.targetNote ? it.targetNote : ''}`;
+
         return `
           <button type="button" data-tg-card="${esc(it.id)}" class="tg-kpi-card ${active ? 'tg-kpi-card-active' : ''}">
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[#008B56] dark:text-emerald-300 font-bold">Thực đạt</span>
-              <span class="text-[15px] font-extrabold text-[#046A38] dark:text-white tabular-nums">${fmtNum(it.actual)}</span>
+            <div class="flex items-center gap-2.5 mb-2.5">
+              ${avatarHtml}
+              <div class="min-w-0 flex-1 text-left">
+                <div class="text-[13px] font-extrabold text-[#046A38] dark:text-emerald-200 leading-tight truncate" title="${esc(it.name)}">${esc(it.name)}</div>
+                <div class="text-[10.5px] font-semibold text-[#008B56] dark:text-slate-300 truncate mt-0.5">${esc(roleLabel)}</div>
+              </div>
             </div>
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-[#008B56] dark:text-emerald-300 font-bold">Target</span>
-              <span class="text-[13px] font-bold text-[#046A38]/85 dark:text-slate-200 tabular-nums">${fmtNum(it.target)}${esc(it.targetNote)}</span>
+
+            <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-[#f7faf8] dark:bg-slate-800/80 border border-[#046A38]/12 dark:border-slate-700 px-2.5 py-2 mb-2.5 text-left">
+              <div>
+                <div class="text-[10px] font-bold text-[#008B56] dark:text-emerald-300">Thực đạt</div>
+                <div class="text-[15px] font-extrabold text-[#046A38] dark:text-white tabular-nums leading-tight mt-0.5">${fmtNum(it.actual)}<span class="text-[10px] font-bold ml-0.5">đ</span></div>
+              </div>
+              <div class="text-right">
+                <div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">Target</div>
+                <div class="text-[12.5px] font-bold text-[#046A38]/85 dark:text-slate-200 tabular-nums leading-tight mt-0.5 truncate" title="${esc(targetLabel)}">${esc(targetLabel)}</div>
+              </div>
             </div>
-            <div class="flex items-center justify-between text-xs mb-2">
-              <span class="text-[#008B56] dark:text-emerald-300 font-semibold">Đơn vị:</span>
-              <span class="font-bold text-[#046A38] dark:text-slate-100">${esc(it.unit)}</span>
-            </div>
-            <div class="text-center text-[13px] font-extrabold ${st.text} py-1.5 border-y border-[#046A38]/15 dark:border-slate-700/70 mb-2 tabular-nums">
-              Hoàn thành ${pctText}
-            </div>
-            <div class="text-left">
-              <div class="text-[13px] font-extrabold text-[#046A38] dark:text-emerald-200 truncate" title="${esc(it.name)}">${esc(it.name)}</div>
-              <div class="text-[11px] font-semibold text-[#008B56] dark:text-slate-300 truncate mt-0.5">${it.role === 'SHOP' ? 'Chỉ tiêu toàn cửa hàng' : it.role === 'CHT' ? 'Store Leader' : `Vai trò ${esc(formatRoleDisplay(it.role))}`}</div>
+
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[11.5px] font-extrabold">
+                <span class="text-slate-500 dark:text-slate-400 font-semibold text-[10.5px]">Hoàn thành</span>
+                <span class="${st.text} tabular-nums">${pctText}</span>
+              </div>
+              <div class="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500" style="width:${barW}%;background:${barBg}"></div>
+              </div>
             </div>
           </button>
         `;

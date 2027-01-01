@@ -1565,11 +1565,11 @@ tbody tr {
 }
 
 .tg-kpi-card {
-  flex: 0 0 184px;
+  flex: 0 0 220px;
   scroll-snap-align: start;
   background: #ffffff;
   border: 1.5px solid #e2e8f0;
-  border-radius: 0.95rem;
+  border-radius: 1rem;
   padding: 0.9rem 0.95rem;
   box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.08);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
