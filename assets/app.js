@@ -1108,6 +1108,8 @@
     });
   }
 
+  let staffTrendStyle = 'stacked'; // 'stacked' (Cột chồng theo ngày) | 'cumulative' (Lũy kế cả tháng)
+
   function renderStaffTrendChart() {
     const canvas = document.getElementById('staffTrendChart');
     if (!canvas) return;
@@ -1150,61 +1152,104 @@
     const sortedRawDates = Array.from(allDateSet).sort();
     const dates = sortedRawDates.length ? listCalendarDates(sortedRawDates[0], sortedRawDates[sortedRawDates.length - 1], 45) : [];
     const labels = dates.length ? dates.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`) : ['Chưa có dữ liệu'];
-    const palette = [getHopePrimaryHex(), '#059669', '#7c3aed', '#d97706', '#e11d48'];
+    const palette = ['#046A38', '#2563EB', '#F59E0B', '#7C3AED', '#E11D48'];
     const topStaff = Array.from(staffTotals.entries())
       .sort((a, b) => b[1].points - a[1].points || b[1].revenue - a[1].revenue)
       .slice(0, 5);
 
+    const isCumulative = staffTrendStyle === 'cumulative';
     const metricAxisTitle =
-      staffTrendMetric === 'revenue' ? 'Triệu VNĐ' : staffTrendMetric === 'qty' ? 'Số lượng (SP)' : 'Điểm KPI';
+      (isCumulative ? 'Lũy kế ' : '') +
+      (staffTrendMetric === 'revenue' ? 'Triệu VNĐ' : staffTrendMetric === 'qty' ? 'Số lượng (SP)' : 'Điểm KPI');
     const fmtVal = (v) =>
       staffTrendMetric === 'revenue' ? `${fmtNumber(v)} tr` : staffTrendMetric === 'qty' ? `${fmtNumber(v)} SP` : `${fmtNumber(v)} điểm`;
 
     const datasets = topStaff.length
       ? topStaff.map(([sk, info], idx) => {
           const sMap = dailyByStaff.get(sk) || {};
+          let running = 0;
+          const seriesData = dates.map((d) => {
+            const row = sMap[d];
+            let v = 0;
+            if (row) {
+              if (staffTrendMetric === 'revenue') v = Number((row.revenue / 1e6).toFixed(2));
+              else if (staffTrendMetric === 'qty') v = row.qty;
+              else v = Number(row.points.toFixed(1));
+            }
+            if (isCumulative) {
+              running = Number((running + v).toFixed(2));
+              return running;
+            }
+            return v;
+          });
+          const col = palette[idx % palette.length];
+          if (isCumulative) {
+            return {
+              label: info.name,
+              data: seriesData,
+              borderColor: col,
+              backgroundColor: hexToRgba(col, 0.08),
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: false,
+              pointRadius: 0,
+              pointHoverRadius: 5
+            };
+          }
           return {
             label: info.name,
-            data: dates.map((d) => {
-              const row = sMap[d];
-              if (!row) return 0;
-              if (staffTrendMetric === 'revenue') return Number((row.revenue / 1e6).toFixed(2));
-              if (staffTrendMetric === 'qty') return row.qty;
-              return Number(row.points.toFixed(1));
-            }),
-            borderColor: palette[idx % palette.length],
-            backgroundColor: hexToRgba(palette[idx % palette.length], 0.1),
-            borderWidth: 2.4,
-            tension: 0.35,
-            fill: topStaff.length === 1,
-            pointRadius: 3,
-            pointHoverRadius: 5
+            data: seriesData,
+            backgroundColor: col,
+            borderRadius: 4,
+            borderSkipped: false,
+            maxBarThickness: 22
           };
         })
-      : [{ label: 'Chưa có dữ liệu', data: [0], borderColor: '#cbd5e1', tension: 0.3 }];
+      : [{ label: 'Chưa có dữ liệu', data: [0], backgroundColor: '#cbd5e1', borderColor: '#cbd5e1' }];
 
     destroyChart('staffTrendChart');
     charts['staffTrendChart'] = new Chart(canvas, {
-      type: 'line',
+      type: isCumulative ? 'line' : 'bar',
       data: { labels, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 450 },
+        animation: { duration: 400 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { position: 'top', labels: { usePointStyle: true, font: { size: 11 } } },
+          legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, weight: 'bold' } } },
           tooltip: {
             callbacks: {
-              label: (ctx) => `${ctx.dataset.label}: ${fmtVal(ctx.parsed.y)}`
+              label: (ctx) => `${ctx.dataset.label}: ${fmtVal(ctx.parsed.y)}`,
+              footer: (items) => {
+                if (isCumulative || items.length <= 1) return '';
+                const sum = items.reduce((s, it) => s + (Number(it.parsed.y) || 0), 0);
+                return `Tổng ngày: ${fmtVal(Number(sum.toFixed(2)))}`;
+              }
             }
           }
         },
         scales: {
-          y: { beginAtZero: true, grid: { color: gridColor }, title: { display: true, text: metricAxisTitle } },
-          x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }
+          y: {
+            stacked: !isCumulative,
+            beginAtZero: true,
+            grid: { color: gridColor },
+            title: { display: true, text: metricAxisTitle }
+          },
+          x: {
+            stacked: !isCumulative,
+            grid: { display: false },
+            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }
+          }
         }
       }
+    });
+
+    document.querySelectorAll('[data-staff-style]').forEach((b) => {
+      const act = b.dataset.staffStyle === staffTrendStyle;
+      b.className = act
+        ? 'staff-style-btn px-2.5 py-1.5 rounded-lg bg-[#046A38] text-white shadow-sm transition'
+        : 'staff-style-btn px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-[#046A38] transition';
     });
   }
 
@@ -3661,9 +3706,15 @@
         document.querySelectorAll('.staff-metric-btn').forEach((b) => {
           const active = b.getAttribute('data-staff-metric') === staffTrendMetric;
           b.className = active
-            ? 'staff-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm'
+            ? 'staff-metric-btn px-2.5 py-1.5 rounded-lg bg-white text-[#046A38] shadow-sm'
             : 'staff-metric-btn px-2.5 py-1.5 rounded-lg text-slate-600';
         });
+        renderStaffTrendChart();
+      });
+    });
+    document.querySelectorAll('.staff-style-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        staffTrendStyle = btn.getAttribute('data-staff-style') === 'cumulative' ? 'cumulative' : 'stacked';
         renderStaffTrendChart();
       });
     });
