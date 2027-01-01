@@ -116,16 +116,30 @@
     return document.getElementById('mgTargetMonth')?.value || new Date().toISOString().slice(0, 7);
   }
 
+  function extractCleanRegionName(branding, memberInfo, fallbackId) {
+    const clean = (s) =>
+      String(s || '')
+        .replace(/OPPO\s+Experience\s*&?\s*Service\s+Store\s*/i, '')
+        .replace(/Trung\s+t[âa]m\s+CSKH\s+OPPO\s*/i, '')
+        .replace(/OPPO\s+Service\s+Store\s*/i, '')
+        .replace(/OPPO\s+Store\s*/i, '')
+        .replace(/^(Store|Shop|Khu\s*v[ựu]c)\s*[:\-–•]?\s*/i, '')
+        .trim();
+
+    const fromRegion = clean(branding?.regionName);
+    if (fromRegion) return fromRegion;
+    const fromShop = clean(branding?.shopName);
+    if (fromShop) return fromShop;
+    const fromMember = clean(memberInfo?.display_name);
+    if (fromMember) return fromMember;
+    return String(memberInfo?.email || fallbackId || 'Chưa đặt tên').split('@')[0];
+  }
+
   function computeWorkspaceMetrics(row, memberInfo, memberTargetsMap, monthKey) {
     const data = row?.data || {};
     const branding = data.branding || {};
-    const regionName = String(branding.regionName || '').trim();
-    const shopName =
-      String(branding.shopName || '').trim() ||
-      (regionName ? `OPPO Store ${regionName}` : memberInfo?.display_name || memberInfo?.email || row.id);
-    const shortShop = regionName
-      ? `Store ${regionName}`
-      : shopName.replace(/OPPO\s+Experience\s*&?\s*Service\s*/i, '').trim() || shopName;
+    const shortShop = extractCleanRegionName(branding, memberInfo, row.id);
+    const shopName = String(branding.shopName || '').trim() || shortShop;
 
     const rawCenter = Array.isArray(data.centerRecords) ? data.centerRecords : [];
     const rawGcsm = Array.isArray(data.gcsmRecords) ? data.gcsmRecords : [];
