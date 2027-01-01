@@ -58,6 +58,45 @@
     return String(raw).replace(/（[^）]*）|\([^)]*\)/g, '').trim() || 'Chưa rõ';
   }
 
+  const CX_PROFILES = [
+    { match: 'dang thi thuy huynh', avatar: 'assets/cx-avatars/thuy-huynh.jpg', store: 'Store Đồng Tháp', ring: '#10B981' },
+    { match: 'nguyen nhu ngoc', avatar: 'assets/cx-avatars/nhu-ngoc.jpg', store: 'Store Bạc Liêu', ring: '#046A38' },
+    { match: 'nguyen thanh thuong', avatar: 'assets/cx-avatars/thanh-thuong.jpg', store: 'Store Bạc Liêu', ring: '#F59E0B' },
+    { match: 'huynh gia hao', avatar: 'assets/cx-avatars/gia-hao.jpg', store: 'CSKH Sóc Trăng', ring: '#3B82F6' },
+    { match: 'nguyen nhu khanh', avatar: 'assets/cx-avatars/nhu-khanh.jpg', store: 'Store Cà Mau', ring: '#EC4899' },
+    { match: 'trieu nguyen phuc khang', avatar: 'assets/cx-avatars/phuc-khang.jpg', store: 'Store Cà Mau', ring: '#8B5CF6' },
+    { match: 'le thi my ai', avatar: 'assets/cx-avatars/my-ai.jpg', store: 'Store An Giang', ring: '#14B8A6' }
+  ];
+
+  function findCxProfile(name) {
+    const n = normText(name).replace(/\s+/g, ' ').trim();
+    return CX_PROFILES.find((p) => n.includes(p.match) || p.match.includes(n)) || null;
+  }
+
+  function getInitials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'CX';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[parts.length - 2][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function buildSparklineSvg(values, strokeColor) {
+    const w = 260;
+    const h = 44;
+    const padX = 4;
+    const padY = 6;
+    const arr = values.length >= 2 ? values : [0, values[0] || 0];
+    const maxV = Math.max(1, ...arr);
+    const pts = arr.map((v, i) => {
+      const x = padX + (i / (arr.length - 1)) * (w - padX * 2);
+      const y = h - padY - (v / maxV) * (h - padY * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-11 overflow-visible" preserveAspectRatio="none" aria-hidden="true">
+      <polyline fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(' ')}" />
+    </svg>`;
+  }
+
   let state = {
     trendTab: 'daily', // 'daily' | 'staff'
     topCat: 'ALL',
@@ -205,21 +244,37 @@
           name: staff,
           phoneQty: 0,
           phoneRev: 0,
+          phonePts: 0,
           iotQty: 0,
+          iotPts: 0,
+          careQty: 0,
+          carePts: 0,
+          mdclOtherQty: 0,
+          mdclOtherPts: 0,
           careMdclQty: 0,
           rev: 0,
-          pts: 0
+          pts: 0,
+          dailyPts: {}
         };
         if (grp === 'PHONE' && qty > 0) {
           sCur.phoneQty += qty;
           sCur.phoneRev += rev;
+          sCur.phonePts += pts;
         } else if (grp === 'IOT' && qty > 0) {
           sCur.iotQty += qty;
-        } else if ((grp === 'CARE' || grp === 'MDCL') && qty > 0) {
+          sCur.iotPts += pts;
+        } else if (grp === 'CARE' && qty > 0) {
+          sCur.careQty += qty;
+          sCur.carePts += pts;
           sCur.careMdclQty += qty;
+        } else {
+          if (qty > 0) sCur.mdclOtherQty += qty;
+          sCur.mdclOtherPts += pts;
+          if (grp === 'MDCL' && qty > 0) sCur.careMdclQty += qty;
         }
         sCur.rev += rev;
         sCur.pts += pts;
+        if (iso) sCur.dailyPts[iso] = (sCur.dailyPts[iso] || 0) + pts;
         staffMap.set(sKey, sCur);
       });
     };
@@ -260,6 +315,7 @@
       segments,
       dowStats,
       bestDay,
+      allDates: Array.from(dayMap.keys()).sort(),
       products: Array.from(prodMap.values()),
       staffList: Array.from(staffMap.values()).sort((a, b) => b.pts - a.pts || b.rev - a.rev)
     };
@@ -495,28 +551,94 @@
     // 4. Top Products (Interactive)
     renderTopProducts(agg);
 
-    // 5. Staff Mix Summary Table
-    const staffMixBody = document.getElementById('salesStaffMixBody');
-    if (staffMixBody) {
-      staffMixBody.innerHTML =
+    // 5. CX Visual Performance Cards (Avatar + Sparkline + 4-Segment Mix Bar)
+    const cxCardsHost = document.getElementById('salesCxCardsHost');
+    if (cxCardsHost) {
+      const ledgerStaff = rawPayload.ledgerStaff || [];
+      const targetByStaff = new Map();
+      ledgerStaff.forEach((ls) => {
+        const k = normText(ls.name || '').replace(/\s+/g, ' ').trim();
+        if (k && Number(ls.personalTarget) > 0) targetByStaff.set(k, Number(ls.personalTarget));
+      });
+
+      const dateAxis = agg.allDates.length ? agg.allDates.slice(-14) : [];
+      const ringFallbacks = ['#10B981', '#F59E0B', '#F43F5E', '#3B82F6', '#8B5CF6'];
+
+      cxCardsHost.innerHTML =
         agg.staffList
-          .map((s) => {
+          .map((s, idx) => {
+            const prof = findCxProfile(s.name);
+            const ring = prof ? prof.ring : ringFallbacks[idx % ringFallbacks.length];
+            const normName = normText(s.name).replace(/\s+/g, ' ').trim();
+            const pTarget = targetByStaff.get(normName) || 0;
+            const targetPct = pTarget > 0 ? Math.round((s.pts / pTarget) * 100) : null;
             const sAsp = s.phoneQty > 0 ? s.phoneRev / s.phoneQty : 0;
-            const sAttach = s.phoneQty > 0 ? ((s.iotQty + s.careMdclQty) / s.phoneQty) * 100 : 0;
+            const sAttach = s.phoneQty > 0 ? Math.round(((s.iotQty + s.careMdclQty) / s.phoneQty) * 100) : 0;
+
+            const sparkVals = dateAxis.map((d) => Number(s.dailyPts[d]) || 0);
+            const segs = [
+              { label: 'Phone', pts: s.phonePts, color: '#26A69A', detail: `${fmtNum(s.phonePts)}đ (${fmtNum(s.phoneQty)} máy)` },
+              { label: 'IoT', pts: s.iotPts, color: '#E87586', detail: `${fmtNum(s.iotPts)}đ (${fmtNum(s.iotQty)} SP)` },
+              { label: 'OPPO Care', pts: s.carePts, color: '#F6A962', detail: `${fmtNum(s.carePts)}đ (${fmtNum(s.careQty)} gói)` },
+              { label: 'MDCL/Khác', pts: s.mdclOtherPts, color: '#94A3B8', detail: `${fmtNum(s.mdclOtherPts)}đ (${fmtNum(s.mdclOtherQty)} SP)` }
+            ];
+            const segTotal = segs.reduce((sum, x) => sum + Math.max(0, x.pts), 0) || 1;
+            const activeSegs = segs.filter((x) => x.pts > 0);
+            const segBarHtml = activeSegs.length
+              ? activeSegs
+                  .map((x) => {
+                    const pct = Math.max(10, Math.round((x.pts / segTotal) * 100));
+                    return `<div style="flex:${pct} 1 0%;background:${x.color}" title="${x.label}: ${x.detail}" class="h-7 flex items-center justify-center text-[11px] font-extrabold text-white tabular-nums px-1 truncate">${fmtNum(x.pts)}</div>`;
+                  })
+                  .join('')
+              : '<div class="w-full h-7 flex items-center justify-center bg-slate-100 text-[11px] font-semibold text-slate-400">Chưa có điểm</div>';
+
+            const avatarHtml = prof
+              ? `<img src="${prof.avatar}?v=20270101-7" alt="${esc(s.name)}" loading="lazy" class="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover object-top shadow-md bg-white" style="box-shadow:0 0 0 4px ${ring}33, 0 0 0 2px ${ring}" />`
+              : `<div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center text-xl font-extrabold text-white shadow-md" style="background:${ring}">${esc(getInitials(s.name))}</div>`;
+
             return `
-              <tr class="hover:bg-[#f7faf8]">
-                <td class="py-2.5 px-3 font-extrabold text-[#046A38]">${esc(s.name)}</td>
-                <td class="py-2.5 px-2 text-right font-bold text-blue-700 tabular-nums">${fmtNum(s.phoneQty)}</td>
-                <td class="py-2.5 px-2 text-right text-slate-600 tabular-nums">${sAsp > 0 ? fmtShortVnd(sAsp) : '—'}</td>
-                <td class="py-2.5 px-2 text-right font-bold text-amber-700 tabular-nums">${fmtNum(s.iotQty)}</td>
-                <td class="py-2.5 px-2 text-right font-bold text-emerald-700 tabular-nums">${fmtNum(s.careMdclQty)}</td>
-                <td class="py-2.5 px-2 text-right font-extrabold ${sAttach >= 80 ? 'text-[#046A38]' : 'text-amber-700'} tabular-nums">${s.phoneQty > 0 ? `${sAttach.toFixed(0)}%` : '—'}</td>
-                <td class="py-2.5 px-2 text-right font-bold text-slate-800 tabular-nums">${fmtVnd(s.rev)}</td>
-                <td class="py-2.5 px-3 text-right font-extrabold text-[#046A38] tabular-nums">${fmtNum(s.pts)}đ</td>
-              </tr>
+              <div class="bg-white rounded-2xl border border-slate-200 hover:border-[#046A38]/40 p-4 sm:p-5 shadow-sm transition flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+                <!-- Left: Name & Circular Avatar -->
+                <div class="flex flex-col items-center text-center w-full sm:w-40 shrink-0">
+                  <div class="text-sm font-extrabold text-[#046A38] leading-snug mb-2">${esc(s.name)}</div>
+                  ${avatarHtml}
+                  ${prof ? `<span class="mt-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e8f5ee] text-[#046A38]">${esc(prof.store)}</span>` : ''}
+                </div>
+
+                <!-- Right: Sparkline + Segmented Breakdown Bar -->
+                <div class="flex-1 w-full min-w-0 space-y-3">
+                  <!-- Top Row: Target % / Total KPI + Sparkline -->
+                  <div>
+                    <div class="flex items-baseline justify-between gap-2">
+                      <span class="text-xs font-semibold text-slate-500">
+                        ${targetPct !== null ? 'Tỷ lệ đạt Target &amp; Nhịp điểm bán' : 'Tổng điểm KPI &amp; Nhịp bán theo ngày'}
+                      </span>
+                      <div class="text-right">
+                        <span class="text-lg font-extrabold text-slate-900 tabular-nums">
+                          ${targetPct !== null ? `${targetPct}%` : `${fmtNum(s.pts)} đ`}
+                        </span>
+                        ${targetPct !== null ? `<span class="text-xs font-bold text-[#008B56] ml-1.5">(${fmtNum(s.pts)}/${fmtNum(pTarget)}đ)</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="mt-1">${buildSparklineSvg(sparkVals, '#149B9B')}</div>
+                  </div>
+
+                  <!-- Bottom Row: Revenue / ASP / Attach + 4-Color Stacked Bar -->
+                  <div>
+                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1.5">
+                      <span class="text-xs font-semibold text-slate-500">
+                        Cơ cấu điểm bán • <b class="text-slate-700">${fmtNum(s.phoneQty)} máy</b>${sAsp > 0 ? ` (ASP ${fmtShortVnd(sAsp)})` : ''}${s.phoneQty > 0 ? ` • Kèm ${sAttach}%` : ''}
+                      </span>
+                      <span class="text-base font-extrabold text-slate-900 tabular-nums">${fmtShortVnd(s.rev)}</span>
+                    </div>
+                    <div class="flex w-full rounded-md overflow-hidden shadow-xs">${segBarHtml}</div>
+                  </div>
+                </div>
+              </div>
             `;
           })
-          .join('') || '<tr><td colspan="8" class="py-6 text-center text-slate-400">Chưa có dữ liệu nhân sự.</td></tr>';
+          .join('') || '<div class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">Chưa có dữ liệu nhân sự trong kỳ lọc.</div>';
     }
 
     syncTrendTabs();

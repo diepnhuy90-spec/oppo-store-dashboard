@@ -1764,7 +1764,8 @@
         centerRecords: center,
         gcsmRecords: gcsm,
         getCenterRev: getCenterRevenue,
-        getGcsmRev: getGcsmRevenue
+        getGcsmRev: getGcsmRevenue,
+        ledgerStaff: ledger ? ledger.staffList : []
       });
     }
   }
