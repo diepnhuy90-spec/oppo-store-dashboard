@@ -2920,7 +2920,11 @@
       totalPrevRaw: eligiblePrevCenter.length + eligiblePrevGcsm.length,
       totals,
       byCategory,
-      topProducts
+      topProducts,
+      curCenter,
+      curGcsm,
+      prevCenter,
+      prevGcsm
     };
   }
 
@@ -3048,57 +3052,17 @@
       )
       .join('');
 
-    // Dual-Bar Chart by Category
+    // Synced-Cursor Small Multiples (#400): Doanh thu, SL Phone, SL IoT, Điểm KPI
     destroyChart('momComparisonChart');
-    const canvas = document.getElementById('momComparisonChart');
-    if (canvas && mom.byCategory.length) {
-      const isRev = momMetricMode === 'revenue';
-      const dark = isDarkTheme();
-      const gridColor = dark ? '#2e354d' : '#f1f5f9';
-      charts['momComparisonChart'] = new Chart(canvas, {
-        type: 'bar',
-        data: {
-          labels: mom.byCategory.map((c) => c.name),
-          datasets: [
-            {
-              label: isRev ? 'DT Tháng trước (T-1)' : 'SL Tháng trước (T-1)',
-              data: mom.byCategory.map((c) => (isRev ? c.prevRev : c.prevQty)),
-              backgroundColor: dark ? '#475569' : '#cbd5e1',
-              borderRadius: 5,
-              barPercentage: 0.78
-            },
-            {
-              label: isRev ? 'DT Tháng này' : 'SL Tháng này',
-              data: mom.byCategory.map((c) => (isRev ? c.curRev : c.curQty)),
-              backgroundColor: '#3a57e8',
-              borderRadius: 5,
-              barPercentage: 0.78
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'top', labels: { usePointStyle: true, font: { size: 11 } } },
-            tooltip: {
-              callbacks: {
-                label: (ctx) =>
-                  `${ctx.dataset.label}: ${isRev ? fmtCurrency(ctx.parsed.y) : `${fmtNumber(ctx.parsed.y)} SP`}`
-              }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              grid: { color: gridColor },
-              ticks: {
-                callback: (v) => (isRev ? `${fmtNumber(v / 1e6)}tr` : fmtNumber(v))
-              }
-            },
-            x: { grid: { display: false }, ticks: { font: { size: 10 } } }
-          }
-        }
+    if (window.U400MomMultiples && typeof window.U400MomMultiples.render === 'function') {
+      window.U400MomMultiples.render('u400MomMultiplesHost', {
+        curCenter: mom.curCenter,
+        curGcsm: mom.curGcsm,
+        prevCenter: mom.prevCenter,
+        prevGcsm: mom.prevGcsm,
+        mode: mom.mode,
+        getCenterRev: getCenterRevenue,
+        getGcsmRev: getGcsmRevenue
       });
     }
 
