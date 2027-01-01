@@ -185,8 +185,30 @@
       storeTarget = Number(totCat?.target) || data.categories.reduce((s, c) => s + (c.key === 'TOTAL' ? 0 : Number(c.target) || 0), 0);
     }
 
+    // Compute exact 30K/40K commission ledger for this workspace
+    const commByNorm = new Map();
+    let storeTotalCommission = 0;
+    if (window.CommissionEngine && typeof window.CommissionEngine.computeCommissionLedger === 'function') {
+      try {
+        const ledger = window.CommissionEngine.computeCommissionLedger({
+          data,
+          centerRecords: center,
+          gcsmRecords: gcsm,
+          policy: data.meta?.commissionPolicy || data.commissionPolicy,
+          defaultStoreTarget: storeTarget,
+          activeMonth: monthKey && monthKey !== 'ALL' ? monthKey : getDefaultMonth()
+        });
+        (ledger?.staffList || []).forEach((ls) => {
+          const k = normText(ls.name || ls.key || '');
+          if (!k) return;
+          commByNorm.set(k, ls);
+          storeTotalCommission += Number(ls.totalCommission) || 0;
+        });
+      } catch (e) { /* fallback below */ }
+    }
+
     // Staff roles & personal targets from workspace commission policy
-    const policy = data.commissionPolicy || {};
+    const policy = data.meta?.commissionPolicy || data.commissionPolicy || {};
     const staffConfigs = policy.staffConfigs || policy.staff || {};
     const cfgByNorm = new Map();
     Object.entries(staffConfigs).forEach(([k, v]) => {
@@ -216,8 +238,9 @@
         else if (grp === 'IOT') iotQty += qty;
 
         const cfg = cfgByNorm.get(sk) || {};
-        const role = cfg.role || (/diep nhu y/i.test(sk) ? 'CHT' : 'CX');
-        const pTarget = Number(cfg.target || cfg.personalTarget || 0) || 0;
+        const ls = commByNorm.get(sk);
+        const role = ls?.role || cfg.role || (/diep nhu y/i.test(sk) ? 'CHT' : 'CX');
+        const pTarget = Number(ls?.personalTarget || cfg.target || cfg.personalTarget || 0) || 0;
 
         const cur = staffMap.get(sk) || {
           key: `${row.id}::${sk}`,
@@ -228,6 +251,7 @@
           role,
           target: pTarget,
           points: 0,
+          commission: ls ? Number(ls.totalCommission) || 0 : 0,
           revenue: 0,
           phoneQty: 0,
           iotQty: 0,
@@ -248,6 +272,13 @@
     const staffList = Array.from(staffMap.values()).sort((a, b) => b.points - a.points || b.revenue - a.revenue);
     const cxCount = staffList.filter((s) => s.role === 'CX').length || 1;
     staffList.forEach((s) => {
+      const ls = commByNorm.get(normText(s.name));
+      if (ls) {
+        s.commission = Number(ls.totalCommission) || 0;
+        if (Number(ls.kpiTotalPoints) > 0) s.points = Number(ls.kpiTotalPoints);
+      } else if (s.commission === 0 && s.points > 0) {
+        s.commission = Math.round(s.points * 30000);
+      }
       if (s.target <= 0 && s.role === 'CX' && storeTarget > 0) {
         s.target = Math.round(storeTarget / cxCount);
         s.targetIsAuto = true;
@@ -268,6 +299,7 @@
       storeTarget,
       pct,
       totalRev,
+      totalCommission: storeTotalCommission || staffList.reduce((s, x) => s + (x.commission || 0), 0),
       phoneQty,
       iotQty,
       ordersCount: center.length + gcsm.length,
@@ -552,13 +584,13 @@
                           </div>
                         </div>
                         <div class="text-right shrink-0">
-                          <div class="text-base font-extrabold text-[#046A38] tabular-nums">${fmtNum(st.points)}đ</div>
-                          <div class="text-[11px] font-extrabold ${pctCls} tabular-nums">${pctRound}%</div>
+                          <div class="text-base font-extrabold text-[#046A38] tabular-nums">${fmtNum(st.points)} điểm</div>
+                          <div class="text-xs font-extrabold text-amber-700 tabular-nums mt-0.5">${fmtVnd(st.commission)}</div>
                         </div>
                       </div>
 
                       <div class="flex items-center justify-between text-[11px] text-slate-600 bg-[#f7faf8] rounded-lg px-2.5 py-1.5">
-                        <span>Target: <b>${fmtNum(st.target)}đ</b>${st.targetIsAuto ? ' (tạm)' : ''}</span>
+                        <span>Target: <b>${fmtNum(st.target)}đ</b> (<b class="${pctCls}">${pctRound}%</b>)</span>
                         <span>Phone: <b class="text-blue-700">${fmtNum(st.phoneQty)}</b> • IoT: <b class="text-amber-700">${fmtNum(st.iotQty)}</b></span>
                         <span class="font-bold text-slate-800">${fmtShortVnd(st.revenue)}</span>
                       </div>
