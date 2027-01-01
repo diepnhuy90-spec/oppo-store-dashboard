@@ -421,6 +421,9 @@
     }
     // Auto-close mobile drawer after selecting a tab
     document.body.classList.remove('sidebar-open');
+    if (tabId === 'all-regions' && window.AllRegionsHub && typeof window.AllRegionsHub.load === 'function') {
+      window.AllRegionsHub.load(false);
+    }
   }
   window.activateOppoTab = activateTab;
 

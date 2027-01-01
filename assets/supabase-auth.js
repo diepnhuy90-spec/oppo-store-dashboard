@@ -5,7 +5,7 @@
  * - Phân tách quyền ghi theo không gian dữ liệu để nhiều người dùng chung không bao giờ ghi đè nhau.
  */
 (function () {
-  const VALID_TABS = ['overview', 'sales', 'transactions', 'tech-kpi', 'promotions', 'management', 'guide'];
+  const VALID_TABS = ['overview', 'sales', 'transactions', 'tech-kpi', 'promotions', 'management', 'guide', 'all-regions'];
 
   const ROLE_META = {
     admin: { label: 'Admin', desc: 'Toàn quyền cửa hàng, duyệt tài khoản & Target mọi người', badgeClass: 'bg-emerald-100 text-emerald-800' },
@@ -117,6 +117,9 @@
     if (!isConfigured()) return true;
     if (tabId === 'login') return true;
     const s = getState();
+    if (tabId === 'all-regions') {
+      return s.isAuthenticated && s.isAdmin;
+    }
     if (tabId === 'management') {
       // Admin & Staff đều mở được Tab 5 (Staff chỉ thấy Target riêng, Tồn kho riêng, Rule riêng & AI)
       return s.isAuthenticated && (s.role === 'admin' || s.role === 'staff');
