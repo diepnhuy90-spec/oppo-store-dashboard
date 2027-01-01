@@ -696,26 +696,26 @@
     (data?.gcsmRecords || []).forEach((r) => pushIfValid(r, 'GCSM'));
 
     sales.sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : b.seq - a.seq));
-    const top5 = sales.slice(0, 5);
+    const top10 = sales.slice(0, 10);
 
-    if (!top5.length) {
-      listEl.innerHTML = '<div class="py-8 text-center text-xs font-medium text-slate-500">Chưa có giao dịch bán hàng trong khoảng lọc.</div>';
+    if (!top10.length) {
+      listEl.innerHTML = '<div class="py-8 text-center text-xs font-normal text-slate-500">Chưa có giao dịch bán hàng trong khoảng lọc.</div>';
       return;
     }
 
-    listEl.innerHTML = top5
+    listEl.innerHTML = top10
       .map((s, idx) => {
         const ptsBadge = s.points > 0
-          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#e8f5ee] text-[#046A38] border border-[#046A38]/25 tabular-nums shrink-0">+${fmtNum(s.points)} đ</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 tabular-nums shrink-0">0 đ</span>`;
-        const qtyTag = s.qty > 1 ? `<span class="text-[11px] font-bold text-sky-700 ml-1">×${fmtNum(s.qty)}</span>` : '';
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-normal bg-[#e8f5ee] text-slate-900 border border-[#046A38]/25 tabular-nums shrink-0">+${fmtNum(s.points)} đ</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[11px] font-normal bg-slate-100 text-slate-700 tabular-nums shrink-0">0 đ</span>`;
+        const qtyTag = s.qty > 1 ? `<span class="text-[11px] font-normal text-slate-700 ml-1">×${fmtNum(s.qty)}</span>` : '';
         return `
           <div class="py-1.5 flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="w-4 h-4 rounded-full bg-[#e8f5ee] text-[#046A38] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="w-4 h-4 rounded-full bg-slate-100 text-slate-700 text-[10px] font-normal inline-flex items-center justify-center shrink-0">${idx + 1}</span>
               <div class="min-w-0">
-                <div class="text-[12.5px] font-bold text-[#046A38] dark:text-emerald-200 truncate" title="${esc(s.product)}">${esc(s.product)}${qtyTag}</div>
-                <div class="text-[11px] font-semibold text-[#008B56] dark:text-slate-300 truncate">${esc(s.staff)}${s.dateShort ? ` • ${esc(s.dateShort)}` : ''}</div>
+                <div class="text-[12.5px] font-normal text-slate-900 dark:text-slate-100 truncate" title="${esc(s.product)}">${esc(s.product)}${qtyTag}</div>
+                <div class="text-[11px] font-normal text-slate-600 dark:text-slate-400 truncate">${esc(s.staff)}${s.dateShort ? ` • ${esc(s.dateShort)}` : ''}</div>
               </div>
             </div>
             ${ptsBadge}
