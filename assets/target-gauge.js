@@ -535,15 +535,19 @@
 
         if (row.clickable && row.id && selectedCardId !== row.id) {
           selectedCardId = row.id;
-          const period = getPeriodInfo(data || window.AppStore?.state?.data);
-          const nextItem = items.find((x) => x.id === selectedCardId);
-          if (nextItem) {
-            renderGaugeDetail(nextItem, period);
-            renderRecentSales(data || window.AppStore?.state?.data, nextItem);
+          const matchedCard = document.querySelector(`.u443-c[data-tg-card="${CSS.escape ? CSS.escape(selectedCardId) : selectedCardId}"]`);
+          const matchedRadio = matchedCard ? matchedCard.querySelector('input[type="radio"]') : null;
+          if (matchedRadio) {
+            matchedRadio.checked = true;
+            matchedRadio.dispatchEvent(new Event('change', { bubbles: true }));
+          } else {
+            const period = getPeriodInfo(data || window.AppStore?.state?.data);
+            const nextItem = items.find((x) => x.id === selectedCardId);
+            if (nextItem) {
+              renderGaugeDetail(nextItem, period);
+              renderRecentSales(data || window.AppStore?.state?.data, nextItem);
+            }
           }
-          document.querySelectorAll('[data-tg-card]').forEach((cardBtn) => {
-            cardBtn.classList.toggle('tg-kpi-card-active', cardBtn.getAttribute('data-tg-card') === selectedCardId);
-          });
         }
       };
 
@@ -763,76 +767,100 @@
     }
 
     const period = getPeriodInfo(data || window.AppStore?.state?.data);
+    const uid = 'u443tg';
 
-    track.innerHTML = items
-      .map((it) => {
-        const active = it.id === selectedCardId;
-        const st = statusTierColor(it.pct);
-        const pctRound = Math.round(it.pct * 10) / 10;
-        const pctText = `${pctRound}%`;
-        const barW = Math.max(0, Math.min(100, Math.round(it.pct)));
-        const ringColor = it.pct >= 100 ? '#10B981' : it.pct >= 80 ? '#F59E0B' : '#E11D48';
-        const barBg = it.pct >= 100 ? '#046A38' : it.pct >= 80 ? '#D97706' : '#E11D48';
-        const avatarUrl = it.role === 'SHOP' ? '' : findCxAvatar(it.name);
+    track.className = 'w-full max-h-[320px] overflow-y-auto pr-1';
+    track.innerHTML = `
+      <div class="u443">
+        <div class="u443-ls" role="radiogroup" aria-label="Chọn cửa hàng hoặc nhân viên xem chi tiết">
+          <i class="u443-ring" aria-hidden="true"></i>
+          ${items
+            .map((it) => {
+              const active = it.id === selectedCardId;
+              const st = statusTierColor(it.pct);
+              const pctRound = Math.round(it.pct * 10) / 10;
+              const pctText = `${pctRound}%`;
+              const barW = Math.max(0, Math.min(100, Math.round(it.pct)));
+              const ringColor = it.pct >= 100 ? '#10B981' : it.pct >= 80 ? '#F59E0B' : '#E11D48';
+              const barBg = it.pct >= 100 ? '#046A38' : it.pct >= 80 ? '#D97706' : '#E11D48';
+              const avatarUrl = it.role === 'SHOP' ? '' : findCxAvatar(it.name);
 
-        let avatarHtml = '';
-        if (it.role === 'SHOP') {
-          avatarHtml = `
-            <div class="w-12 h-12 rounded-full bg-gradient-to-br from-[#024B27] to-[#008B56] flex items-center justify-center shadow-sm shrink-0 p-1.5" style="box-shadow:0 0 0 3px ${ringColor}33, 0 0 0 1.5px ${ringColor}">
-              <img src="assets/brand-logo.png?v=20261211-1" alt="Store" class="w-full h-full object-contain rounded-full bg-white/95 p-0.5" />
-            </div>`;
-        } else if (avatarUrl) {
-          avatarHtml = `
-            <img src="${avatarUrl}" alt="${esc(it.name)}" loading="lazy" class="w-12 h-12 rounded-full object-cover object-top shadow-sm shrink-0 bg-white" style="box-shadow:0 0 0 3px ${ringColor}33, 0 0 0 1.5px ${ringColor}" />`;
-        } else {
-          avatarHtml = `
-            <div class="w-12 h-12 rounded-full flex items-center justify-center text-sm font-extrabold text-white shadow-sm shrink-0" style="background:linear-gradient(135deg,#046A38,#008B56);box-shadow:0 0 0 3px ${ringColor}33, 0 0 0 1.5px ${ringColor}">
-              ${esc(getInitials(it.name))}
-            </div>`;
+              let avatarHtml = '';
+              if (it.role === 'SHOP') {
+                avatarHtml = `<span class="u443-av" style="background:linear-gradient(135deg,#024B27,#008B56);padding:5px;box-shadow:0 0 0 2px ${ringColor}"><img src="assets/brand-logo.png?v=20261211-1" alt="Store" style="object-fit:contain;border-radius:50%;background:#fff;padding:2px" /></span>`;
+              } else if (avatarUrl) {
+                avatarHtml = `<span class="u443-av" style="box-shadow:0 0 0 2px ${ringColor}"><img src="${avatarUrl}" alt="${esc(it.name)}" loading="lazy" /></span>`;
+              } else {
+                avatarHtml = `<span class="u443-av" style="background:linear-gradient(135deg,#046A38,#008B56);color:#fff;font-size:14px;font-weight:800;box-shadow:0 0 0 2px ${ringColor}">${esc(getInitials(it.name))}</span>`;
+              }
+
+              const roleLabel = it.role === 'SHOP' ? 'Store' : it.role === 'CHT' ? 'Leader' : formatRoleDisplay(it.role);
+              const targetLabel = `${fmtNum(it.actual)} / ${fmtNum(it.target)}đ${it.targetNote ? it.targetNote : ''}`;
+              const commText = `${Math.round(Number(it.commission) || 0).toLocaleString('vi-VN')} ₫`;
+
+              return `
+                <label class="u443-c ${active ? 'is-sel' : ''}" data-tg-card="${esc(it.id)}">
+                  <input type="radio" name="${uid}" value="${esc(it.id)}" ${active ? 'checked' : ''} />
+                  ${avatarHtml}
+                  <span class="u443-body">
+                    <span class="u443-line">
+                      <span class="u443-nm" title="${esc(it.name)}">${esc(it.name)}</span>
+                      <span class="u443-role">${esc(roleLabel)}</span>
+                    </span>
+                    <span class="u443-line">
+                      <span class="u443-lbl">${it.role === 'SHOP' ? 'Target cửa hàng' : 'Target cá nhân'}</span>
+                      <span class="u443-val">${esc(targetLabel)}</span>
+                    </span>
+                    <span class="u443-line">
+                      <span class="u443-lbl">Mức độ hoàn thành</span>
+                      <span class="u443-pct-row">
+                        <span class="u443-bar"><i style="width:${barW}%;background:${barBg}"></i></span>
+                        <span class="u443-val ${st.text}">${pctText}</span>
+                      </span>
+                    </span>
+                    <span class="u443-line">
+                      <span class="u443-lbl">${it.role === 'SHOP' ? 'Tổng hoa hồng' : 'Hoa hồng'}</span>
+                      <span class="u443-comm">${commText}</span>
+                    </span>
+                  </span>
+                  <span class="u443-rd" aria-hidden="true"></span>
+                </label>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    const u443Root = track.querySelector('.u443');
+    const ringEl = u443Root?.querySelector('.u443-ring');
+    const cardEls = Array.from(u443Root?.querySelectorAll('.u443-c') || []);
+    const radioEls = Array.from(u443Root?.querySelectorAll('.u443-c input') || []);
+
+    const syncRing = () => {
+      radioEls.forEach((r, i) => {
+        const isChecked = r.checked;
+        cardEls[i].classList.toggle('is-sel', isChecked);
+        if (isChecked && ringEl) {
+          ringEl.style.setProperty('--y', `${cardEls[i].offsetTop}px`);
+          ringEl.style.setProperty('--h', `${cardEls[i].offsetHeight}px`);
         }
+      });
+    };
 
-        const roleLabel = it.role === 'SHOP' ? 'Chỉ tiêu cửa hàng' : it.role === 'CHT' ? 'Store Leader' : `Vai trò ${formatRoleDisplay(it.role)}`;
-        const targetLabel = `${fmtNum(it.target)}đ${it.targetNote ? it.targetNote : ''}`;
+    radioEls.forEach((r) => {
+      r.addEventListener('change', () => {
+        selectedCardId = r.value || 'SHOP';
+        syncRing();
+        const nextItem = items.find((it) => it.id === selectedCardId) || items[0];
+        if (nextItem) {
+          renderGaugeDetail(nextItem, period);
+          renderRecentSales(data || window.AppStore?.state?.data, nextItem);
+        }
+      });
+    });
 
-        return `
-          <button type="button" data-tg-card="${esc(it.id)}" class="tg-kpi-card ${active ? 'tg-kpi-card-active' : ''}">
-            <div class="flex items-center gap-2.5 mb-2.5">
-              ${avatarHtml}
-              <div class="min-w-0 flex-1 text-left">
-                <div class="text-[13px] font-extrabold text-[#046A38] dark:text-emerald-200 leading-tight truncate" title="${esc(it.name)}">${esc(it.name)}</div>
-                <div class="text-[10.5px] font-semibold text-[#008B56] dark:text-slate-300 truncate mt-0.5">${esc(roleLabel)}</div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-[#f7faf8] dark:bg-slate-800/80 border border-[#046A38]/12 dark:border-slate-700 px-2.5 py-2 mb-2.5 text-left">
-              <div>
-                <div class="text-[10px] font-bold text-[#008B56] dark:text-emerald-300">Thực đạt</div>
-                <div class="text-[15px] font-extrabold text-[#046A38] dark:text-white tabular-nums leading-tight mt-0.5">${fmtNum(it.actual)}<span class="text-[10px] font-bold ml-0.5">đ</span></div>
-              </div>
-              <div class="text-right">
-                <div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">Target</div>
-                <div class="text-[12.5px] font-bold text-[#046A38]/85 dark:text-slate-200 tabular-nums leading-tight mt-0.5 truncate" title="${esc(targetLabel)}">${esc(targetLabel)}</div>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-[11.5px] font-extrabold">
-                <span class="text-slate-500 dark:text-slate-400 font-semibold text-[10.5px]">Hoàn thành</span>
-                <span class="${st.text} tabular-nums">${pctText}</span>
-              </div>
-              <div class="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
-                <div class="h-full rounded-full transition-all duration-500" style="width:${barW}%;background:${barBg}"></div>
-              </div>
-            </div>
-
-            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-1 text-[11px]">
-              <span class="font-semibold text-slate-500 dark:text-slate-400">${it.role === 'SHOP' ? 'Tổng HH' : 'Hoa hồng'}</span>
-              <span class="font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">${Math.round(Number(it.commission) || 0).toLocaleString('vi-VN')} ₫</span>
-            </div>
-          </button>
-        `;
-      })
-      .join('');
+    requestAnimationFrame(syncRing);
 
     renderTierPills(data || window.AppStore?.state?.data, items);
 
@@ -856,20 +884,12 @@
     eventsBound = true;
 
     const track = document.getElementById('targetCarouselTrack');
-    track?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-tg-card]');
-      if (!btn) return;
-      selectedCardId = btn.getAttribute('data-tg-card') || 'SHOP';
-      if (typeof window.renderTargetGaugeSection === 'function') {
-        window.renderTargetGaugeSection();
-      }
-    });
 
     document.getElementById('tgScrollPrev')?.addEventListener('click', () => {
-      track?.scrollBy({ left: -240, behavior: 'smooth' });
+      track?.scrollBy({ top: -110, behavior: 'smooth' });
     });
     document.getElementById('tgScrollNext')?.addEventListener('click', () => {
-      track?.scrollBy({ left: 240, behavior: 'smooth' });
+      track?.scrollBy({ top: 110, behavior: 'smooth' });
     });
 
     document.querySelectorAll('[data-tg-tier-mode]').forEach((btn) => {
