@@ -834,16 +834,20 @@
                     <span class="u443-val ${st.text}">${pctText}</span>
                   </span>
                   <span class="u443-rd" aria-hidden="true"></span>
-                </label>
+                </label>${
+                  it.role === 'SHOP'
+                    ? ''
+                    : `
                 <label class="u443-c">
                   <input type="radio" name="${radioGroupName}" value="comm" />
                   <span class="u443-mk is-comm" aria-hidden="true">₫</span>
                   <span class="u443-txt">
-                    <span class="u443-lbl">${commTitle}</span>
+                    <span class="u443-lbl">Hoa hồng</span>
                     <span class="u443-val is-comm">${commVal}</span>
                   </span>
                   <span class="u443-rd" aria-hidden="true"></span>
-                </label>
+                </label>`
+                }
               </div>
             </div>
           </div>
