@@ -8,7 +8,7 @@
   --ux-ink-3: #64748b;
   --ux-line-2: rgba(4, 106, 56, 0.16);
   --ux-accent: #046a38;
-  --ux-accent-soft: rgba(4, 106, 56, 0.14);
+  --ux-accent-soft: rgba(4, 106, 56, 0.13);
   --ux-accent-ink: #ffffff;
   --ux-shadow-strong: rgba(4, 106, 56, 0.22);
   --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -21,9 +21,9 @@
 }
 
 html[data-bs-theme="dark"] .u443 {
-  --ux-surface: #161d2f;
-  --ux-surface-2: #1e293b;
-  --ux-surface-3: #283548;
+  --ux-surface: #0f172a;
+  --ux-surface-2: #162033;
+  --ux-surface-3: #1e293b;
   --ux-ink: #f1f5f9;
   --ux-ink-2: #cbd5e1;
   --ux-ink-3: #94a3b8;
@@ -31,7 +31,7 @@ html[data-bs-theme="dark"] .u443 {
   --ux-accent: #34d399;
   --ux-accent-soft: rgba(52, 211, 153, 0.16);
   --ux-accent-ink: #06281c;
-  --ux-shadow-strong: rgba(0, 0, 0, 0.5);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.45);
 }
 
 .u443,
@@ -45,21 +45,20 @@ html[data-bs-theme="dark"] .u443 {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   width: 100%;
-  padding: 6px;
 }
 
 .u443-ring {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 0;
+  right: 0;
   top: 0;
-  height: var(--h, 88px);
-  border-radius: 16px;
-  box-shadow: 0 0 0 1.75px var(--ux-accent), 0 0 0 6px var(--ux-accent-soft);
-  transform: translateY(var(--y, 6px));
-  transition: transform 0.55s cubic-bezier(0.3, 1.45, 0.5, 1), height 0.35s var(--ux-ease);
+  height: var(--h, 46px);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1.6px var(--ux-accent), 0 0 0 4.5px var(--ux-accent-soft);
+  transform: translateY(var(--y, 0px));
+  transition: transform 0.55s cubic-bezier(0.3, 1.45, 0.5, 1), height 0.3s var(--ux-ease);
   pointer-events: none;
   z-index: 2;
 }
@@ -68,15 +67,16 @@ html[data-bs-theme="dark"] .u443 {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 86px;
-  padding: 10px 14px 10px 12px;
-  border-radius: 16px;
+  gap: 9px;
+  height: 46px;
+  padding: 0 10px 0 8px;
+  border-radius: 12px;
   background: var(--ux-surface);
-  box-shadow: 0 0 0 1px var(--ux-line-2), 0 6px 16px -12px var(--ux-shadow-strong);
+  box-shadow: 0 0 0 1px var(--ux-line-2), 0 4px 12px -10px var(--ux-shadow-strong);
   cursor: pointer;
   transform: scale(var(--k, 1));
   transition: transform 0.45s cubic-bezier(0.34, 1.7, 0.5, 1), background-color 0.2s;
+  margin: 0;
 }
 
 .u443-c:hover {
@@ -84,7 +84,7 @@ html[data-bs-theme="dark"] .u443 {
 }
 
 .u443-c:active {
-  --k: 0.985;
+  --k: 0.97;
   transition: transform 0.1s var(--ux-ease);
 }
 
@@ -96,124 +96,104 @@ html[data-bs-theme="dark"] .u443 {
   pointer-events: none;
 }
 
-.u443-av {
+.u443-mk {
   flex: none;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: var(--ux-surface-3);
+  width: 34px;
+  height: 26px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
-.u443-av img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
+.u443-mk.is-target {
+  background: #e8f5ee;
+  color: #046a38;
 }
 
-.u443-body {
+html[data-bs-theme="dark"] .u443-mk.is-target {
+  background: rgba(52, 211, 153, 0.18);
+  color: #34d399;
+}
+
+.u443-mk.is-pct-ok {
+  background: #046a38;
+  color: #ffffff;
+}
+
+.u443-mk.is-pct-warn {
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+.u443-mk.is-pct-low {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+.u443-mk.is-comm {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+html[data-bs-theme="dark"] .u443-mk.is-comm {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fbbf24;
+}
+
+.u443-txt {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  line-height: 1.2;
 }
 
-.u443-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.3;
-}
-
-.u443-nm {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--ux-accent);
+.u443-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ux-ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.u443-role {
-  flex: none;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--ux-surface-3);
-  color: var(--ux-accent);
-}
-
-.u443-lbl {
-  color: var(--ux-ink-2);
-  font-weight: 600;
-  font-size: 11.5px;
-}
-
 .u443-val {
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--ux-ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.u443-pct-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.u443-bar {
-  width: 74px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--ux-line-2);
   overflow: hidden;
-  flex: none;
+  text-overflow: ellipsis;
 }
 
-.u443-bar > i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.45s var(--ux-ease);
-}
-
-.u443-comm {
-  font-weight: 800;
+.u443-val.is-comm {
   color: #b45309;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-html[data-bs-theme="dark"] .u443-comm {
+html[data-bs-theme="dark"] .u443-val.is-comm {
   color: #fbbf24;
 }
 
 .u443-rd {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  box-shadow: inset 0 0 0 1.75px var(--ux-line-2);
+  box-shadow: inset 0 0 0 1.6px var(--ux-line-2);
   transition: background-color 0.2s, box-shadow 0.2s;
 }
 
 .u443-rd::after {
   content: "";
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--ux-accent-ink);
   transform: scale(0);
@@ -222,7 +202,7 @@ html[data-bs-theme="dark"] .u443-comm {
 
 .u443-c.is-sel .u443-rd {
   background: var(--ux-accent);
-  box-shadow: inset 0 0 0 1.75px var(--ux-accent);
+  box-shadow: inset 0 0 0 1.6px var(--ux-accent);
 }
 
 .u443-c.is-sel .u443-rd::after {
@@ -232,7 +212,7 @@ html[data-bs-theme="dark"] .u443-comm {
 
 .u443-c input:focus-visible ~ .u443-rd {
   outline: 2px solid var(--ux-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

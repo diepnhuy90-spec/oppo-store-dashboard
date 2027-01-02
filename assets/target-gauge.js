@@ -535,19 +535,15 @@
 
         if (row.clickable && row.id && selectedCardId !== row.id) {
           selectedCardId = row.id;
-          const matchedCard = document.querySelector(`.u443-c[data-tg-card="${CSS.escape ? CSS.escape(selectedCardId) : selectedCardId}"]`);
-          const matchedRadio = matchedCard ? matchedCard.querySelector('input[type="radio"]') : null;
-          if (matchedRadio) {
-            matchedRadio.checked = true;
-            matchedRadio.dispatchEvent(new Event('change', { bubbles: true }));
-          } else {
-            const period = getPeriodInfo(data || window.AppStore?.state?.data);
-            const nextItem = items.find((x) => x.id === selectedCardId);
-            if (nextItem) {
-              renderGaugeDetail(nextItem, period);
-              renderRecentSales(data || window.AppStore?.state?.data, nextItem);
-            }
+          const period = getPeriodInfo(data || window.AppStore?.state?.data);
+          const nextItem = items.find((x) => x.id === selectedCardId);
+          if (nextItem) {
+            renderGaugeDetail(nextItem, period);
+            renderRecentSales(data || window.AppStore?.state?.data, nextItem);
           }
+          document.querySelectorAll('[data-tg-card]').forEach((cardEl) => {
+            cardEl.classList.toggle('tg-kpi-card-active', cardEl.getAttribute('data-tg-card') === selectedCardId);
+          });
         }
       };
 
@@ -767,100 +763,142 @@
     }
 
     const period = getPeriodInfo(data || window.AppStore?.state?.data);
-    const uid = 'u443tg';
 
-    track.className = 'w-full max-h-[320px] overflow-y-auto pr-1';
-    track.innerHTML = `
-      <div class="u443">
-        <div class="u443-ls" role="radiogroup" aria-label="Chọn cửa hàng hoặc nhân viên xem chi tiết">
-          <i class="u443-ring" aria-hidden="true"></i>
-          ${items
-            .map((it) => {
-              const active = it.id === selectedCardId;
-              const st = statusTierColor(it.pct);
-              const pctRound = Math.round(it.pct * 10) / 10;
-              const pctText = `${pctRound}%`;
-              const barW = Math.max(0, Math.min(100, Math.round(it.pct)));
-              const ringColor = it.pct >= 100 ? '#10B981' : it.pct >= 80 ? '#F59E0B' : '#E11D48';
-              const barBg = it.pct >= 100 ? '#046A38' : it.pct >= 80 ? '#D97706' : '#E11D48';
-              const avatarUrl = it.role === 'SHOP' ? '' : findCxAvatar(it.name);
+    track.className = 'flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory';
+    track.innerHTML = items
+      .map((it, idx) => {
+        const active = it.id === selectedCardId;
+        const st = statusTierColor(it.pct);
+        const pctRound = Math.round(it.pct * 10) / 10;
+        const pctText = `${pctRound}%`;
+        const ringColor = it.pct >= 100 ? '#10B981' : it.pct >= 80 ? '#F59E0B' : '#E11D48';
+        const pctBadgeCls = it.pct >= 100 ? 'is-pct-ok' : it.pct >= 80 ? 'is-pct-warn' : 'is-pct-low';
+        const avatarUrl = it.role === 'SHOP' ? '' : findCxAvatar(it.name);
 
-              let avatarHtml = '';
-              if (it.role === 'SHOP') {
-                avatarHtml = `<span class="u443-av" style="background:linear-gradient(135deg,#024B27,#008B56);padding:5px;box-shadow:0 0 0 2px ${ringColor}"><img src="assets/brand-logo.png?v=20261211-1" alt="Store" style="object-fit:contain;border-radius:50%;background:#fff;padding:2px" /></span>`;
-              } else if (avatarUrl) {
-                avatarHtml = `<span class="u443-av" style="box-shadow:0 0 0 2px ${ringColor}"><img src="${avatarUrl}" alt="${esc(it.name)}" loading="lazy" /></span>`;
-              } else {
-                avatarHtml = `<span class="u443-av" style="background:linear-gradient(135deg,#046A38,#008B56);color:#fff;font-size:14px;font-weight:800;box-shadow:0 0 0 2px ${ringColor}">${esc(getInitials(it.name))}</span>`;
-              }
+        let avatarHtml = '';
+        if (it.role === 'SHOP') {
+          avatarHtml = `
+            <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0 shadow-sm p-1.5" style="background:linear-gradient(135deg,#024B27,#008B56);box-shadow:0 0 0 2.5px ${ringColor}">
+              <img src="assets/brand-logo.png?v=20261211-1" alt="Store" class="w-full h-full object-contain rounded-full bg-white p-0.5" />
+            </div>
+          `;
+        } else if (avatarUrl) {
+          avatarHtml = `
+            <div class="w-12 h-12 rounded-full overflow-hidden shrink-0 shadow-sm bg-slate-100 dark:bg-slate-800" style="box-shadow:0 0 0 2.5px ${ringColor}">
+              <img src="${avatarUrl}" alt="${esc(it.name)}" class="w-full h-full object-cover object-top" loading="lazy" />
+            </div>
+          `;
+        } else {
+          avatarHtml = `
+            <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0 text-white font-extrabold text-sm shadow-sm" style="background:linear-gradient(135deg,#046A38,#008B56);box-shadow:0 0 0 2.5px ${ringColor}">
+              ${esc(getInitials(it.name))}
+            </div>
+          `;
+        }
 
-              const roleLabel = it.role === 'SHOP' ? 'Store' : it.role === 'CHT' ? 'Leader' : formatRoleDisplay(it.role);
-              const targetLabel = `${fmtNum(it.actual)} / ${fmtNum(it.target)}đ${it.targetNote ? it.targetNote : ''}`;
-              const commText = `${Math.round(Number(it.commission) || 0).toLocaleString('vi-VN')} ₫`;
+        const radioGroupName = `u443_card_${idx}`;
+        const targetTitle = it.role === 'SHOP' ? 'Target cửa hàng' : 'Target cá nhân';
+        const targetVal = `${fmtNum(it.actual)} / ${fmtNum(it.target)}đ${it.targetNote ? it.targetNote : ''}`;
+        const commTitle = it.role === 'SHOP' ? 'Tổng hoa hồng' : 'Hoa hồng';
+        const commVal = `${Math.round(Number(it.commission) || 0).toLocaleString('vi-VN')} ₫`;
 
-              return `
-                <label class="u443-c ${active ? 'is-sel' : ''}" data-tg-card="${esc(it.id)}">
-                  <input type="radio" name="${uid}" value="${esc(it.id)}" ${active ? 'checked' : ''} />
-                  ${avatarHtml}
-                  <span class="u443-body">
-                    <span class="u443-line">
-                      <span class="u443-nm" title="${esc(it.name)}">${esc(it.name)}</span>
-                      <span class="u443-role">${esc(roleLabel)}</span>
-                    </span>
-                    <span class="u443-line">
-                      <span class="u443-lbl">${it.role === 'SHOP' ? 'Target cửa hàng' : 'Target cá nhân'}</span>
-                      <span class="u443-val">${esc(targetLabel)}</span>
-                    </span>
-                    <span class="u443-line">
-                      <span class="u443-lbl">Mức độ hoàn thành</span>
-                      <span class="u443-pct-row">
-                        <span class="u443-bar"><i style="width:${barW}%;background:${barBg}"></i></span>
-                        <span class="u443-val ${st.text}">${pctText}</span>
-                      </span>
-                    </span>
-                    <span class="u443-line">
-                      <span class="u443-lbl">${it.role === 'SHOP' ? 'Tổng hoa hồng' : 'Hoa hồng'}</span>
-                      <span class="u443-comm">${commText}</span>
-                    </span>
+        return `
+          <div role="button" tabindex="0" data-tg-card="${esc(it.id)}"
+            style="flex:0 0 264px;"
+            class="tg-kpi-card text-left transition-all duration-200 flex flex-col p-3.5 ${active ? 'tg-kpi-card-active' : ''}">
+            <div class="flex items-center gap-3 mb-3">
+              ${avatarHtml}
+              <div class="min-w-0 flex-1">
+                <div class="font-extrabold text-[#046A38] dark:text-emerald-200 text-sm truncate leading-tight" title="${esc(it.name)}">${esc(it.name)}</div>
+                <div class="text-[11px] font-semibold text-[#008B56] dark:text-emerald-400/90 mt-0.5 truncate">${esc(it.subtitle)}</div>
+              </div>
+            </div>
+
+            <div class="u443">
+              <div class="u443-ls" role="radiogroup" aria-label="Thông số ${esc(it.name)}">
+                <i class="u443-ring" aria-hidden="true"></i>
+                <label class="u443-c is-sel">
+                  <input type="radio" name="${radioGroupName}" value="target" checked />
+                  <span class="u443-mk is-target" aria-hidden="true">KPI</span>
+                  <span class="u443-txt">
+                    <span class="u443-lbl">${targetTitle}</span>
+                    <span class="u443-val" title="${esc(targetVal)}">${esc(targetVal)}</span>
                   </span>
                   <span class="u443-rd" aria-hidden="true"></span>
                 </label>
-              `;
-            })
-            .join('')}
-        </div>
-      </div>
-    `;
+                <label class="u443-c">
+                  <input type="radio" name="${radioGroupName}" value="pct" />
+                  <span class="u443-mk ${pctBadgeCls}" aria-hidden="true">%</span>
+                  <span class="u443-txt">
+                    <span class="u443-lbl">Mức độ hoàn thành</span>
+                    <span class="u443-val ${st.text}">${pctText}</span>
+                  </span>
+                  <span class="u443-rd" aria-hidden="true"></span>
+                </label>
+                <label class="u443-c">
+                  <input type="radio" name="${radioGroupName}" value="comm" />
+                  <span class="u443-mk is-comm" aria-hidden="true">₫</span>
+                  <span class="u443-txt">
+                    <span class="u443-lbl">${commTitle}</span>
+                    <span class="u443-val is-comm">${commVal}</span>
+                  </span>
+                  <span class="u443-rd" aria-hidden="true"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
 
-    const u443Root = track.querySelector('.u443');
-    const ringEl = u443Root?.querySelector('.u443-ring');
-    const cardEls = Array.from(u443Root?.querySelectorAll('.u443-c') || []);
-    const radioEls = Array.from(u443Root?.querySelectorAll('.u443-c input') || []);
-
-    const syncRing = () => {
-      radioEls.forEach((r, i) => {
-        const isChecked = r.checked;
-        cardEls[i].classList.toggle('is-sel', isChecked);
-        if (isChecked && ringEl) {
-          ringEl.style.setProperty('--y', `${cardEls[i].offsetTop}px`);
-          ringEl.style.setProperty('--h', `${cardEls[i].offsetHeight}px`);
-        }
+    const selectCard = (cardId) => {
+      if (!cardId || selectedCardId === cardId) return;
+      selectedCardId = cardId;
+      track.querySelectorAll('[data-tg-card]').forEach((el) => {
+        el.classList.toggle('tg-kpi-card-active', el.getAttribute('data-tg-card') === selectedCardId);
       });
+      const nextItem = items.find((it) => it.id === selectedCardId) || items[0];
+      if (nextItem) {
+        renderGaugeDetail(nextItem, period);
+        renderRecentSales(data || window.AppStore?.state?.data, nextItem);
+      }
     };
 
-    radioEls.forEach((r) => {
-      r.addEventListener('change', () => {
-        selectedCardId = r.value || 'SHOP';
-        syncRing();
-        const nextItem = items.find((it) => it.id === selectedCardId) || items[0];
-        if (nextItem) {
-          renderGaugeDetail(nextItem, period);
-          renderRecentSales(data || window.AppStore?.state?.data, nextItem);
+    track.querySelectorAll('[data-tg-card]').forEach((cardEl) => {
+      const cardId = cardEl.getAttribute('data-tg-card') || 'SHOP';
+      cardEl.addEventListener('click', () => selectCard(cardId));
+      cardEl.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === cardEl) {
+          e.preventDefault();
+          selectCard(cardId);
         }
       });
-    });
 
-    requestAnimationFrame(syncRing);
+      const u443Root = cardEl.querySelector('.u443');
+      const ringEl = u443Root?.querySelector('.u443-ring');
+      const rowEls = Array.from(u443Root?.querySelectorAll('.u443-c') || []);
+      const radioEls = Array.from(u443Root?.querySelectorAll('.u443-c input') || []);
+
+      const syncRing = () => {
+        radioEls.forEach((r, i) => {
+          const isChecked = r.checked;
+          rowEls[i].classList.toggle('is-sel', isChecked);
+          if (isChecked && ringEl) {
+            ringEl.style.setProperty('--y', `${rowEls[i].offsetTop}px`);
+            ringEl.style.setProperty('--h', `${rowEls[i].offsetHeight}px`);
+          }
+        });
+      };
+
+      radioEls.forEach((r) => {
+        r.addEventListener('change', () => {
+          syncRing();
+          selectCard(cardId);
+        });
+      });
+
+      requestAnimationFrame(syncRing);
+    });
 
     renderTierPills(data || window.AppStore?.state?.data, items);
 
@@ -886,10 +924,10 @@
     const track = document.getElementById('targetCarouselTrack');
 
     document.getElementById('tgScrollPrev')?.addEventListener('click', () => {
-      track?.scrollBy({ top: -110, behavior: 'smooth' });
+      track?.scrollBy({ left: -276, behavior: 'smooth' });
     });
     document.getElementById('tgScrollNext')?.addEventListener('click', () => {
-      track?.scrollBy({ top: 110, behavior: 'smooth' });
+      track?.scrollBy({ left: 276, behavior: 'smooth' });
     });
 
     document.querySelectorAll('[data-tg-tier-mode]').forEach((btn) => {
