@@ -69,6 +69,9 @@
     ['Màn hình điện tử OPPO Bubble', 3, 'IOT'],
     ['Oppo Care 2 屏碎保', 3, 'OPPO CARE'],
     ['Screen Protection Plan-one year', 3, 'OPPO CARE'],
+    ['Screen Protection Plan-one year (Giảm 50%)', 1, 'OPPO CARE'],
+    ['Extended Warranty Plan -one year', 3, 'OPPO CARE'],
+    ['Extended Warranty Plan -one year (Giảm 50%)', 1, 'OPPO CARE'],
     ['A6c 4GB+128GB', 2, 'PHONE'],
     ['A6c 4GB+64GB', 2, 'PHONE'],
     ['A6t 4GB+128GB', 2, 'PHONE'],
@@ -124,7 +127,6 @@
     ['Miếng Dán Cường Lực Reno16 5G/16Pro_K64', 1, 'MDCL'],
     ['Miếng Dán Cường Lực Reno16F_K23', 1, 'MDCL'],
     ['Oppo Care 1', 1, 'OPPO CARE'],
-    ['Extended Warranty Plan -one year', 1, 'OPPO CARE'],
     ['ROCK Rotatable Stand Protective Case Black For OPPO Find X10 Pro Max UNIVERSAL', 1, 'ỐP LƯNG'],
     ['ROCK Rotatable Stand Protective Case White For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
     ['ROCK Soft-Touch Series Magnetic Protective Case Sea Salt Blue For OPPO Find X10 UNIVERSAL', 1, 'ỐP LƯNG'],
@@ -389,6 +391,10 @@
     {
       id: 'rule-update-20261230',
       syncDefaults: true
+    },
+    {
+      id: 'rule-warranty-50pct-20270102',
+      syncDefaults: true
     }
   ];
 
@@ -479,6 +485,16 @@
     return '';
   }
 
+  function isWarrantyDiscount50(r) {
+    const receivable = toNum(r?.receivable ?? r?.paid_amount);
+    const retailPrice = toNum(r?.retail_price);
+    if (!(receivable > 0 && retailPrice > 0)) return false;
+    const qty = toNum(r?.qty);
+    const basePrice = retailPrice * (qty > 1 ? qty : 1);
+    if (!(basePrice > 0)) return false;
+    return receivable / basePrice <= 0.55;
+  }
+
   function gcsmRuleType(r) {
     const status = normKey(r.status);
     const amount = toNum(r.receivable);
@@ -487,18 +503,25 @@
     const completed = status === 'completed';
     const salesPackage = sales === 'sales package fulfillment';
     if (!completed || !(amount > 0 || (amount === 0 && salesPackage))) return '';
-    if (amount > 0 && sales === 'warranty service') {
+    if (amount > 0 && (sales === 'warranty service' || sales === 'service' || level === 'warranty service')) {
       const prod = `${toText(r.product)} ${toText(r.model)} ${toText(r.level3)} ${toText(r.raw_type || r.type)}`;
       const pk = normKey(prod);
+      const hasDiscount50 = isWarrantyDiscount50(r);
       if (pk.includes('extended warranty plan') && (pk.includes('one year') || pk.includes('1 year'))) {
-        return 'Extended Warranty Plan -one year';
+        return hasDiscount50
+          ? 'Extended Warranty Plan -one year (Giảm 50%)'
+          : 'Extended Warranty Plan -one year';
       }
-      if (pk.includes('screen protection plan')) {
-        return 'Screen Protection Plan-one year';
+      if (pk.includes('screen protection plan') && !pk.includes('half year')) {
+        return hasDiscount50
+          ? 'Screen Protection Plan-one year (Giảm 50%)'
+          : 'Screen Protection Plan-one year';
       }
-      if (pk.includes('oppo care 1') || /\bcare 1\b/.test(pk)) return 'Oppo Care 1';
-      if (pk.includes('oppo care 2') || /\bcare 2\b/.test(pk) || prod.includes('屏碎保')) return 'Oppo Care 2 屏碎保';
-      return 'Oppo Care';
+      if (sales === 'warranty service') {
+        if (pk.includes('oppo care 1') || /\bcare 1\b/.test(pk)) return 'Oppo Care 1';
+        if (pk.includes('oppo care 2') || /\bcare 2\b/.test(pk) || prod.includes('屏碎保')) return 'Oppo Care 2 屏碎保';
+        return 'Oppo Care';
+      }
     }
     if (amount === 0 && salesPackage) return 'Miếng dán có phí';
     if (level === 'paid film' || level === 'protective film') return 'Miếng dán có phí';
@@ -822,9 +845,14 @@
         );
         const salesType = toText(getField(row, headers, ['Sales type', 'Sales Type']));
         const level3 = toText(getField(row, headers, ['Level 3 material classification', 'Level 3 classification']));
+        const retailPrice = toNum(getField(row, headers, ['Retail price', 'Price']));
+        const gcsmQty = toNum(getField(row, headers, ['Quantity', 'Qty']));
+        const gcsmMult = gcsmQty > 0 ? gcsmQty : 1;
         const ruleType = gcsmRuleType({
           status: statusValue,
           receivable,
+          retail_price: retailPrice,
+          qty: gcsmQty,
           sales_type: salesType,
           level3,
           product,
@@ -833,8 +861,6 @@
         });
         const rule = ruleFor(ruleType);
         const specialGroup = gcsmDashboardGroup(ruleType);
-        const gcsmQty = toNum(getField(row, headers, ['Quantity', 'Qty']));
-        const gcsmMult = gcsmQty > 0 ? gcsmQty : 1;
 
         records.push({
           order_no: toText(order),
@@ -847,7 +873,7 @@
           payment: toText(getField(row, headers, ['Payment method'])) || 'Khác',
           paid_amount: receivable,
           receivable,
-          retail_price: toNum(getField(row, headers, ['Retail price', 'Price'])),
+          retail_price: retailPrice,
           product,
           qty: gcsmQty,
           model,
