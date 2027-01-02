@@ -146,6 +146,9 @@
     const branding = window.AppStore?.getActiveBranding ? window.AppStore.getActiveBranding() : null;
     const shopLabel = branding?.regionName ? `Store ${branding.regionName}` : 'Toàn Cửa Hàng';
 
+    const rawStaffList = Array.isArray(ledger?.staffList) ? ledger.staffList : [];
+    const totalShopComm = rawStaffList.reduce((sum, s) => sum + (Number(s.totalCommission) || 0), 0);
+
     const items = [
       {
         id: 'SHOP',
@@ -156,11 +159,11 @@
         target: shopTarget,
         targetNote: '',
         unit: 'Điểm',
-        pct: shopPct
+        pct: shopPct,
+        commission: totalShopComm
       }
     ];
 
-    const rawStaffList = Array.isArray(ledger?.staffList) ? ledger.staffList : [];
     const staffList = rawStaffList.filter((s) => {
       const role = s.role || 'CX';
       const staffKey = normStaffKey(s.key || s.name);
@@ -196,7 +199,8 @@
         target,
         targetNote,
         unit: 'Điểm',
-        pct
+        pct,
+        commission: Number(s.totalCommission) || 0
       });
     });
 
@@ -819,6 +823,11 @@
               <div class="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
                 <div class="h-full rounded-full transition-all duration-500" style="width:${barW}%;background:${barBg}"></div>
               </div>
+            </div>
+
+            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-1 text-[11px]">
+              <span class="font-semibold text-slate-500 dark:text-slate-400">${it.role === 'SHOP' ? 'Tổng HH' : 'Hoa hồng'}</span>
+              <span class="font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">${Math.round(Number(it.commission) || 0).toLocaleString('vi-VN')} ₫</span>
             </div>
           </button>
         `;
